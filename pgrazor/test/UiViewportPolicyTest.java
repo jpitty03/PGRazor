@@ -4,6 +4,8 @@ public final class UiViewportPolicyTest {
     public static void main(String[] args){
         testLauncherAndJoystick();
         testSavedPositions();
+        testDialogHeight();
+        testPinnedSettings();
         int cases=0;
         for(int widthDp:new int[]{240,280,320,360,412,600,840})
         for(int heightDp:new int[]{240,320,480,640,960})
@@ -37,6 +39,31 @@ public final class UiViewportPolicyTest {
         }
         System.out.println("PASS UiViewportPolicy: "+cases+" combinations; 240-840dp, portrait/landscape, density .75-4, font scale 1-3, UI scale .5-2, cutout/system bars, scrolling viewport and rotation");
     }
+    private static void testPinnedSettings(){
+        int[] rows={48,60,48,48};
+        // 48 for Settings, two 6px edges and one divider per shortcut.
+        expectMenu(rows,0,20,640,60,false);
+        expectMenu(rows,1,20,640,109,false);
+        expectMenu(rows,4,20,268,268,false);
+        // A wrapped second label must fit completely or wait for scrolling.
+        expectMenu(rows,4,20,267,241,true);
+        expectMenu(rows,4,20,192,192,true);
+        expectMenu(rows,4,20,191,131,true);
+        expectMenu(rows,4,3,640,192,true);
+        expectMenu(rows,4,1,640,131,true);
+        expectMenu(rows,4,2,640,131,true);
+        expectMenu(rows,4,20,80,131,true);
+        int[] all=new int[19];
+        java.util.Arrays.fill(all,48);
+        expectMenu(all,19,20,991,991,false);
+        expectMenu(all,19,10,991,523,true);
+    }
+    private static void expectMenu(int[] rows,int count,int limit,int available,int height,boolean scroll){
+        UiViewportPolicy.QuickMenuSize size=new UiViewportPolicy.QuickMenuSize(rows,count,limit,48,1,6,14,available);
+        if(size.height!=height||size.scroll!=scroll)throw new AssertionError("menu height="+size.height+" scroll="+size.scroll);
+        float scale=UiViewportPolicy.fit(1,208,size.height,320,available);
+        if(Math.round(size.height*scale)>available)throw new AssertionError("footer clipped");
+    }
     private static void testSavedPositions(){
         for(float bad:new float[]{Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY,-1f}){
             near(UiViewportPolicy.restore(bad,17,217,40),17);
@@ -56,6 +83,20 @@ public final class UiViewportPolicyTest {
             }
         }
     }
+    private static void testDialogHeight(){
+        UiViewportPolicy.DialogHeight sizing=new UiViewportPolicy.DialogHeight();
+        if(sizing.resolve(-2,410,850)!=-2)throw new AssertionError("small dialogs should wrap");
+        if(sizing.resolve(-2,1300,1184)!=1184)throw new AssertionError("limit tall content");
+        if(sizing.resolve(1184,850,1184)!=1184)throw new AssertionError("temporary IME resize");
+        if(sizing.resolve(1184,850,850)!=850)throw new AssertionError("smaller viewport");
+        if(sizing.resolve(850,850,850)!=850)throw new AssertionError("stable height");
+        if(sizing.resolve(850,850,1184)!=-2)throw new AssertionError("release stale height after resize");
+        if(sizing.resolve(-2,910,1184)!=-2)throw new AssertionError("keep natural height");
+        if(sizing.resolve(-2,1410,1184)!=1184)throw new AssertionError("recap long content");
+        if(sizing.resolve(-1,1280,1184)!=-1)throw new AssertionError("full screen override");
+        if(sizing.resolve(650,650,600)!=650)throw new AssertionError("explicit height override");
+    }
+
     private static void testLauncherAndJoystick(){
         // Nonzero left/top insets, asymmetric bars, and both independent Pad controls.
         for(int[] size:new int[][]{{48,48},{136,164}}){

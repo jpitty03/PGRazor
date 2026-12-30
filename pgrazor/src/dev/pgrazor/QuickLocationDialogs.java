@@ -33,28 +33,24 @@ public final class QuickLocationDialogs {
         int p = dp(ctx, 22); form.setPadding(p, dp(ctx, 8), p, dp(ctx, 8));
         // Where you are now, with a button to copy it.
         final double hereLat = Control.engine.latitude, hereLon = Control.engine.longitude;
-        LinearLayout here = new LinearLayout(ctx); here.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.TextView hereText = new android.widget.TextView(ctx);
         hereText.setText("You are at\n" + CoordinateClipboard.text(hereLat, hereLon)); hereText.setTextSize(14);
-        here.addView(hereText, new LinearLayout.LayoutParams(0, -2, 1));
+        form.addView(hereText);
         android.widget.Button copy = new android.widget.Button(ctx); copy.setText("Copy"); copy.setAllCaps(false); copy.setTextSize(13);
         copy.setContentDescription("Copy your current coordinates");
         Theme.setButtonBackground(copy);
         copy.setOnClickListener(v -> CoordinateClipboard.copy(activity, hereLat, hereLon, "Your location copied"));
-        here.addView(copy, new LinearLayout.LayoutParams(dp(ctx, 76), dp(ctx, 48)));
         android.widget.Button favorite = new android.widget.Button(ctx); favorite.setText("Favorite"); favorite.setAllCaps(false); favorite.setTextSize(13);
         favorite.setContentDescription("Save your current location to Favorites");
         Theme.setButtonBackground(favorite);
         favorite.setOnClickListener(v -> saveFavorite(activity, hereLat, hereLon));
-        LinearLayout.LayoutParams favoriteLp = new LinearLayout.LayoutParams(dp(ctx, 92), dp(ctx, 48)); favoriteLp.leftMargin = dp(ctx, 6);
-        here.addView(favorite, favoriteLp);
         LinearLayout.LayoutParams hereLp = new LinearLayout.LayoutParams(-1, -2); hereLp.bottomMargin = dp(ctx, 8);
-        form.addView(here, hereLp);
+        form.addView(Theme.actionRow(ctx, copy, favorite), hereLp);
         EditText coordinates = input(ctx, "Latitude, longitude");
         if (!restoring) coordinates.setText(CoordinateClipboard.coordinates(activity));
         coordinates.setSelectAllOnFocus(true);
         form.addView(coordinates);
-        AlertDialog dialog = Theme.builder(ctx).setTitle("Go to coordinates").setView(form)
+        AlertDialog dialog = Theme.builder(ctx).setTitle("Go to coordinates").setView(Theme.scrollable(form))
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
             Theme.style(form); Theme.chrome(dialog);

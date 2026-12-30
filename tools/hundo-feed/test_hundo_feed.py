@@ -396,6 +396,50 @@ class FeedTests(unittest.TestCase):
         merged, spots, _ = feed.merge([live, city], NOW)
         self.assertEqual(([r[0] for r in merged], spots), (['9', str((1 << 64) - 1)], []))
 
+    def test_live_deadline_beats_spot_and_estimate_in_either_order(self):
+        row = dict(encounter_id="72", dex=10, lat=40, lon=-74, seen=NOW // 1000)
+        spot = ["spot", 10, 0, 40, -74, NOW + 800_000, 0, 0]
+        for reports in ([row, dict(row, despawn_ms=NOW + 180_000)],
+                        [dict(row, despawn_ms=NOW + 180_000), row],
+                        [dict(row, despawn_ms=NOW + 490_000), dict(row, despawn_ms=NOW + 180_000)]):
+            timers = {}
+            rows = feed.live_share_rows({"hundos": reports}, NOW, [spot], 1_200_000, {}, timers)
+            self.assertEqual([r[5] for r in rows], [NOW + 180_000])
+            self.assertEqual(timers, {"72": "reported"})
+        for deadline in (NOW - 1, NOW + 59_999):
+            self.assertEqual(feed.live_share_rows({"hundos": [dict(row, despawn_ms=deadline), row]},
+                                                  NOW, [spot], 1_200_000), [])
+
+    def test_live_estimate_and_spot_provenance(self):
+        spot = ["spot", 10, 0, 40, -74, NOW + 800_000, 0, 0]
+        row = dict(encounter_id="72", dex=10, lat=40, lon=-74, seen=NOW // 1000)
+        for invalid in (None, 0, True, "unknown", NOW + 3_600_001):
+            timers = {}
+            rows = feed.live_share_rows({"hundos": [dict(row, despawn_ms=invalid),
+                                      dict(row, encounter_id="73", dex=11)]}, NOW, [spot], 1_200_000, {}, timers)
+            self.assertEqual([r[5] for r in rows], [NOW+800_000, NOW+1_200_000])
+            self.assertEqual(timers, {"72": "spot", "73": "estimated"})
+
+    def test_later_clock_updates_duplicate_and_prevents_relisting(self):
+        provider = feed.Scheduled("first", object(), 30)
+        provider.rows = [["72", 10, 0, 40.0001, -74, NOW+800_000, 123, 9]]
+        source = feed.PgrazorLiveSource("https://x/v1/hundos", "t", 1_200_000)
+        live = feed.Scheduled("pgrazorlive", source, 30)
+        item = dict(encounter_id="72", dex=10, lat=40, lon=-74, seen=NOW//1000)
+        def update(reports, now):
+            live.rows = feed.live_share_rows({"hundos": reports}, now, [], source.assume_ms,
+                                             source.reported, source.timer_sources)
+            timers = {}
+            rows, _, _ = feed.merge([provider, live], now, timers)
+            return rows, timers
+        self.assertEqual(update([item], NOW), (provider.rows, {}))
+        for reports in ([dict(item, despawn_ms=NOW+180_000)], [item]):
+            rows, timers = update(reports, NOW)
+            self.assertEqual(rows, [["72", 10, 0, 40.0001, -74, NOW+180_000, 123, 9]])
+            self.assertEqual(timers, {"72":"reported"})
+            self.assertEqual(provider.rows[0][5], NOW+800_000)
+        self.assertEqual(update([], NOW+180_001), ([], {}))
+
     @patch.object(feed.time, 'time', return_value=NOW / 1000)
     def test_merged_file_restores_exact_cache(self, clock):
         with tempfile.TemporaryDirectory() as directory:

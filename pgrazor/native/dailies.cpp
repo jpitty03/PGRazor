@@ -2,6 +2,7 @@
 #include "dailies.h"
 #include "scene_cache.h"
 #include "dailies_policy.h"
+#include "npc_training.h"
 #include "game_bindings.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
@@ -29,8 +30,7 @@
 //          confirmed so the Smeargle appears on the map. With CYCLE, the current buddy goes first, then
 //          each Pokemon with the command's tag in turn (BuddyPokemonService.SetBuddyPokemon: the swap
 //          itself, without the swap screen and its cutscene), and the first buddy comes back at the end.
-//   MEGA   IPokemonBag.MegaEvolvePokemon for the Pokemon rested longest whose Mega costs no energy now
-//          (IMegaEvoCostService.CalculateMegaEnergyCost == 0). Nothing happens while a Mega is active.
+//   MEGA   Cycle free, rested Megas once each, longest rested first. Each success replaces the previous Mega.
 //   RAID   IRaidRpcService.AwardFreeRaidTicket for the nearest gym with a raid, as the raid screen does
 //          when opened; skipped while the bag already holds a free Raid Pass.
 //   STAMP  IQuestService.CompleteQuest for one completed field research task, only while today's stamp
@@ -72,6 +72,18 @@ void *find_field(void *k,const char *name){void *f=fn<void*(*)(void*,const char*
 void *field_class(void *f){void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));require(k,"field class");return k;}
 template<class T>T field(void *o,const char *name){T v{};fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,find_field(klass(o),name),&v);return v;}
 template<class T>void put(void *o,const char *name,T value){fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(o,find_field(klass(o),name),&value);}
+void putref(void *o,const char *name,void *value){fn<void(*)(void*,void*,void*)>(exp("field_set_value_object"))(o,find_field(klass(o),name),value);}
+std::string type_name_of(void *type){char *p=fn<char*(*)(void*)>(boot.meta.type_get_name)(type);require(p,"type name");std::string s=p;fn<void(*)(void*)>(boot.meta.mem_free)(p);return s;}
+void *method_with_param(void *k,const char *name,uint32_t argc,uint32_t index,const std::string &type){
+ auto methods=fn<void*(*)(void*,void**)>(exp("class_get_methods"));auto name_of=fn<const char*(*)(void*)>(exp("method_get_name"));
+ auto param=fn<void*(*)(void*,uint32_t)>(exp("method_get_param"));
+ void *iter=nullptr;
+ for(int i=0;i<4096;++i){
+  void *m=methods(k,&iter);if(!m)break;
+  if(std::strcmp(name_of(m),name)==0&&fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==argc&&type_name_of(param(m,index))==type)return m;
+ }
+ require(false,name);return nullptr;
+}
 void *method(void *k,const char *name,int count){void *m=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(k,name,count);require(m,name);return m;}
 void *invoke(void *m,void *o,void **args=nullptr){void *ex=nullptr;void *v=fn<void*(*)(void*,void*,void**,void**)>(boot.runtime.runtime_invoke)(m,o,args,&ex);require(!ex,"managed call failed");return v;}
 void *call(void *o,const char *name,int n=0,void **args=nullptr){return invoke(method(klass(o),name,n),o,args);}
@@ -153,7 +165,7 @@ Permission permission(){
 
 // A kept result of a Unity scene search (see found_list).
 struct Found {Root list;uint64_t ms=0;};
-enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,SWAP,MEGA_EVOLVE,RAID_PASS,QUEST};
+enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,BUDDY_BATTLE,SWAP,MEGA_EVOLVE,RAID_PASS,QUEST,LEADER_FAST_WAIT};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
  Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0,invalid_ms=0;
@@ -162,7 +174,7 @@ struct Session {
  // Keep the destination paired with the actual pass request until its reply.
  double raid_lat=0,raid_lon=0;
  // BUDDY
- uint64_t buddy=0;bool stats_fresh=false,final_stats=false,petted=false,snapped=false,feed_noted=false;int fed=0,feed_hearts_before=-1;
+ uint64_t buddy=0;bool stats_fresh=false,final_stats=false,petted=false,snapped=false,feed_noted=false,battle_noted=false;int fed=0,battled=0,feed_hearts_before=-1;
  int64_t snapshot_started=0;uint64_t photobomb=0;std::vector<std::string> notes;
  // BUDDY cycle: the tagged Pokemon still to visit, the swap under way, and what each buddy got.
  bool cycle_listed=false,returning=false;std::vector<uint64_t> cycle_ids;std::vector<std::string> cycle_names;size_t cycle_next=0;
@@ -170,7 +182,7 @@ struct Session {
  std::vector<std::string> open_after,cycle_notes;
  uint64_t tidy_until=0,closed_ms=0;void *closed_gui=nullptr;  // tidy: level-up screens closed after the last swap
  // MEGA
- std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
+ MegaBatch mega;std::string mega_name,replaced,last_mega,last_refusal;bool mega_scanned=false;
  // STAMP
  std::string quest_template;
  // INCENSE
@@ -316,6 +328,86 @@ bool hungry(void *s){void *args[]={s};if(unbox<bool>(invoke(h(H_BD_M_COOLDOWN),n
  float remain=unbox<float>(invoke(h(H_BD_M_REMAINING),nullptr,args)),full=unbox<float>(invoke(h(H_BD_M_FULLNESS),nullptr,args));
  return std::isfinite(remain)&&std::isfinite(full)&&remain<=0&&full<1;
 }
+bool on_map(void *s){void *args[]={s};float remain=unbox<float>(invoke(h(H_BD_M_REMAINING),nullptr,args));return std::isfinite(remain)&&remain>0;}
+std::vector<uint64_t> training_party(uint64_t buddy_id,bool require_buddy){
+ Root bag=resolve("Niantic.Holoholo","IPokemonBag");require(bool(bag),"Pokemon storage unavailable");
+ Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
+ const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
+ void *pokemon_class=cls("Holoholo.Rpc","PokemonProto");
+ Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
+ int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
+ std::vector<pgr_npc_training::PokemonSlot> slots;
+ slots.reserve(size_t(n));
+ for(int i=0;i<n;++i){
+  void *p=element(array.get(),size_t(i));if(!p||klass(p)!=pokemon_class)continue;
+  pgr_npc_training::PokemonSlot slot;
+  slot.id=get<uint64_t>(p,"get_Id");
+  slot.species=get<int32_t>(p,"get_PokemonId");
+  slot.stamina=get<int32_t>(p,"get_Stamina");
+  slot.egg=get<bool>(p,"get_IsEgg");
+  slot.bad=get<bool>(p,"get_IsBad");
+  slot.deployed=get<bool>(p,"get_IsDeployed");
+  if(!slot.deployed){
+   try{if(!text(call(p,"get_DeployedStationId")).empty())slot.deployed=true;}catch(const Failure&){}
+  }
+  slots.push_back(slot);
+ }
+ return pgr_npc_training::select_party(slots,buddy_id,require_buddy);
+}
+std::string item_name(int32_t item_id){
+ if(md){
+  for(uint32_t i=0;i<md->item_name_count&&i<kItemNameMax;++i){
+   if(md->item_names[i].value==item_id&&md->item_names[i].name[0]!='\0')
+    return pgr_npc_training::friendly_item_name(md->item_names[i].name);
+  }
+ }
+ try{return pgr_npc_training::friendly_item_name(literal_name(cls("Holoholo.Rpc","Item"),item_id));}
+ catch(const Failure&){return "Item #"+std::to_string(item_id);}
+}
+std::string loot_summary(void *response){
+ if(!response)return {};
+ std::vector<pgr_npc_training::RewardEntry> entries;
+ try{
+  Root loot(field<void*>(response,"Rewards"));if(!loot)return {};
+  Root items(field<void*>(loot.get(),"LootItem"));if(!items)return {};
+  const int n=list_count(items.get());if(n<=0)return {};
+  for(int i=0;i<n&&i<32;++i){
+   Root it=list_item(items.get(),i);if(!it)continue;
+   try{
+    const int32_t count=field<int32_t>(it.get(),"Count");
+    if(count<=0)continue;
+    if(get<bool>(it.get(),"get_HasStardust"))entries.push_back({"Stardust",count});
+    else if(get<bool>(it.get(),"get_HasItem"))entries.push_back({item_name(get<int32_t>(it.get(),"get_Item")),count});
+    else if(get<bool>(it.get(),"get_HasExperience"))entries.push_back({"XP",count});
+    else if(get<bool>(it.get(),"get_HasPokecoin"))entries.push_back({"Pokecoins",count});
+    else if(get<bool>(it.get(),"get_HasPokemonCandy"))entries.push_back({species_name(get<int32_t>(it.get(),"get_PokemonCandy"))+" Candy",count});
+    else if(get<bool>(it.get(),"get_HasXlCandy"))entries.push_back({species_name(get<int32_t>(it.get(),"get_XlCandy"))+" Candy XL",count});
+    else if(get<bool>(it.get(),"get_HasMegaEnergyPokemonId"))entries.push_back({species_name(get<int32_t>(it.get(),"get_MegaEnergyPokemonId"))+" Mega Energy",count});
+   }catch(const Failure&){}
+  }
+ }catch(const Failure&){}
+ return pgr_npc_training::format_rewards(entries);
+}
+Root npc_training_request(const std::vector<uint64_t> &party){
+ require(party.size()==pgr_npc_training::kPartySize,"training party size");
+ Root service=resolve("Niantic.Holoholo.ARPhoto","IARPhotoRpcService");require(bool(service),"Training RPC service unavailable");
+ Root rpc(field<void*>(service.get(),PGR_GAME_BUDDY_EMOTION_CPP_EJBD_NAME));require(bool(rpc),"Training RPC handler");
+ Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","GetNpcCombatRewardsProto")));call(req.get(),".ctor");
+ Root trainer=managed_string(pgr_npc_training::kDefaultTrainerTemplate);
+ putref(req.get(),"CombatNpcTrainerTemplateId",trainer.get());
+ put<int32_t>(req.get(),"FinishState",literal(cls("Holoholo.Rpc","CombatPlayerFinishState"),"Winner"));
+ Root ids(field<void*>(req.get(),"AttackingPokemonId"));require(bool(ids),"Training party list");
+ void *add=method_with_param(klass(ids.get()),"Add",1,0,"System.UInt64");
+ for(uint64_t pid:party){uint64_t id=pid;void *a[]={&id};invoke(add,ids.get(),a);}
+ void *open=method(klass(rpc.get()),"SendRpc",5);require(fn<bool(*)(void*)>(boot.meta.method_is_generic)(open),"generic training RPC");
+ Root reflected(fn<void*(*)(void*,void*)>(exp("method_get_object"))(open,klass(rpc.get())));Root types(fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(cls("System","Type"),2));
+ void *ks[]={klass(req.get()),cls("Holoholo.Rpc","GetNpcCombatRewardsOutProto")};
+ for(int i=0;i<2;i++){Root t=type_object(ks[i]);void **slot=reinterpret_cast<void**>(static_cast<char*>(types.get())+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types.get(),slot,t.get());}
+ void *args[]={types.get()};session.reflection=Root(call(reflected.get(),"MakeGenericMethod",1,args));void *closed=fn<void*(*)(void*)>(exp("method_get_from_reflection"))(session.reflection.get());
+ require(closed&&fn<bool(*)(void*)>(boot.meta.method_is_inflated)(closed),"closed training RPC");
+ int id=literal(cls("Holoholo.Rpc","Method"),"GetNpcCombatRewards"),zero=0,timeout=10000;void *send[]={&id,req.get(),&zero,&timeout,&zero};
+ return Root(invoke(closed,rpc.get(),send));
+}
 // The plainest berry the bag holds: Nanab, Razz, Pinap, Wepar, Bluk. Golden and silver berries are kept.
 int treat(){
  Root bag=resolve("Niantic.Holoholo","IItemBag");require(bool(bag),"Item bag unavailable");
@@ -340,10 +432,12 @@ Root snapshot_request(){
  return Root(invoke(closed,rpc.get(),send));
 }
 std::string buddy_summary(void *stats){
- int a=0,b=0,c=0;
+ int a=0,b=0,c=0,d=0;
  const Hearts feed=category_hearts(stats,"BuddyCategoryFeed",&a),care=category_hearts(stats,"BuddyCategoryCare",&b),snap=category_hearts(stats,"BuddyCategorySnapshot",&c);
  auto mark=[](Hearts h){return h==FULL?"done":h==OPEN?"open":"?";};
- return std::string("Treat ")+mark(feed)+", Play "+mark(care)+", Snapshot "+mark(snap);
+ std::string out=std::string("Treat ")+mark(feed)+", Play "+mark(care)+", Snapshot "+mark(snap);
+ if(session.command.options&BATTLE)out+=std::string(", Battle ")+mark(category_hearts(stats,"BuddyCategoryBattle",&d));
+ return out;
 }
 // A Pokemon's name for messages: its nickname, else its species.
 std::string pokemon_name(void *p){
@@ -355,10 +449,10 @@ std::string buddy_name(){
  try{Root p(call(svc.get(),"get_Pokemon"));if(p)return pokemon_name(p.get());}catch(const Failure&){}
  return "your buddy";
 }
-// A fresh round of treats, play and a snapshot for the buddy now set.
+// A fresh round of treats, play, snapshot and optional background battles for the buddy now set.
 void new_round(uint64_t id){
- session.buddy=id;session.stats_fresh=session.final_stats=session.petted=session.snapped=session.feed_noted=false;
- session.fed=0;session.feed_hearts_before=-1;session.snapshot_started=0;session.photobomb=0;session.notes.clear();
+ session.buddy=id;session.stats_fresh=session.final_stats=session.petted=session.snapped=session.feed_noted=session.battle_noted=false;
+ session.fed=0;session.battled=0;session.feed_hearts_before=-1;session.snapshot_started=0;session.photobomb=0;session.notes.clear();
  session.round_name=buddy_name();++session.visited;
 }
 // The Pokemon with the command's tag, from the game's tag cache, in the order the game lists them.
@@ -407,8 +501,8 @@ void finish_cycle(){session.tidy_until=clock_ms()+5000;session.next=clock_ms()+2
 void cycle_result(){
  std::string text="Visited "+std::to_string(session.visited)+(session.visited==1?" buddy":" buddies");
  if(session.returning&&session.original&&current_buddy()==session.original)text+=", back to "+session.original_name;
- if(session.open_after.empty())text+="; all hearts done";
- else{text+="; hearts still open: ";for(size_t i=0;i<session.open_after.size();++i)text+=(i?", ":"")+session.open_after[i];}
+ if(session.open_after.empty()){if(session.visited)text+="; all hearts done";}
+ else{for(const auto &entry:session.open_after)text+="; "+entry;}
  for(auto &n:session.cycle_notes)text+="; "+n;
  finish("done",text);
 }
@@ -459,17 +553,18 @@ void buddy_step(){
  Root s=buddy_stats();require(s&&class_name(s.get())=="BuddyObservedData","Buddy data unavailable");
  if(session.final_stats){
   std::string text=buddy_summary(s.get());
+  if(session.battled>0&&session.battled<99)session.notes.insert(session.notes.begin(),"battled "+std::to_string(session.battled)+(session.battled==1?" time":" times"));
   if(session.fed>0&&session.fed<99)session.notes.insert(session.notes.begin(),"gave "+std::to_string(session.fed)+(session.fed==1?" treat":" treats"));
   for(auto &n:session.notes)text+="; "+n;
   if(cycle){
    diag("buddy cycle: "+session.round_name+": "+text);
    std::string open;
-   for(auto c:{std::make_pair(unsigned(FEED),"BuddyCategoryFeed"),std::make_pair(unsigned(PLAY),"BuddyCategoryCare"),std::make_pair(unsigned(SNAPSHOT),"BuddyCategorySnapshot")})
-    if(int e=0;(o&c.first)&&category_hearts(s.get(),c.second,&e)==OPEN&&e==0)open+=std::string(open.empty()?"":"/")+(c.first==FEED?"treat":c.first==PLAY?"play":"snapshot");
+   for(auto c:{std::make_pair(unsigned(FEED),"BuddyCategoryFeed"),std::make_pair(unsigned(PLAY),"BuddyCategoryCare"),std::make_pair(unsigned(SNAPSHOT),"BuddyCategorySnapshot"),std::make_pair(unsigned(BATTLE),"BuddyCategoryBattle")})
+    if(o&c.first)append_cycle_heart_status(open,c.first==FEED?"treat":c.first==PLAY?"play":c.first==SNAPSHOT?"snapshot":"battle",category_hearts(s.get(),c.second));
    if(!open.empty())session.open_after.push_back(session.round_name+" ("+open+")");
    for(auto &n:session.notes){
     if(n=="no plain berries for treats")add_once(session.cycle_notes,"out of plain berries for treats");
-    else if(n.rfind("Smeargle photobomb",0)==0)add_once(session.cycle_notes,n);
+    else if(n.rfind("Smeargle photobomb",0)==0||n.rfind("reward: ",0)==0)add_once(session.cycle_notes,n);
    }
    next_buddy();return;
   }
@@ -496,6 +591,19 @@ void buddy_step(){
   Root service=resolve("Niantic.Holoholo.ARPhoto","IARPhotoRpcService");require(bool(service),"Snapshot service unavailable");
   int context=literal(cls("Holoholo.Rpc","ArContext"),"SingleplayerBuddy");uint64_t buddy=session.buddy;void *args[]={&buddy,&context};
   submit(CHECK_PHOTO,Root(call(service.get(),"CheckPhotobomb",2,args)));status("running","Taking a buddy snapshot");return;
+ }
+ if((o&BATTLE)&&session.battled<3&&category_hearts(s.get(),"BuddyCategoryBattle")!=FULL){
+  if(!on_map(s.get())){
+   if(!session.battle_noted){session.battle_noted=true;session.notes.push_back("battle skipped: buddy not on map");}
+  }else{
+   const std::vector<uint64_t> party=training_party(session.buddy,true);
+   if(party.size()==pgr_npc_training::kPartySize){
+    ++session.battled;check_permission();
+    submit(BUDDY_BATTLE,npc_training_request(party));
+    status("running","Battling with your buddy ("+std::to_string(session.battled)+"/3)");return;
+   }
+   if(!session.battle_noted){session.battle_noted=true;session.notes.push_back("battle skipped: buddy or 3 healthy Pokemon unavailable");}
+  }
  }
  // Everything asked for is done or not possible: read today's hearts once more.
  session.final_stats=true;session.stats_fresh=false;session.next=clock_ms()+1000;
@@ -538,6 +646,18 @@ void buddy_result(int state,Root &value){
   if(label=="Success"&&!session.photobomb)session.notes.push_back("no photobomb today");
   session.stats_fresh=false;return;
  }
+ if(wait==BUDDY_BATTLE){
+  std::string label,reward;enum_field(value.get(),"Result",&label);
+  try{enum_field(value.get(),"RewardStatus",&reward);}catch(const Failure&){}
+  const std::string loot=loot_summary(value.get());
+  diag("buddy battle result "+label+(reward.empty()?std::string():" ("+reward+")")+(loot.empty()?std::string():" ["+loot+"]"));
+  if(label!="Success"){session.notes.push_back("battle refused: "+label);session.battled=99;}
+  else{
+   if(!loot.empty())session.notes.push_back("reward: "+loot);
+   session.next=clock_ms()+1800;
+  }
+  session.stats_fresh=false;return;
+ }
  std::string label;enum_field(value.get(),"Result",&label);
  if(label!="Success"){session.notes.push_back(std::string(wait==PET?"play":"treat")+" refused: "+label);if(wait==FEED)session.fed=99;}
  else if(wait==PET)session.notes.push_back("played");
@@ -550,23 +670,32 @@ std::string species_name(int species){
  return "#"+std::to_string(species);
 }
 void mega_step(){
+ auto &batch=session.mega;
+ const bool include_max=(session.command.options&MEGA_INCLUDE_MAX)!=0;
+ if(session.mega_scanned&&batch.cursor==batch.ids.size()){
+  std::string result="Mega Evolved "+std::to_string(batch.done)+" of "+std::to_string(batch.ids.size());
+  if(batch.done)result+=" · last: "+session.last_mega;
+  if(batch.done&&!session.replaced.empty())result+=" ("+session.replaced+"'s Mega ended)";
+  if(batch.skipped)result+=" · no longer eligible: "+std::to_string(batch.skipped);
+  if(batch.failed)result+=" · failed: "+std::to_string(batch.failed)+" ("+session.last_refusal+")";
+  finish(batch.done?"done":batch.failed?"error":"skipped",result);return;
+ }
  Root bag=resolve("Niantic.Holoholo","IPokemonBag");Root gm=resolve("","IGameMasterData");Root costs=resolve("Niantic.Holoholo.Services","IMegaEvoCostService");
  require(bag&&gm&&costs,"Mega services unavailable");
  void *pokemon_class=cls("Holoholo.Rpc","PokemonProto");
- Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
- const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
- Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
- int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
- std::vector<Mega> megas;std::vector<int> forms;std::string active;int maxed=0;
+ std::vector<Mega> megas;
  void *cost_m=method(klass(costs.get()),"CalculateMegaEnergyCost",2);
  void *cooldown_m=nullptr;{void *iter=nullptr;while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(klass(costs.get()),&iter)){
   if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),"IsTempEvoOnCooldown")==0&&fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==2){cooldown_m=m;break;}}}
  require(cooldown_m,"Mega cooldown check");
- for(int i=0;i<n;++i){
-  void *p=element(array.get(),size_t(i));if(!p||klass(p)!=pokemon_class)continue;
-  if(get<bool>(p,"get_IsMegaEvolved")){active=species_name(get<int32_t>(p,"get_PokemonId"));continue;}
-  if(!get<bool>(p,"get_HasMegaEvolvedBefore"))continue;
-  void *ga[]={gm.get()};Root branches(call(p,"GetAllMegaEvoBranches",1,ga));if(!branches)continue;
+ auto read_forms=[&](void *p){
+  if(!p||klass(p)!=pokemon_class)return;
+  if(get<bool>(p,"get_IsMegaEvolved")){
+   if(!session.mega_scanned)session.replaced=species_name(get<int32_t>(p,"get_PokemonId"));
+   return;
+  }
+  if(!get<bool>(p,"get_HasMegaEvolvedBefore"))return;
+  void *ga[]={gm.get()};Root branches(call(p,"GetAllMegaEvoBranches",1,ga));if(!branches)return;
   const size_t nb=array_length(branches.get());
   for(size_t b=0;b<nb&&b<8;++b){
    void *branch=element(branches.get(),b);if(!branch)continue;
@@ -577,44 +706,48 @@ void mega_step(){
    void *ca[]={p,branch};void *boxed=invoke(cost_m,costs.get(),ca);m.cost=boxed?unbox<int32_t>(boxed):-1;
    void *oa[]={p,&form};m.cooldown=unbox<bool>(invoke(cooldown_m,costs.get(),oa));
    try{void *la[]={&form};m.level=unbox<int32_t>(call(p,"GetMegaLevelForForm",1,la));}catch(const Failure&){m.level=0;}
-   if(free_mega(Mega{m.id,m.species,m.form,m.rested_ms,m.cost,0,m.cooldown,m.deployed,m.active,m.before})&&!free_mega(m))++maxed;
-   bool tried=false;for(uint64_t t:session.mega_tried)tried=tried||t==m.id;
-   if(!tried)megas.push_back(m);
+   megas.push_back(m);
   }
- }
+ };
  if(!session.mega_scanned){
-  std::string list;for(auto &c:megas)if(list.size()<1200)list+=species_name(c.species)+" form "+std::to_string(c.form)+" level "+std::to_string(c.level)+" cost "+std::to_string(c.cost)+(c.cooldown?" cooldown":"")+(c.deployed?" deployed":"")+" rested "+std::to_string(c.rested_ms/3600000)+"h; ";
-  diag("mega candidates: "+list+(active.empty()?"":"active: "+active));
-  session.mega_scanned=true;session.replaced=active;
+  Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
+  const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
+  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
+  int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
+  for(int i=0;i<n;++i)read_forms(element(array.get(),size_t(i)));
+  batch.prepare(megas,include_max,clock_ms());
+  session.mega_scanned=true;
+  diag("mega candidates: "+std::to_string(batch.ids.size())+" eligible, include max="+(include_max?"yes":"no"));
+  if(batch.ids.empty()){
+   if(!include_max&&pick_mega(megas,true)>=0)finish("skipped","Every free rested Mega is already at Max Level");
+   else finish("skipped",session.replaced.empty()?"No rested Mega is free yet":session.replaced+" is Mega Evolved and no other rested Mega is free");
+   return;
+  }
+  megas.clear();
  }
- // Every free rested Mega, one at a time (rested longest first). Only one Mega can be active, so each
- // ends the one before it and the last one stays Mega Evolved.
- const int pick=session.mega_tried.size()<20?pick_mega(megas):-1;
- if(pick<0){
-  if(session.mega_done.empty()&&session.mega_failed.empty()){finish("skipped",megas.empty()&&session.mega_tried.empty()?"No Pokémon has Mega Evolved before":maxed?"Every free rested Mega is already at Max Level":active.empty()?"No rested Mega is free yet":active+" is Mega Evolved and no other rested Mega is free");return;}
-  std::string text;
-  for(auto &d:session.mega_done)text+=(text.empty()?"Mega Evolved ":", ")+d;
-  if(!session.mega_done.empty()&&!session.replaced.empty())text+=" ("+session.replaced+"'s Mega ended)";
-  for(auto &f:session.mega_failed)text+=(text.empty()?"":"; ")+f;
-  finish(session.mega_done.empty()?"error":"done",text);return;
+ uint64_t id=batch.take();void *lookup[]={&id};Root target(call(bag.get(),"GetPokemon",1,lookup));
+ read_forms(target.get());
+ const int pick=pick_mega(megas,include_max);
+ const std::string progress=std::to_string(batch.cursor)+"/"+std::to_string(batch.ids.size());
+ if(pick<0||megas[size_t(pick)].id!=id){
+  batch.skip(clock_ms());
+  status("running","Skipped "+progress+" · no longer eligible");return;
  }
  const Mega &m=megas[size_t(pick)];
- Root target;
- for(int i=0;i<n&&!target;++i){void *p=element(array.get(),size_t(i));if(p&&klass(p)==pokemon_class&&get<uint64_t>(p,"get_Id")==m.id)target=Root(p);}
- require(bool(target),"Mega Pokémon not found");
  Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","MegaEvolvePokemonProto")));call(req.get(),".ctor");
  put<uint64_t>(req.get(),"PokemonId",m.id);put<int32_t>(req.get(),"TempEvoId",m.form);put<bool>(req.get(),"Preview",false);
  {void *f=find_field(klass(req.get()),"ClientContext");int ctx=literal(field_class(f),"PokemonDetails");fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(req.get(),f,&ctx);}
- session.mega_name=species_name(m.species);session.mega_id=m.id;session.mega_tried.push_back(m.id);
+ session.mega_name=species_name(m.species);
  diag("mega evolving "+session.mega_name+" form "+std::to_string(m.form)+" rested "+std::to_string(m.rested_ms/3600000)+" h");
  check_permission();void *args[]={target.get(),req.get()};
- submit(MEGA_EVOLVE,Root(call(bag.get(),"MegaEvolvePokemon",2,args)));status("running","Mega Evolving "+session.mega_name);
+ submit(MEGA_EVOLVE,Root(call(bag.get(),"MegaEvolvePokemon",2,args)));status("running","Mega Evolving "+session.mega_name+" · "+progress);
 }
 void mega_result(int state,Root &value){
  std::string label="no answer";if(state==2&&value)enum_field(value.get(),"Result",&label);
- if(label=="Success")session.mega_done.push_back(session.mega_name);
- else session.mega_failed.push_back(session.mega_name+" refused: "+label);
- session.next=clock_ms()+1500;  // let the bag update before the next one
+ session.mega.result(label=="Success",clock_ms());
+ if(label=="Success")session.last_mega=session.mega_name;
+ else{session.last_refusal=session.mega_name+": "+label;diag("mega failed: "+session.last_refusal);}
+ session.next=session.mega.progress_ms+1500;  // let the bag update before the next one
 }
 
 // ---- RAID ------------------------------------------------------------------------------------------
@@ -976,7 +1109,29 @@ bool close_info_cards(){
 }
 enum LeaderStage {L_HUB=0,L_PICK,L_FLOW,L_BATTLE,L_RESOLVE,L_LEAVE};
 void leader_stage(int stage,uint64_t now){session.lstage=stage;session.lstage_ms=now;session.last_tap=0;training_battle.store(stage==L_BATTLE,std::memory_order_release);}
+void leader_fast_result(int state,Root &value){
+ require(state==2&&value,"The game did not answer");
+ std::string label,reward;enum_field(value.get(),"Result",&label);
+ try{enum_field(value.get(),"RewardStatus",&reward);}catch(const Failure&){}
+ const std::string loot=loot_summary(value.get());
+ diag("fast leader training result "+label+(reward.empty()?std::string():" ("+reward+")")+(loot.empty()?std::string():" ["+loot+"]"));
+ if(label!="Success"){finish("error","Training refused: "+label);return;}
+ if(reward=="MaxRewardsReceived")finish("done","Trained with Blanche (daily reward already claimed)");
+ else if(reward=="PlayerBagFull")finish("done","Trained with Blanche (bag full; no item reward)");
+ else if(reward=="RewardsGranted")finish("done",loot.empty()?"Trained with Blanche (reward granted)":"Trained with Blanche ("+loot+")");
+ else if(reward=="NoRewards")finish("skipped","No Team Leader reward");
+ else if(reward=="RewardsEligible")finish("skipped","Eligible for a Team Leader reward; grant unconfirmed");
+ else finish("error","Team Leader reward status unknown");
+}
 void leader_step(){
+ if(session.command.options&LEADER_FAST){
+  const std::vector<uint64_t> party=training_party(current_buddy(),false);
+  if(party.size()!=pgr_npc_training::kPartySize){finish("error","Need 3 healthy, non-deployed Pokemon to train");return;}
+  check_permission();
+  submit(LEADER_FAST_WAIT,npc_training_request(party));
+  status("running","Claiming Team Leader training");
+  return;
+ }
  const uint64_t now=clock_ms();
  if(session.lstage==L_HUB){
   // A battle or its results already up (a run started mid-battle): carry on from there.
@@ -1086,10 +1241,11 @@ void poll(){
  session.promise.reset();session.reflection.reset();const Wait wait=session.wait;session.wait=NONE;
  switch(wait){
   case BUY:box_result(state,number);break;
-  case STATS:case PET:case FEED:case CHECK_PHOTO:case SNAPSHOT:case PHOTOBOMB:case SWAP:session.wait=wait;buddy_result(state,value);if(session.active&&!session.promise)session.wait=NONE;break;
+  case STATS:case PET:case FEED:case CHECK_PHOTO:case SNAPSHOT:case PHOTOBOMB:case BUDDY_BATTLE:case SWAP:session.wait=wait;buddy_result(state,value);if(session.active&&!session.promise)session.wait=NONE;break;
   case MEGA_EVOLVE:mega_result(state,value);break;
   case RAID_PASS:raid_result(state,value);break;
   case QUEST:stamp_result(state,value);break;
+  case LEADER_FAST_WAIT:leader_fast_result(state,value);break;
   default:break;
  }
 }
@@ -1129,7 +1285,7 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.invalid_ms=0;
    // The ready flag (slot 12) follows the gift services, which a long battle can take away; a
    // training battle already under way only stops when the command itself changes.
-   const bool ready_needed=!(session.command.step==LEADER&&session.lstage>=L_FLOW);
+   const bool ready_needed=!(session.command.step==LEADER&&!(session.command.options&LEADER_FAST)&&session.lstage>=L_FLOW);
    if((ready_needed&&!p.allowed)||p.command.token!=session.command.token||p.command.step!=session.command.step){
     if(!session.canceled)diag(std::string("stopping: ")+(!p.allowed?"not ready":"command changed"));
     session.canceled=true;
@@ -1138,7 +1294,9 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(session.promise){poll();return;}
   if(session.canceled){finish("stopped","Stopped");return;}
   const uint64_t limit=session.command.step==LEADER?600000u:session.command.step==BUDDY&&(session.command.options&CYCLE)?1200000u:180000u;
-  if(clock_ms()-session.started>=limit){finish("error","Step took too long; stopped");return;}
+  if(session.command.step==MEGA&&session.mega_scanned){
+   if(session.mega.stalled(clock_ms())){finish("error","No Mega Evolution progress for 3 minutes");return;}
+  }else if(clock_ms()-session.started>=limit){finish("error","Step took too long; stopped");return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}

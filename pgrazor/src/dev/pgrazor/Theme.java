@@ -255,6 +255,44 @@ public final class Theme {
         if (v instanceof Button && !(v instanceof CompoundButton) && !(v instanceof SettingsUi.RowButton)) styleButton((Button) v);
         if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) buttons(g.getChildAt(i)); }
     }
+    /** Let Android measure the scroll range inside the title and action bar. */
+    static ScrollView scrollable(View body) {
+        ScrollView scroll = new ScrollView(body.getContext());
+        scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+        return scroll;
+    }
+
+    /** Equal-width actions when their labels fit, full-width rows otherwise. */
+    static LinearLayout actionRow(Context context, Button... buttons) {
+        LinearLayout row = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int visible = 0, widest = 0;
+                for (Button button : buttons) {
+                    if (button.getVisibility() == GONE) continue;
+                    visible++;
+                    int label = (int) Math.ceil(button.getPaint().measureText(button.getText().toString()));
+                    widest = Math.max(widest, label + button.getCompoundPaddingLeft() + button.getCompoundPaddingRight());
+                }
+                int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && visible * widest > width;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                for (Button button : buttons) {
+                    LayoutParams p = (LayoutParams) button.getLayoutParams();
+                    p.width = stack ? LayoutParams.MATCH_PARENT : 0;
+                    p.weight = stack ? 0 : 1;
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        for (Button button : buttons) {
+            button.setMinWidth(0);
+            button.setMinimumWidth(0);
+            button.setMinHeight(dp(context, 48));
+            button.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
+            row.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        return row;
+    }
     /** An option button: solid accent pill when selected, otherwise the ordinary content button. */
     static void selected(Button b, boolean on) {
         if (on) {
@@ -305,8 +343,32 @@ public final class Theme {
     // Applying the theme.
     // ---------------------------------------------------------------------------------------
     /** The context every dialog is built on; {@link DialogWindow} fades it in and catches unstyled dialogs. */
+    /** Use local resources for dp and sp. Never change the game's display metrics or font scale. */
+    private static final class SettingsContext extends android.view.ContextThemeWrapper {
+        SettingsContext(Context base, int percent) {
+            super(base, 0);
+            android.content.res.Configuration config = new android.content.res.Configuration();
+            config.densityDpi = Math.round(base.getResources().getDisplayMetrics().densityDpi * percent / 100f);
+            applyOverrideConfiguration(config);
+        }
+    }
+
+    private static SettingsContext settingsAncestor(Context context) {
+        while (context instanceof android.content.ContextWrapper) {
+            if (context instanceof SettingsContext) return (SettingsContext) context;
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    static Context settingsContext(Context context) {
+        int percent = Control.settingsScalePercent();
+        // Child dialogs often receive their parent's already themed context.
+        return percent == 100 || settingsAncestor(context) != null ? context : new SettingsContext(context, percent);
+    }
+
     public static Context wrap(Context context) {
-        return new DialogWindow(context, dark() ? android.R.style.Theme_Material_Panel : android.R.style.Theme_Material_Light_Panel);
+        return new DialogWindow(settingsContext(context), dark() ? android.R.style.Theme_Material_Panel : android.R.style.Theme_Material_Light_Panel);
     }
 
     /**
@@ -337,7 +399,8 @@ public final class Theme {
                 available -= safe.left + safe.right;
             }
         }
-        int margin = dp(context, 24);
+        SettingsContext scaled = settingsAncestor(context);
+        int margin = dp(scaled == null ? context : scaled.getBaseContext(), 24);
         int width = Math.max(dp(context, 1), available - 2 * margin);
         window.setLayout(width, window.getAttributes().height);
     }
@@ -492,7 +555,7 @@ public final class Theme {
             if (lp instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams)lp; m.leftMargin = m.rightMargin = 0; panel.setLayoutParams(m); }
         }
         styleDialogTree(decor);
-        // Action pills sit side by side (Cancel left, primary right); stacking squeezes them in short windows.
+        // Android can stack actions during measurement, even after the dialog is shown.
         java.util.List<Button> shown = new java.util.ArrayList<>();
         for (int id : new int[]{android.R.id.button3, android.R.id.button2, android.R.id.button1}) {
             View found = decor.findViewById(id);
@@ -512,8 +575,9 @@ public final class Theme {
             ViewGroup.LayoutParams lp = b.getLayoutParams();
             if (lp instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams m = (LinearLayout.LayoutParams) lp;
-                m.gravity = Gravity.CENTER_VERTICAL; m.topMargin = m.bottomMargin = dp(c, 4); m.leftMargin = m.rightMargin = dp(c, 4);
-                if (shown.size() > 1) { m.width = 0; m.weight = 1; }
+                m.gravity = Gravity.CENTER; m.topMargin = m.bottomMargin = dp(c, 4); m.leftMargin = m.rightMargin = dp(c, 4);
+                // Weight shares spare width in a row but applies to height in a column.
+                if (shown.size() > 1) { m.width = ViewGroup.LayoutParams.WRAP_CONTENT; m.weight = 1; }
                 b.setLayoutParams(m);
             }
         }
@@ -527,31 +591,82 @@ public final class Theme {
             if (bar.getParent() instanceof View) {
                 View host = (View) bar.getParent();
                 host.setPadding(host.getPaddingLeft(), dp(c, 6), host.getPaddingRight(), dp(c, 12));
-                // The platform dialog layout gives the button area only its minimum height when the
-                // content is tall; make that minimum the full pill row so it is never clipped.
-                int need = dp(c, Size.PILL_HEIGHT_DP + 8) + dp(c, 6) + dp(c, 12) + bar.getPaddingTop() + bar.getPaddingBottom();
-                host.setMinimumHeight(need); bar.setMinimumHeight(dp(c, Size.PILL_HEIGHT_DP + 8));
+                int row = dp(c, Size.PILL_HEIGHT_DP + 8);
+                bar.setMinimumHeight(row);
+                host.setMinimumHeight(row + host.getPaddingTop() + host.getPaddingBottom()
+                        + bar.getPaddingTop() + bar.getPaddingBottom());
+                if (shown.size() > 1) bar.addOnLayoutChangeListener(ACTION_LAYOUT);
             }
         }
         if (!full && w != null) capHeight(decor, w, c);
     }
+
+    private static final View.OnLayoutChangeListener ACTION_LAYOUT = (view, l, t, r, b, ol, ot, or, ob) -> {
+        LinearLayout bar = (LinearLayout) view;
+        boolean stacked = bar.getOrientation() == LinearLayout.VERTICAL;
+        int width = stacked ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        int weight = stacked ? 0 : 1;
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (!(child instanceof Button) || child.getVisibility() != View.VISIBLE) continue;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+            if (lp.width == width && lp.weight == weight) continue;
+            lp.width = width;
+            lp.weight = weight;
+            child.setLayoutParams(lp);
+        }
+        // The platform can shrink the button panel to its minimum height for tall content.
+        if (bar.getParent() instanceof ScrollView && b > t) {
+            ScrollView host = (ScrollView) bar.getParent();
+            int height = b - t + host.getPaddingTop() + host.getPaddingBottom();
+            if (host.getMinimumHeight() != height) host.setMinimumHeight(height);
+        }
+    };
+
     private static boolean isDismissLabel(CharSequence text) {
         String t = text == null ? "" : text.toString().trim();
         return t.equalsIgnoreCase("Close") || t.equalsIgnoreCase("Cancel");
     }
+
+    private static View activityDecor(Context context) {
+        while (context instanceof android.content.ContextWrapper) {
+            if (context instanceof Activity) return ((Activity) context).getWindow().getDecorView();
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
     /**
      * A floating dialog never grows past the screen: it keeps a margin above and below, and its content
      * scrolls inside while the title and action pills stay fully visible.
      */
     private static void capHeight(View decor, Window w, Context c) {
         if (decor.getTag(TAG_CAPPED) != null) return;
-        decor.setTag(TAG_CAPPED, Boolean.TRUE);
-        decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+        UiViewportPolicy.DialogHeight limit = new UiViewportPolicy.DialogHeight();
+        decor.setTag(TAG_CAPPED, limit);
+        // Insets on a floating dialog describe only the bars it overlaps. Capping its height
+        // can remove that overlap, release the cap and repeat every frame. Measure the host.
+        View host = activityDecor(c);
+        // A fixed-height window can keep the same bounds when the available space grows.
+        // Global layout also observes that case. Let Android resize for the IME temporarily
+        // instead of baking its height into the dialog's permanent layout parameters.
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (!decor.isAttachedToWindow() || decor.getHeight() <= 0) return;
             int top = 0, bottom = 0;
-            WindowInsets insets = v.getRootWindowInsets();
-            if (insets != null) { top = insets.getSystemWindowInsetTop(); bottom = insets.getSystemWindowInsetBottom(); }
+            WindowInsets insets = host == null ? null : host.getRootWindowInsets();
+            if (insets != null && Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets safe = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                top = safe.top;
+                bottom = safe.bottom;
+            } else if (insets != null) {
+                top = insets.getStableInsetTop();
+                bottom = insets.getStableInsetBottom();
+            }
             int max = c.getResources().getDisplayMetrics().heightPixels - top - bottom - 2 * dp(c, 24);
-            if (b - t > max && w.getAttributes().height != max) w.setLayout(w.getAttributes().width, max);
+            int height = w.getAttributes().height;
+            int next = limit.resolve(height, decor.getHeight(), max);
+            if (height != next) w.setLayout(w.getAttributes().width, next);
         });
     }
     private static final int TAG_CAPPED = 0x0f0f0101;
@@ -567,11 +682,19 @@ public final class Theme {
      * Makes an AlertDialog fill the screen on the page backdrop, while padding its title, content and
      * action buttons clear of the status/navigation bars, display cutout and IME so nothing is clipped.
      */
-    static void fullScreen(AlertDialog dialog) {
+    static void fullScreen(AlertDialog dialog) { fullScreen(dialog, false); }
+    /** A page opened from the world map. The map is much lighter than the game, so Acrylic needs the denser card tint. */
+    static void fullScreenOverMap(AlertDialog dialog) { fullScreen(dialog, true); }
+    private static void fullScreen(AlertDialog dialog, boolean overMap) {
         Window w = dialog.getWindow();
         if (w == null) return;
-        w.setBackgroundDrawable(pageBackground(dialog.getContext()));
-        configureAcrylicWindow(w,dialog.getContext(),true);
+        boolean blurred = configureAcrylicWindow(w,dialog.getContext(),true);
+        int fill = !overMap || !translucent() ? bg() : blurred ? surface() : surface() | 0xf2000000;
+        w.setBackgroundDrawable(new ColorDrawable(fill));
+        if (overMap && Build.VERSION.SDK_INT >= 30) { // otherwise the bright map shows behind the navigation bar
+            android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+            attributes.setFitInsetsTypes(0); w.setAttributes(attributes);
+        }
         systemBars(w);
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
@@ -584,6 +707,33 @@ public final class Theme {
             v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + gap);
             return insets;
         });
+        decor.requestApplyInsets();
+    }
+    /**
+     * Makes an AlertDialog fill the whole display, running under the system bars and the cutout. Only
+     * {@code controls} is padded clear of them. For content with its own light picture, such as the map.
+     */
+    static void edgeToEdge(AlertDialog dialog, View controls) {
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setBackgroundDrawable(new ColorDrawable(bg() | 0xff000000));
+        w.setDimAmount(0f);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) { w.setStatusBarContrastEnforced(false); w.setNavigationBarContrastEnforced(false); }
+        android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+        attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) attributes.setFitInsetsTypes(0); // a panel window stops above the navigation bar otherwise
+        w.setAttributes(attributes);
+        View decor = w.getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        else decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        SettingsUi.systemBars(w, true);
+        stretchContent(dialog, w);
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        decor.setPadding(0, 0, 0, 0);
+        decor.setOnApplyWindowInsetsListener((v, insets) -> { applyInsets(controls, insets); return insets; });
         decor.requestApplyInsets();
     }
     /**

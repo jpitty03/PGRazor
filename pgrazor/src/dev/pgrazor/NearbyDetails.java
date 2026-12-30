@@ -40,15 +40,13 @@ final class NearbyDetails {
             TextView text = new TextView(ui); text.setText(text(feeds, item, now)); text.setTextSize(14);
             body.addView(text);
         }
-        LinearLayout actions = new LinearLayout(ui);
-        actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
-        Button map = button(ui, "Map"), walk = button(ui, rocket == null ? "Walk here" : "Walk"), teleport = button(ui, "Teleport");
-        actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
+        Button map = button(ui, "Map"), walk = button(ui, "Walk"), teleport = button(ui, "Teleport");
+        LinearLayout actions = Theme.actionRow(ui, map, walk, teleport);
+        actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
         body.addView(actions);
         String title = rocket == null ? feeds.title(item, now) : "Team GO Rocket";
-        AlertDialog detail = Theme.builder(ui).setTitle(title).setView(body).setNegativeButton("Close", null).create();
+        // RocketStopView already owns its scroll range and keeps the travel buttons pinned.
+        AlertDialog detail = Theme.builder(ui).setTitle(title).setView(rocket == null ? Theme.scrollable(body) : body).setNegativeButton("Close", null).create();
         track(children, detail);
         detail.setOnShowListener(d -> {
             if (rocket == null) Theme.style(body); else Theme.buttons(actions);
