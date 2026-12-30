@@ -32,8 +32,56 @@ public final class AccountProfileStoreTest {
         invalidInputsRejected(new File(root, "invalid"));
         globalSettings(new File(root, "global"));
         trainerLevelOrder(new File(root, "trainer"));
+        profileCapacity(new File(root, "capacity"));
 
         System.out.println("PASS: AccountProfileStore legacy/identity/separation/restart/corruption/validation");
+    }
+
+    private static void profileCapacity(File filesDir) throws Exception {
+        filesDir.mkdirs();
+        AccountProfileStore store = new AccountProfileStore(filesDir);
+        Profile first = store.observeIdentity("primary", "Trainer");
+        // Build a large valid index in one write to avoid hundreds of disk syncs in CI.
+        File index = new File(filesDir, "pgrazor-accounts-v1/index.properties");
+        java.util.Properties props = new java.util.Properties();
+        try (java.io.InputStream in = Files.newInputStream(index.toPath())) { props.load(in); }
+        StringBuilder ids = new StringBuilder(first.id);
+        String label = "界".repeat(200), trainer = "名".repeat(128);
+        for (int i = 1; i < 499; i++) {
+            String id = java.util.UUID.randomUUID().toString();
+            ids.append(',').append(id);
+            String prefix = "profile." + id + ".";
+            props.setProperty(prefix + "label", label);
+            props.setProperty(prefix + "trainer", trainer);
+            props.setProperty(prefix + "hash", String.format("%064x", i));
+            props.setProperty(prefix + "level", "100");
+            props.setProperty(prefix + "lastUsed", "1");
+        }
+        props.setProperty("ids", ids.toString());
+        try (java.io.OutputStream out = Files.newOutputStream(index.toPath())) { props.store(out, null); }
+        store = new AccountProfileStore(filesDir);
+        Profile last = store.add("Last");
+        check(store.list().size() == 500, "500 profiles including the default");
+        try {
+            store.add("Overflow");
+            throw new AssertionError("Manual add accepted profile 501");
+        } catch (IOException expected) { check(expected.getMessage().contains("500"), "capacity message"); }
+        try {
+            store.observeIdentity("unknown", "Unknown");
+            throw new AssertionError("New identity accepted profile 501");
+        } catch (IOException expected) { check(expected.getMessage().contains("500"), "identity capacity message"); }
+        store.prepareSwitch(last.id);
+        store.activatePending();
+        check(store.observeIdentity("last", "Last").id.equals(last.id), "can bind a free slot at capacity");
+        check(store.observeIdentity("primary", "Trainer").id.equals(first.id), "known account still resolved");
+        AccountProfileStore reopened = new AccountProfileStore(filesDir);
+        List<Profile> profiles = reopened.list();
+        check(profiles.size() == 500 && profiles.get(499).id.equals(last.id), "500 profiles survive reload");
+        check(profiles.get(1).label.equals(label) && profiles.get(1).trainer.equals(trainer), "long names survive reload");
+        check(reopened.selected().id.equals(last.id), "last profile remains selected");
+        reopened.remove(profiles.get(1).id);
+        reopened.observeIdentity("replacement", "Replacement");
+        check(reopened.list().size() == 500, "a removed slot can be reused");
     }
 
     private static void trainerLevelOrder(File filesDir) throws Exception {

@@ -15,7 +15,14 @@ STUBS = {
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym {public static boolean active;public static boolean running(){return active;}}",
-    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies {public static boolean running(){return false;}}",
+    "dev/pgrazor/AccountProfiles.java": 'package dev.pgrazor; class AccountProfiles {static String currentId(){return "test";}}',
+    "dev/pgrazor/MultiAccount.java": """package dev.pgrazor; class MultiAccount {
+        enum Kind { DAILIES }
+        static boolean blocks(Kind kind){return false;}
+        static boolean running(){return false;}
+    }""",
+    "dev/pgrazor/ShundoSniper.java": "package dev.pgrazor; class ShundoSniper {static boolean active(){return false;}}",
+    "dev/pgrazor/GymAutomationPreferences.java": "package dev.pgrazor; class GymAutomationPreferences {static String normalizedTag(String tag){return tag;}}",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
     'android/os/Looper.java': 'package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}',
@@ -38,6 +45,11 @@ public class JSONObject {
   while(m.find())values.put(m.group(1),m.group(2));
  }
  public long optLong(String key,long fallback){try{return Long.parseLong(values.get(key));}catch(Exception e){return fallback;}}
+ public String getString(String key){return values.get(key);}
+ public boolean has(String key){return values.containsKey(key);}
+ public Object opt(String key){return values.get(key);}
+ public int optInt(String key){return (int)optLong(key,0);}
+ public double optDouble(String key,double fallback){try{return Double.parseDouble(values.get(key));}catch(Exception e){return fallback;}}
  public String optString(String key){return optString(key,"");}
  public boolean optBoolean(String key){return java.util.regex.Pattern.compile("\""+key+"\"\s*:\s*true").matcher(raw).find();}
  public String optString(String key,String fallback){return values.getOrDefault(key,fallback);}
@@ -53,6 +65,13 @@ public class Control {
  public static boolean ready=true,gameRoute,planning,vgp=true;
  public static int saves,walks;
  public static boolean automationReady(){return ready;}
+ public static boolean automationMapReady(){return ready&&mapShown;}
+ public static boolean locationKnown(){return ready;}
+ public static boolean motionAllowed(){return ready;}
+ public static void setGameRoutesPlanning(boolean on){planning=on;}
+ public static void startGameRoutes(int count){gameRoute=true;}
+ public static void stopGameRoutes(){gameRoute=false;}
+ public static String gameRoutesStatus(){return "";}
  public static boolean catchScreen,mapShown=true,covered;
  public static boolean catchScreenVisible(){return catchScreen;}
  public static boolean vgpMapVisible(){return mapShown;}
@@ -92,7 +111,10 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                 path.write_text(text, encoding='utf-8')
                 sources.append(path)
             sources += [ROOT / 'src/dev/pgrazor/GiftBatchSettings.java', ROOT / 'test/GiftBatchSettingsTest.java', ROOT / 'src/dev/pgrazor/OneShotAutomation.java',
-                        ROOT / 'src/dev/pgrazor/MotionEngine.java',
+                        ROOT / 'src/dev/pgrazor/MotionEngine.java', ROOT / 'src/dev/pgrazor/EzDailies.java',
+                        ROOT / 'src/dev/pgrazor/FreePassWalk.java', ROOT / 'src/dev/pgrazor/AutoWalkPlanner.java',
+                        ROOT / 'src/dev/pgrazor/DailyProgress.java', ROOT / 'src/dev/pgrazor/TimeZoneLookup.java',
+                        ROOT / 'src/dev/pgrazor/LocalTimeClock.java',
                         ROOT / 'test/OneShotAutomationTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work),
                                        *map(str, sources)], capture_output=True, text=True, timeout=45)
