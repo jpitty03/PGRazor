@@ -148,10 +148,14 @@ final class AccountProfiles {
     static SharedPreferences preferences(Context context,String scope){
         SharedPreferences prefs=context.getSharedPreferences(store==null?scope
             :store.preferenceName(FAVORITES_SCOPE.equals(scope)?store.settingsOwner(startupId):startupId,scope),Context.MODE_PRIVATE);
-        openPreferences.add(prefs);return prefs;
+        trackPreferences(prefs);return prefs;
+    }
+    static void trackPreferences(SharedPreferences prefs){
+        if(prefs!=null)openPreferences.add(prefs);
     }
     private static void flush() throws IOException {
         Control.flushAccountWrites();
+        EncounterHistoryStore.savePending();
         for(SharedPreferences prefs:openPreferences)if(!prefs.edit().commit())throw new IOException("Preferences save did not finish");
     }
     static void support(boolean value){
