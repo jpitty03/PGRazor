@@ -1,4 +1,5 @@
 #include "shiny_scan.h"
+#include "automation_map.h"
 #include "scene_cache.h"
 #include "shiny_scan_policy.h"
 #include "runtime_bootstrap.h"
@@ -96,7 +97,7 @@ Config configured(){
  c.command=last_command;
  int active=0,ready=0,map=0,has_lat=0,has_lon=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(tr->get_double(0,&c.lat,&has_lat)||tr->get_double(1,&c.lon,&has_lon)||!has_lat||!has_lon)c.lat=c.lon=0;
- c.valid=true;c.active=active&&ready;c.map=map!=0;return c;
+ c.valid=true;c.active=active&&ready;c.map=pgr_automation_map_ready(c.active,map!=0);return c;
 }
 
 constexpr uint64_t kScanMs=700,kAnswerMs=15000,kStatusMs=2000;
@@ -179,6 +180,8 @@ void mark(uint64_t now){
   if(!st.gone_told){st.gone_told=true;event("\"phase\":\"gone\",\"id\":\""+std::to_string(st.shiny_id)+"\"");}
   return;
  }
+ // Keep tracking the encounter's lifetime even when there is no world to project onto.
+ if(pgr_battery_world_hidden()){if(st.marked)show_mark(false,0,0);return;}
  const auto *api=static_cast<const PgrVgpMarkerApi*>(pgrazor_vgp_marker_api(1));
  PgrVgpMarkerResult r{};r.version=1;r.size=sizeof(r);
  const bool visible=api&&api->project&&api->project(wild,2500,owner,&r)==1&&r.visible&&std::isfinite(r.x)&&std::isfinite(r.y);

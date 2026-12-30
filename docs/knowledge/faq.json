@@ -1,0 +1,753 @@
+[
+  {
+    "id": "risk",
+    "question": "Can I get banned? Are any settings safe?",
+    "keywords": [
+      "get banned",
+      "account ban",
+      "is it safe",
+      "safe settings",
+      "ban risk",
+      "strike",
+      "banned",
+      "safe to use",
+      "account warning",
+      "risk of a ban"
+    ],
+    "answer": "PGRazor is an unofficial modification. The game publisher can take action against an account using either build. No setting, travel speed or cooldown timer guarantees safety. A missed catch alone can’t tell you whether your account is flagged."
+  },
+  {
+    "id": "install",
+    "question": "How do I install or update PGRazor?",
+    "keywords": [
+      "app not installed",
+      "invalid package",
+      "update pgrazor",
+      "install pgrazor",
+      "install it",
+      "package conflict",
+      "conflicting package",
+      "forced update",
+      "download pgrazor",
+      "update the app",
+      "download link",
+      "how to install",
+      "how do i install pgrazor"
+    ],
+    "answer": "Download **PGRazor.apk** for non-root Android from [Releases](https://github.com/jpitty03/PGRazor/releases/latest). An existing Play Store copy has a different signature. If Android rejects the package, check your installed edition and the exact error first. Back up settings and confirm you can sign back in before removing anything."
+  },
+  {
+    "id": "emulator",
+    "question": "Can I use PGRazor on PC or MuMu?",
+    "keywords": [
+      "mumu",
+      "mumuplayer",
+      "windows pc",
+      "on pc",
+      "emulator",
+      "bluestacks",
+      "ldplayer",
+      "on windows"
+    ],
+    "answer": "The documented emulator option is MuMu with the non-root **PGRazor.apk**. Launch Pokémon GO inside MuMu and look for the **R** menu. For startup issues, include the emulator, Android version, PGRazor version and exact error. Compatibility with other emulators is unconfirmed."
+  },
+  {
+    "id": "cooldown",
+    "question": "Where is the cooldown timer and what does it mean?",
+    "keywords": [
+      "cooldown timer",
+      "cooldowns",
+      "cooldown overlay",
+      "cooldown counter",
+      "cd timer",
+      "walk closer",
+      "trigger cooldown",
+      "cooldown history",
+      "softban",
+      "soft ban"
+    ],
+    "answer": "Search Settings for **Cooldown overlay** and **Cooldown history**. The timer estimates your remaining wait from recorded actions and location. It cannot confirm server status. If spins fail at zero, check the actual game message, bag space and distance to the stop."
+  },
+  {
+    "id": "sniper",
+    "question": "How do I use Shiny Sniper to find a shundo?",
+    "keywords": [
+      "shiny sniper",
+      "shundo",
+      "shundo hunt",
+      "how to snipe",
+      "shiny hunting",
+      "shiny hunter",
+      "catch screen",
+      "holding a shiny",
+      "shiny found"
+    ],
+    "answer": "Open **Automation → Shiny Sniper**, select a source and species, then choose **100%** for Min IV. Leave **Catch non-shiny too** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
+  },
+  {
+    "id": "non-shiny",
+    "question": "How do I make Shiny Sniper catch non-shinies too?",
+    "keywords": [
+      "catch non shiny",
+      "catch non shinies",
+      "catch nonshiny",
+      "catch nonshinies",
+      "catch regular pokemon with sniper"
+    ],
+    "answer": "Open **Automation → Shiny Sniper** and enable **Catch non-shiny too**. Your species, minimum IV and background filters still apply. Turn it off again to catch only shinies."
+  },
+  {
+    "id": "edition",
+    "question": "Do I need root? Which APK should I use?",
+    "keywords": [
+      "need root",
+      "root needed",
+      "root required",
+      "rootless",
+      "which apk",
+      "which build",
+      "root vs non root",
+      "root or non root",
+      "non rooted",
+      "unrooted",
+      "rooted vs"
+    ],
+    "answer": "Root is optional. Use **PGRazor.apk** on supported ARM64 Android devices or MuMu. The Root installer requires the matching official game version. Check the [Root guide](https://github.com/jpitty03/PGRazor/blob/main/docs/ROOTED.md) if your device is already rooted."
+  },
+  {
+    "id": "misses",
+    "question": "Why does Shiny Sniper miss Pokémon or check so few?",
+    "keywords": [
+      "sniper miss",
+      "sniper missed",
+      "sniper missing",
+      "sniper slow",
+      "slow sniper",
+      "shundo missed",
+      "missed pokemon",
+      "sniper skips",
+      "checks per hour",
+      "before map loads",
+      "shundo slow",
+      "encounter id only",
+      "only spawns with an encounter id",
+      "sniper not finding"
+    ],
+    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Only spawns with an encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
+  },
+  {
+    "id": "limits",
+    "question": "When do daily catch, encounter and spin counters reset?",
+    "keywords": [
+      "daily limit",
+      "daily cap",
+      "weekly limit",
+      "weekly cap",
+      "catch limit",
+      "spin limit",
+      "encounter limit",
+      "24 hours",
+      "24h",
+      "counter reset",
+      "rolling window"
+    ],
+    "answer": "Encounters, catches and spins are different counters. Session stats show rolling periods. **Last 24 hours** can decrease as earlier activity leaves that window. Local counts don’t establish a server limit. Check the exact pause or failure message."
+  },
+  {
+    "id": "feeds",
+    "question": "Are the feeds free? Which feed needs a subscription?",
+    "keywords": [
+      "free feed",
+      "paid feed",
+      "feeds free",
+      "feed subscription",
+      "livepokemap",
+      "pogo coordinates",
+      "pogocoordinates",
+      "live poke map",
+      "lpm",
+      "vip feed"
+    ],
+    "answer": "PGRazor’s own feed and third-party feeds have separate access rules. Open **Feeds**, choose your provider and check its sign-in status. A provider may require its own subscription. Paying for access doesn’t guarantee a specific spawn."
+  },
+  {
+    "id": "gpx",
+    "question": "How do I import, save or repeat a GPX route?",
+    "keywords": [
+      "import gpx",
+      "gpx file",
+      "gpx route",
+      "loop route",
+      "saved routes",
+      "make a gpx",
+      "create a gpx",
+      "repeat route",
+      "national trust",
+      "repeat the gpx",
+      "auto repeat gpx",
+      "loop my route"
+    ],
+    "answer": "Use **Auto-walk → Import GPX** for a file or **Saved routes** for an existing path. In the map’s GPX menu, **Save route** stores a path you created. Enable **Loop route** to repeat it. In-game Routes are a separate mode."
+  },
+  {
+    "id": "autopilot",
+    "question": "How do I turn on auto catch or spinning?",
+    "keywords": [
+      "auto catch",
+      "auto catcher",
+      "autocatch",
+      "autocatcher",
+      "auto catching",
+      "autocatching",
+      "automatically catch",
+      "catch automatically",
+      "catch pokemon automatically",
+      "auto spin",
+      "autospin",
+      "vgp",
+      "go plus",
+      "enable autopilot",
+      "start autopilot",
+      "turn on autopilot",
+      "use autopilot",
+      "set up autopilot",
+      "setup autopilot",
+      "autopilot setup",
+      "how does autopilot work",
+      "using autopilot"
+    ],
+    "answer": "For wild Pokémon, auto catch is part of **Autopilot**.\n1. Open **R → Settings → Autopilot** and turn on **Autopilot button**.\n2. Check **Nearby Pokémon** to catch, **Nearby PokéStops** to spin stops, or **Auto-spin Gyms** to spin Gyms. You can enable more than one.\n3. Go back to the map and tap the **Autopilot** button to start. Tap it again to stop."
+  },
+  {
+    "id": "catch-trouble",
+    "question": "Why is auto catch not working?",
+    "keywords": [
+      "auto catch not working",
+      "autocatch not working",
+      "autopilot not catching",
+      "autopilot wont catch",
+      "autopilot isnt catching"
+    ],
+    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. Shiny Sniper pauses Autopilot while it searches.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
+  },
+  {
+    "id": "signin",
+    "question": "Why can’t I sign in to the game?",
+    "keywords": [
+      "ptc login",
+      "login failed",
+      "sign in to the game",
+      "google login",
+      "facebook login",
+      "login twice",
+      "log in twice",
+      "authentication failed",
+      "cant login",
+      "cant log in",
+      "cant sign in",
+      "account switch failed"
+    ],
+    "answer": "Which sign-in method are you using, and what exact message appears? Include the app and game versions and whether it happens at launch or during an account switch. Keep passwords, account files and sign-in codes private."
+  },
+  {
+    "id": "keep-hatched",
+    "question": "How do I stop Auto Transfer from transferring hatched Pokémon?",
+    "keywords": [
+      "keep hatched",
+      "egg hatches",
+      "hatched pokemon",
+      "transfers my hatches"
+    ],
+    "answer": "Turn on **Keep hatched Pokémon** under **Settings → Pokémon & Transfer → Always keep** before the egg hatches. It protects new hatches at any IV from Auto Transfer and Evolve Before Transfer. Other catches still follow your normal rules."
+  },
+  {
+    "id": "transfer",
+    "question": "Why is Auto Transfer keeping or removing Pokémon?",
+    "keywords": [
+      "auto transfer",
+      "autotransfer",
+      "didnt transfer",
+      "keep all",
+      "transfer rules",
+      "not transferring",
+      "transfer filter",
+      "transferred"
+    ],
+    "answer": "Check the active account’s **Auto Transfer** switch and **Always keep** rules. Include species, form, IV and how you obtained the Pokémon. If you lost something unexpectedly, turn off Auto Transfer and export diagnostics before changing other settings. Ask a moderator to review the loss."
+  },
+  {
+    "id": "root-update",
+    "question": "How do I update Root or fix a missing R menu?",
+    "keywords": [
+      "root update",
+      "update root",
+      "root installer",
+      "module zip",
+      "missing r menu",
+      "r menu missing",
+      "no r menu",
+      "module update",
+      "version mismatch",
+      "zygisk"
+    ],
+    "answer": "Open the Root installer and compare its supported version with the installed official game. Follow the status and reboot instructions. The manual module ZIP is another installation option. If the menu is missing, include both versions and installer status."
+  },
+  {
+    "id": "gym",
+    "question": "How do I set up Auto Gym and choose defenders?",
+    "keywords": [
+      "auto gym",
+      "autogym",
+      "gym tag",
+      "defender tag",
+      "gym radius",
+      "gym deploy",
+      "deploy pokemon"
+    ],
+    "answer": "Open **Auto Gym**, enable deployment and choose your defender tag. Check **No tagged Pokémon: place lowest CP** before starting. The radius filters gyms the game has loaded. For a skipped gym, include its state, the tag and your deployment settings."
+  },
+  {
+    "id": "discord",
+    "question": "Why does Discord sign-in keep asking me to join?",
+    "keywords": [
+      "discord login",
+      "discord sign in",
+      "sign in with discord",
+      "already joined",
+      "join discord",
+      "discord access",
+      "join the server"
+    ],
+    "answer": "Check that the Discord account selected in the authorization browser has joined the PGRazor server. Return to the app and sign in again with that account. If the prompt comes from a feed provider, name that provider. Never post a sign-in link or code."
+  },
+  {
+    "id": "scanner",
+    "question": "What’s the difference between Shiny Scanner and Shiny Sniper?",
+    "keywords": [
+      "shiny scanner",
+      "scanner paused",
+      "scanner vs sniper",
+      "scanner or sniper",
+      "scanner not working",
+      "nearby shinies",
+      "shiny on map"
+    ],
+    "answer": "**Shiny Scanner** checks nearby wild Pokémon without catching them. It pauses while Autopilot, Shiny Sniper or Auto Raid is running. **Shiny Sniper** travels to feed targets and can catch them automatically."
+  },
+  {
+    "id": "settings",
+    "question": "How do I keep settings when switching accounts or updating?",
+    "keywords": [
+      "export settings",
+      "import settings",
+      "settings reset",
+      "global settings",
+      "back up settings",
+      "settings backup",
+      "settings disappeared",
+      "export empty",
+      "zero bytes",
+      "0 bytes",
+      "keep my options intact",
+      "keep my settings when i update",
+      "save settings before updating"
+    ],
+    "answer": "Use **Export settings** and check that the file contains data before updating. Use **Import settings** to restore it. **Global settings** shares the main account’s settings across profiles. Keep the previous backup if a new export is empty. A diagnostic ZIP is a separate file."
+  },
+  {
+    "id": "stopped",
+    "question": "Why does automation stop partway through?",
+    "keywords": [
+      "auto walk stops",
+      "autowalk stops",
+      "walk stopped",
+      "autopilot stops",
+      "stops randomly",
+      "automation stopped",
+      "stops after",
+      "stopped after",
+      "mid route",
+      "not moving"
+    ],
+    "answer": "Check the status before restarting. Record whether walking, catching or both stopped, whether the app was in the background, and how far it got. If the route finished, check **Loop route**. For a mid-route stop, export diagnostics immediately."
+  },
+  {
+    "id": "speed",
+    "question": "How do I change walking speed? Why is distance missing?",
+    "keywords": [
+      "walking speed",
+      "walk speed",
+      "speed setting",
+      "egg distance",
+      "distance not counting",
+      "change speed",
+      "km h",
+      "kmh"
+    ],
+    "answer": "Open **Coordinates & speed** to change your movement speed. Movement on the map and distance credited by the game can differ. For missing distance, include the selected speed, credited distance and whether you were following a route."
+  },
+  {
+    "id": "raid-error",
+    "question": "Why does a raid show error 36 or 46, or stop after a pass?",
+    "keywords": [
+      "error 36",
+      "cannot join raid",
+      "cant join raid",
+      "pass spent",
+      "raid pass lost",
+      "stuck after raid",
+      "used my pass",
+      "lost a pass",
+      "error 46",
+      "error 36 or 46",
+      "cant join a raid",
+      "unable to join a raid",
+      "unable to join raid"
+    ],
+    "answer": "Note the exact error number, whether a pass was used and the last screen you reached. If a pass may have been spent, stop retrying and export the diagnostic ZIP for review. The error number alone doesn’t identify the cause."
+  },
+  {
+    "id": "logs",
+    "question": "How do I export diagnostics for a bug report?",
+    "keywords": [
+      "export logs",
+      "export log",
+      "diagnostic zip",
+      "diagnostics zip",
+      "bug report",
+      "run log",
+      "send logs",
+      "save log"
+    ],
+    "answer": "Before restarting, open **R → Settings → Accounts & Backup → Run log / export**. Choose **Save log + settings (.zip)**. Include the time, time zone and last screen in your report. Review the ZIP for private information and use the appropriate support channel."
+  },
+  {
+    "id": "sniper-discord",
+    "question": "Is Discord sign-in required for Shiny Sniper?",
+    "keywords": [
+      "shiny sniper without discord",
+      "sniper require discord",
+      "discord mandatory",
+      "mandatory to sign in to discord",
+      "need discord for shiny sniper",
+      "discord required for sniper",
+      "sniper discord sign in"
+    ],
+    "answer": "Yes. Join the **PGRazor Discord server**, then open **Automation → Shiny Sniper → Sign in**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
+  },
+  {
+    "id": "sniper-sharing",
+    "question": "Why does Shiny Sniper ask me to share my map?",
+    "keywords": [
+      "sniper needs live map sharing",
+      "share and start",
+      "sniper without sharing",
+      "sniper map sharing",
+      "turn off live map sharing"
+    ],
+    "answer": "Shiny Sniper requires **Live map sharing** while it runs. **Share & Start** enables sharing and starts the search. Choose **Cancel** if you want to leave sharing off. Discord sign-in is a separate requirement."
+  },
+  {
+    "id": "sniper-gender",
+    "question": "Can I filter Shiny Sniper by gender?",
+    "keywords": [
+      "filter by gender",
+      "sniper by gender",
+      "specify the gender",
+      "gender filter",
+      "gender in shiny sniper"
+    ],
+    "answer": "Shiny Sniper has no gender filter. You can choose the species, but that includes both sexes when the species has both. For example, selecting Snorunt won’t limit matches to females."
+  },
+  {
+    "id": "sniper-walk",
+    "question": "Can Shiny Sniper walk instead of teleporting?",
+    "keywords": [
+      "sniper walk",
+      "sniper walking",
+      "walk instead of teleporting",
+      "walk to each pokemon",
+      "walk to each spawn"
+    ],
+    "answer": "In **Automation → Shiny Sniper**, check **Walk to each Pokémon**. Set a speed above zero in **Coordinates & speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
+  },
+  {
+    "id": "sniper-wait",
+    "question": "Why is Shiny Sniper waiting without opening the catch screen?",
+    "keywords": [
+      "sniper waiting",
+      "sniper stuck on cooldown",
+      "sniper waiting for cooldown",
+      "sniper cooldown",
+      "sniper catch screen",
+      "autopilot pauses during shiny sniper"
+    ],
+    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop Shiny Sniper** releases that encounter. Autopilot pauses during the search."
+  },
+  {
+    "id": "quick-catch",
+    "question": "Does Quick catch throw the ball for me?",
+    "keywords": [
+      "quick catch",
+      "quickcatch",
+      "faster catch summary",
+      "quick catch vs auto throw"
+    ],
+    "answer": "No. **Quick catch** speeds up or skips the summary after a throw. Turn on **Auto throw** if you want PGRazor to throw in an encounter you open. For nearby wild Pokémon on the map, use **Autopilot** with **Nearby Pokémon** checked."
+  },
+  {
+    "id": "catch-balls",
+    "question": "Why did Autopilot use an Ultra Ball above my Highest ball setting?",
+    "keywords": [
+      "highest ball",
+      "ball by catch chance",
+      "autoball threshold",
+      "standard ball",
+      "autopilot using ultra balls",
+      "save ultra balls"
+    ],
+    "answer": "**Highest ball** caps normal ball selection. Check the **Ultra Ball + Golden Razz** rules for shinies, high IVs and legendary or mythical Pokémon. They can override the cap even with **Autoball** on. The CP and level rules apply only when Autoball is off. Set either value to 0 to disable that rule."
+  },
+  {
+    "id": "triggers",
+    "question": "Why is Autopilot spinning but no longer catching?",
+    "keywords": [
+      "spinning only",
+      "spinning but not catching",
+      "catching but not spinning",
+      "auto on off triggers",
+      "turn back on below",
+      "when does autopilot resume",
+      "autopilot limit"
+    ],
+    "answer": "Check **Autopilot → Auto on/off triggers**. Catch and encounter limits pause catching. PokéStop limits pause spinning. The affected action resumes when its counts fall below the **Turn back on below** values. A value of **0** keeps it paused. Counts refresh about once a minute."
+  },
+  {
+    "id": "session-stats",
+    "question": "Where can I see how many Pokémon I caught today?",
+    "keywords": [
+      "session stats",
+      "catches per hour",
+      "catches per minute",
+      "hourly stats",
+      "daily stats",
+      "how many pokemon i caught",
+      "how many have i caught",
+      "catch count",
+      "how many pokemon i caught today"
+    ],
+    "answer": "Open **R → Settings** and tap **Session stats** below your coordinates. Tap or swipe between **Last hour**, **Last 24 hours** and **Last 7 days**. **Caught** and **Seen** are separate. The 24-hour total rolls forward throughout the day, so it can drop as older catches leave the window."
+  },
+  {
+    "id": "global-settings",
+    "question": "Why do my settings change when I switch accounts?",
+    "keywords": [
+      "global settings",
+      "separate settings",
+      "settings per account",
+      "same settings on all accounts",
+      "settings change when i switch accounts",
+      "share settings between accounts"
+    ],
+    "answer": "Open the account switcher and check **Global settings**. When enabled, all accounts use the main account’s settings and shared GPX routes. Turn it off to return to each account’s own saved settings. **Sync location across accounts** is a separate switch."
+  },
+  {
+    "id": "bulk-transfer",
+    "question": "Can I bulk transfer Pokémon already in storage?",
+    "keywords": [
+      "bulk transfer",
+      "mass transfer",
+      "transfer existing pokemon",
+      "transfer pokemon in storage",
+      "transfer pokemons in inventory"
+    ],
+    "answer": "Use multi-select in Pokémon storage and review the selection before confirming. **Bulk transfer any Pokémon** in Settings expands what you can select, including shinies and Legendaries. It won’t automatically apply your Auto Transfer rules to existing storage."
+  },
+  {
+    "id": "bag-items",
+    "question": "Why isn’t Auto-transfer items clearing my bag?",
+    "keywords": [
+      "auto transfer items",
+      "auto discard",
+      "auto delete items",
+      "item limit",
+      "discard berries",
+      "automatic item transfer",
+      "item transfer"
+    ],
+    "answer": "Open **Auto-transfer items**, turn on **Enable automatic item transfer**, check the item and set the maximum to keep. An unchecked item stays in your bag. **A limit of 0 removes every copy of a checked item.** Review your choices before saving because they apply to your current bag and future items."
+  },
+  {
+    "id": "gym-tag",
+    "question": "Why won’t Auto Gym place my tagged Pokémon?",
+    "keywords": [
+      "defender tag",
+      "tagged pokemon",
+      "tagged defender",
+      "gym tag",
+      "place defenders",
+      "not placing pokemon",
+      "gym not placing"
+    ],
+    "answer": "Stop Auto Gym to edit it. Enable **Place defenders (also fills open gyms)** and match **Defender tag** to the tag in Pokémon GO. Your buddy and favorites are excluded. Check that the gym has room and no active raid boss. Leave **No tagged Pokémon: place lowest CP** off if you only want tagged defenders."
+  },
+  {
+    "id": "raid-passes",
+    "question": "Can Auto Raid use only my free pass?",
+    "keywords": [
+      "free raid pass only",
+      "only my free pass",
+      "only use free passes",
+      "use premium battle passes",
+      "remote raid passes",
+      "which passes does auto raid",
+      "what passes does auto raid",
+      "free pass only",
+      "free pass for auto raid"
+    ],
+    "answer": "To use only the free pass, enable **Use the free daily raid pass** and leave **Use Premium Battle passes** unchecked. If both are on, Auto Raid uses the free pass first and can spend Premium Battle Passes after that. It never uses Remote Raid Passes."
+  },
+  {
+    "id": "raid-berries",
+    "question": "What happens when Auto Raid runs out of Golden Razz Berries?",
+    "keywords": [
+      "raid berries",
+      "raid berry",
+      "golden razz runs out",
+      "out of golden razz",
+      "razz on bonus catches",
+      "auto raid use berries"
+    ],
+    "answer": "In **Auto Raid**, check both bonus-catch berry options to try Golden Razz first and regular Razz when Golden Razz runs out. Leave both off to use no berries. A raid boss can still break out."
+  },
+  {
+    "id": "restore-overlay",
+    "question": "How do I get the R button back after hiding the overlay?",
+    "keywords": [
+      "hide overlay",
+      "restore overlay",
+      "show overlay again",
+      "hidden controls",
+      "buttons back",
+      "r button back",
+      "unhide overlay",
+      "bring back the overlay"
+    ],
+    "answer": "If you chose **Hide overlay**, tap the game screen once with **three fingers at the same time**. That brings the controls back. If only one button is missing, check its visibility setting. This gesture applies after hiding the overlay."
+  },
+  {
+    "id": "graphics",
+    "question": "Why are the roads, buildings or sky missing from the map?",
+    "keywords": [
+      "minimal graphics",
+      "hide the 3d world",
+      "missing roads",
+      "missing buildings",
+      "no sky",
+      "map is blank",
+      "world is hidden",
+      "map missing roads",
+      "roads and buildings missing"
+    ],
+    "answer": "Search Settings for **Minimal graphics** and **Hide the 3D world**. Minimal graphics hides scenery, including roads, buildings and sky. Hide the 3D world leaves only menus. Turn both off to restore normal rendering. If the map still looks wrong, capture a screenshot and export diagnostics before restarting."
+  },
+  {
+    "id": "free-mega",
+    "question": "Why did Free Mega Evolution stop after 20 Pokémon?",
+    "keywords": [
+      "free mega",
+      "mega evolutions",
+      "mega evolve",
+      "max level megas",
+      "mega medal"
+    ],
+    "answer": "Older builds stop after 20 attempts. On those builds, select only **Free Mega Evolution** in EZ Dailies and run it again. A Pokémon must have Mega Evolved before, be off cooldown and cost zero energy. On builds with **Include Max Level Megas**, turn it on to include free Max Level evolutions. This restarts their rest timers. Only the last successful Mega stays active."
+  },
+  {
+    "id": "bird-catch",
+    "question": "Can Auto Throw catch the Galarian bird during a Daily Incense walk?",
+    "keywords": [
+      "galarian bird",
+      "galarian birds",
+      "incense bird",
+      "incense birds",
+      "bird auto catch",
+      "auto catch birds",
+      "galarian bird autopilot",
+      "catch the galarian bird"
+    ],
+    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself: the walk pauses and resumes afterwards. The bird can still flee."
+  },
+  {
+    "id": "open-settings",
+    "question": "How do I open PGRazor settings?",
+    "keywords": [
+      "open settings",
+      "find settings",
+      "where is settings",
+      "settings menu",
+      "open the settings",
+      "way to open settings",
+      "cant find settings"
+    ],
+    "answer": "Tap the **R** button on the map, then **Settings**. If the R button is gone after **Hide overlay**, tap the screen once with three fingers at the same time to bring it back."
+  },
+  {
+    "id": "reset-settings",
+    "question": "How do I reset all PGRazor settings?",
+    "keywords": [
+      "reset all settings",
+      "reset settings",
+      "reset my settings",
+      "default settings",
+      "factory settings",
+      "reset everything",
+      "settings to default"
+    ],
+    "answer": "There’s no single button that resets every setting. To return to an earlier setup, use **Import settings** in **Accounts & Backup** with a backup you exported before. Otherwise change the settings back one by one."
+  },
+  {
+    "id": "ultra-cp",
+    "question": "Does Autopilot use an Ultra Ball above 1500 CP?",
+    "keywords": [
+      "1500 cp",
+      "above 1500",
+      "over 1500",
+      "ultra ball by cp",
+      "ultra ball by level",
+      "uses ultra",
+      "use ultra balls",
+      "level 30 ultra"
+    ],
+    "answer": "Only with **Autoball** off. Then **Use Ultra Ball at CP ≥ 1500** and **Use Ultra Ball at level ≥ 30** apply, and either one is enough to pick an Ultra Ball. Set a value to 0 to turn that rule off. With Autoball on, the ball is picked by catch chance instead."
+  },
+  {
+    "id": "multi-account-raid",
+    "question": "How do I run Auto-Raid on several accounts until I get a shiny?",
+    "keywords": [
+      "many accounts",
+      "multiple accounts",
+      "several accounts",
+      "all my accounts",
+      "multi account",
+      "multi-account",
+      "raid on many accounts",
+      "until i get shiny",
+      "until shiny"
+    ],
+    "answer": "Turn on **Sync location across accounts** in Accounts. In Auto-Raid, open **Multi-account**, pick the accounts and choose whether to wait for cooldowns or skip. Check **Stop after catching a shiny** to end the run once one is caught. Each account needs a raid pass for the run."
+  },
+  {
+    "id": "incense-direction",
+    "question": "Can I choose the direction of the Daily Incense walk?",
+    "keywords": [
+      "incense direction",
+      "incense walk direction",
+      "incense heading",
+      "direction of the incense walk",
+      "galarian walk direction",
+      "incense settings direction"
+    ],
+    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Choose a compass direction, enter 0–359°, or leave **Auto** selected to use your direction when the walk starts. Tap **Save** to use that choice in both modes."
+  }
+]

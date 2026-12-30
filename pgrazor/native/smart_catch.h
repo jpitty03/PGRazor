@@ -310,7 +310,8 @@ int pgr_smart_variety_grade(int variety, uint32_t random);
 int pgr_smart_ball_cap(const PgrSmartSettings *s, int planned);
 
 // Pure decision precedence over the extracted encounter stats. With auto_ball the standard ball is
-// replaced by a Poke Ball, which plan() then raises to the target; the Ultra Ball rules still apply. iv_sum is attack+defense+stamina (0..45),
+// replaced by a Poke Ball, which plan() then raises to the target. Only shiny, IV and rare species
+// rules override Autoball. CP and level apply with Autoball off. iv_sum is attack+defense+stamina (0..45),
 // iv_valid says the three IVs were populated (each 0..15). level_half is the half-level (level*2), or a
 // negative value when the level is unknown (never fabricated). species_id is the National Dex id. Fills
 // the DESIRED ball/berry/grade/curve (stock is applied later by plan()). enabled follows settings.enabled.

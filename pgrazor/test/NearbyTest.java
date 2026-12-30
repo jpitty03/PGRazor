@@ -389,6 +389,59 @@ public final class NearbyTest {
         NearbyData.ProviderSnapshot ir = IflowNearbyClient.parse(body, 1, t, 0, LAT, LON, 2);
         check(ir.forts.size() == 2 && ir.forts.get(0).name.equals("Pier 39") && ir.forts.get(0).egg(t) && ir.forts.get(0).tierLabel().equals("Tier 3")
             && ir.forts.get(1).raidBoss == 150 && !ir.forts.get(1).egg(t), "iFlowGo raids: egg, hatched boss; ended raid dropped");
+
+        // PogoMap.fr: the game's encounter IDs, stats only when scanned, an unverified timer left unknown.
+        String spot = ",\"lat\":" + LAT + ",\"lon\":" + LON + ",\"expire_timestamp\":" + (now / 1000 + 600);
+        String pm = "{\"data\":{\"pokemon\":[{\"id\":\"4934378019443892886\"" + spot + ",\"pokemon_id\":415,\"gender\":1,\"expire_timestamp_verified\":true,"
+            + "\"cp\":179,\"level\":14,\"atk_iv\":14,\"def_iv\":8,\"sta_iv\":4},"
+            + "{\"id\":\"8957355606167466968\"" + spot + ",\"pokemon_id\":459,\"gender\":3,\"expire_timestamp_verified\":false,"
+            + "\"cp\":null,\"level\":null,\"atk_iv\":null,\"def_iv\":null,\"sta_iv\":null},"
+            + "{\"id\":\"3\",\"lat\":null,\"lon\":2,\"pokemon_id\":1},{\"lat\":1,\"lon\":2,\"pokemon_id\":1}]}}";
+        NearbyData.ProviderSnapshot pg = PogoMapClient.parse(pm, 6, now, 88, LAT, LON, 1);
+        check(pg.providerName.equals("PogoMap.fr") && pg.generation == 6 && pg.radiusKm == 1 && pg.capabilities.gameEncounterIds && pg.records.size() == 2,
+            "PogoMap.fr answer parsed; records without an ID or position skipped");
+        NearbyData.ProviderRecord p0 = pg.records.get(0), p1 = pg.records.get(1);
+        check(p0.encounterId.equals("4934378019443892886") && p0.speciesId == 415 && p0.gender == 1 && p0.details.cp == 179 && p0.details.level == 14
+            && p0.details.ivs.same(NearbyData.Ivs.of(14, 8, 4)) && p0.expiresAtUnixMs == (now / 1000 + 600) * 1000 && p0.fetchedMs == 88, "PogoMap.fr Pokemon with stats");
+        check(p1.details == null && p1.expiresAtUnixMs == 0 && p1.gender == 3, "PogoMap.fr: null stats stay unknown (not 0), unverified timer unknown");
+        boolean refused = false;
+        try { PogoMapClient.parse("{\"errors\":[{\"message\":\"x\"}]}", 1, now, 0, LAT, LON, 1); } catch (NearbyProvider.Failure e) { refused = true; }
+        check(refused, "PogoMap.fr answer without data rejected");
+        StringBuilder many = new StringBuilder("{\"data\":{\"pokemon\":[");
+        for (int i = 599; i >= 0; i--) many.append("{\"id\":\"").append(i + 1).append("\",\"lat\":").append(LAT + i * 1e-5).append(",\"lon\":").append(LON).append(",\"pokemon_id\":1}").append(i > 0 ? "," : "]}}");
+        NearbyData.ProviderSnapshot dense = PogoMapClient.parse(many.toString(), 1, now, 0, LAT, LON, 1);
+        check(dense.records.size() == NearbyProvider.MAX_RECORDS && dense.records.get(0).encounterId.equals("1")
+            && dense.records.get(NearbyProvider.MAX_RECORDS - 1).encounterId.equals(Integer.toString(NearbyProvider.MAX_RECORDS)), "PogoMap.fr: a dense answer keeps the nearest");
+        JSONObject sent = new JSONObject(PogoMapClient.body(LAT, LON, 1)).getJSONObject("variables");
+        check(sent.getDouble("minLat") < LAT && sent.getDouble("maxLat") > LAT && sent.getDouble("minLon") < LON && sent.getDouble("maxLon") > LON
+            && Math.abs(sent.getDouble("maxLat") - sent.getDouble("minLat") - 2 / 111.0) < 1e-5
+            && sent.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("iv").getInt(0) == -1, "PogoMap.fr request: a box around the location, every IV");
+        JSONObject hundos = new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, 100)).getJSONObject("variables");
+        check(hundos.getDouble("minLat") == 41 && hundos.getDouble("maxLat") == 51.5 && hundos.getDouble("minLon") == -5.5 && hundos.getDouble("maxLon") == 9.75
+            && hundos.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("iv").toString().equals("[100,100]")
+            && new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, 0)).getJSONObject("variables").getJSONObject("filters")
+                .getJSONObject("onlyIvOr").getJSONArray("iv").getInt(0) == -1, "PogoMap.fr Sniper request: the box as given, the IV floor sent to the site");
+        check(PogoMapClient.list(pm).length() == 4, "PogoMap.fr Sniper read: the site's records as they came");
+        // Feeds > PogoMap.fr: the same records, read by the LivePokeMap screen's parser.
+        LiveFeedData.Snapshot listed = LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), false), now, 3, 3);
+        check(listed.entries.size() == 2 && listed.effectiveKm == 3 && listed.refreshSeconds == 60 && listed.note.isEmpty(),
+            "PogoMap.fr list: records without an ID or position skipped, refreshed once a minute");
+        LiveFeedData.Entry l0 = listed.entries.get(0), l1 = listed.entries.get(1);
+        check(l0.id.equals("pokemon:4934378019443892886") && l0.dexId == 415 && l0.cp == 179 && l0.level == 14 && l0.hasStats
+            && Math.abs(l0.iv - 26 * 100.0 / 45) < 1e-9 && l0.attrs.atkIv == 14 && l0.attrs.defIv == 8 && l0.attrs.staIv == 4 && l0.attrs.gender == 1
+            && l0.expiresAt == (now / 1000 + 600) * 1000, "PogoMap.fr list: a Pokemon with stats, as LivePokeMap's are");
+        check(!l1.hasStats && l1.iv < 0 && l1.cp < 0 && l1.dexId == 459 && l1.expiresAt == (now / 1000 + 600) * 1000,
+            "PogoMap.fr list: null stats stay unknown, the site's despawn estimate is kept");
+        check(LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), true), now, 0, 0).note.contains("only sends 100% IV"),
+            "PogoMap.fr list: Global says it is 100% IV only");
+        JSONObject known = new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, new int[]{0, 96}, new int[]{20, 54}))
+            .getJSONObject("variables").getJSONObject("filters").getJSONObject("onlyIvOr");
+        check(known.getJSONArray("iv").toString().equals("[0,96]") && known.getJSONArray("level").toString().equals("[20,54]")
+            && sent.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("level").toString().equals("[1,55]"),
+            "PogoMap.fr list: the IV and level ranges are sent to the site; other reads keep its default level range");
+        double[] around = PogoMapClient.box(LAT, LON, 5);
+        check(Math.abs(around[1] - around[0] - 10 / 111.0) < 1e-9 && Math.abs((around[0] + around[1]) / 2 - LAT) < 1e-9
+            && around[3] - around[2] >= around[1] - around[0], "PogoMap.fr list: the box holds the whole radius");
     }
 
     static String json(long session, long seq, String status, JSONArray rows) throws Exception {
@@ -474,4 +527,12 @@ public final class NearbyTest {
         NearbyController.sort(rows, LAT, LON);
         check(rows.get(0).base.encounterId.equals("100") && rows.get(1).base.encounterId.equals("200") && rows.get(2).base.encounterId.equals("30"), "Distance step then ID order");
     }
+}
+
+/** Stands in for the keystore-backed session: PogoMapClient is only parsed here, never signed in. */
+final class LiveFeedSession {
+    boolean signedIn() { return false; }
+    String token() { return null; }
+    void save(String token) {}
+    void clear() {}
 }

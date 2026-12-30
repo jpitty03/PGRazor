@@ -19,7 +19,7 @@ bool map_window=false;
 bool map_command_free(){
     if(map_window)return true;
     auto tr=transport();char command[1280]{};uint32_t n=0;
-    return tr&&tr->get_string(12,command,sizeof(command),&n)==0&&n<sizeof(command)&&map_command_idle(command,n);
+    return tr&&tr->get_string(12,command,sizeof(command),&n)==0&&n<sizeof(command)&&map_command_idle(command,n,pgr_incense_map_token(owner));
 }
 // Every tappable map Pokemon derives from MapPokemon: wild spawns, incense spawns, lure spawns and
 // event spawn types. Each class is checked once. One is caught on the map only if it has the same
@@ -92,6 +92,12 @@ bool map_real_alive(void* raw){
 }
 bool map_real_eligible(void* raw){
     if(!raw||!map_kind(obj_klass(raw)).ok||!map_real_alive(raw))return false;
+    // A tap or Area Catch can arrive before the next bird scan. Leave bird
+    // species to the observer and its verified form/encounter handling.
+    if(pgr_incense_map_token(owner)){
+        const int species=unbox_val<int32_t>(call_obj(raw,"get_PokemonId"));
+        if(species>=144&&species<=146)return false;
+    }
     // A sleeping Snorlax has its own wake-up encounter; leave it to the game.
     void* asleep=find_method_in_hierarchy(obj_klass(raw),"get_IsSleepingSnorlax",0);
     return !asleep||!unbox_val<bool>(invoke_method(asleep,raw));

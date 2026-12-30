@@ -142,12 +142,18 @@ final class PtcImport {
      */
     static int signInMode() {
         String cur = AccountProfiles.currentId();
-        if (AccountProfiles.verified() || PtcLogins.cached(cur) == null) return 0;
+        if (AccountProfiles.verified() || "cancelled".equals(PtcWebAuth.status()) || PtcLogins.cached(cur) == null) return 0;
         synchronized (LOCK) { load(); if (gaveUp.equals(cur) || noTrainer) return 0; return asNew(cur) ? 2 : 1; }
     }
     private static boolean asNew(String id) {
+        if (knownTrainer(id)) return false;
         SharedPreferences p = AccountSwitcher.runStore(STORE);
         return p != null && p.getBoolean("new:" + id, running && onboard);
+    }
+    private static boolean knownTrainer(String id) {
+        AccountProfileStore store = AccountProfiles.store();
+        AccountProfileStore.Profile profile = store == null ? null : store.get(id);
+        return profile != null && profile.bound();
     }
     /** The game showed a message box during sign-in: right after the PTC page finished, the sign-in was refused. */
     static void signInMessage() {
@@ -155,10 +161,15 @@ final class PtcImport {
         main.post(() -> {
             String cur = AccountProfiles.currentId();
             SharedPreferences p = AccountSwitcher.runStore(STORE);
-            if (p == null || AccountProfiles.verified() || PtcLogins.cached(cur) == null) return;
+            if (p == null || AccountProfiles.verified() || !PtcWebAuth.justFinished(20_000) || PtcLogins.cached(cur) == null) return;
             synchronized (LOCK) {
                 load();
                 if (gaveUp.equals(cur)) return;
+                if (knownTrainer(cur)) {
+                    gaveUp = cur;
+                    Control.event("ptc-import", "returning trainer sign-in paused");
+                    return;
+                }
                 if (p.getBoolean("flipped:" + cur, false)) {
                     // Refused both ways: leave it for the user (wrong password, a ban, ...).
                     gaveUp = cur; Control.event("ptc-import", "sign-in refused both ways"); return;
@@ -221,7 +232,7 @@ final class PtcImport {
             AccountProfileStore store = AccountProfiles.store();
             if (store == null) { toast(activity, "Accounts unavailable"); return; }
             List<String> queue = new ArrayList<>();
-            int known = 0, full = 0, added = 0;
+            int known = 0, full = 0, added = 0, skipped = parsed.skipped;
             for (String[] account : parsed.accounts) {
                 String existing = PtcLogins.profileFor(account[0]);
                 if (existing != null && store.get(existing) != null) {
@@ -232,14 +243,16 @@ final class PtcImport {
                 }
                 AccountProfileStore.Profile created;
                 try { created = store.add(account[0].length() > 40 ? account[0].substring(0, 40) : account[0]); }
-                catch (java.io.IOException indexFull) { full++; continue; }
+                catch (AccountProfileStore.ProfileLimitException limit) { full++; continue; }
+                catch (java.io.IOException notSaved) { skipped++; continue; }
                 try { PtcLogins.put(created.id, account[0], account[1], account[2]); }
-                catch (java.io.IOException notSaved) { try { store.remove(created.id); } catch (Exception ignored) {} full++; continue; }
+                catch (java.io.IOException notSaved) { try { store.remove(created.id); } catch (Exception ignored) {} skipped++; continue; }
                 queue.add(created.id); added++;
             }
             note = "Imported " + added + (known > 0 ? ", " + known + " known" : "")
-                + (parsed.skipped + full > 0 ? ", " + (parsed.skipped + full) + " skipped" : "");
-            Control.event("ptc-import", "file read: new=" + added + " toSignIn=" + queue.size() + " known=" + known + " skipped=" + (parsed.skipped + full));
+                + (skipped > 0 ? ", " + skipped + " skipped" : "")
+                + (full > 0 ? ". Skipped " + full + " because the " + AccountProfileStore.MAX_PROFILES + "-account limit was reached." : "");
+            Control.event("ptc-import", "file read: new=" + added + " toSignIn=" + queue.size() + " known=" + known + " skipped=" + (skipped + full) + " limitReached=" + full);
             if (!queue.isEmpty()) synchronized (LOCK) {
                 load();
                 if (running) { toast(activity, "Import already running"); return; }
@@ -269,6 +282,25 @@ final class PtcImport {
     }
     /** The profile has an imported login. */
     static boolean imported(String id) { return PtcLogins.cached(id) != null; }
+
+    static boolean browserSignIn(Activity activity, String id) {
+        return activity.getSharedPreferences(STORE, 0).getBoolean("browser:" + id, false);
+    }
+
+    static void setBrowserSignIn(Activity activity, String id, boolean enabled) {
+        activity.getSharedPreferences(STORE, 0).edit().putBoolean("browser:" + id, enabled).apply();
+    }
+
+    static void updatePassword(Activity activity, String id, String username, String password) {
+        io.execute(() -> {
+            try {
+                PtcLogins.updatePassword(id, username, password);
+                toast(activity, "Saved PTC password updated");
+            } catch (Exception error) {
+                toast(activity, "Could not update the saved PTC password");
+            }
+        });
+    }
     /**
      * An imported profile never tied to a trainer may be left without being verified. One that has been
      * is not: its saved sign-in must never be replaced by whatever is signed in now.
@@ -278,7 +310,12 @@ final class PtcImport {
         return imported(id) && p != null && !p.bound();
     }
     /** A deleted account takes its login and sign-in notes with it. */
-    static void forgetDeleted(String id) { PtcLogins.remove(id); forget(id); }
+    static void forgetDeleted(String id) {
+        PtcLogins.remove(id);
+        SharedPreferences p = AccountSwitcher.runStore(STORE);
+        if (p != null) p.edit().remove("browser:" + id).apply();
+        forget(id);
+    }
     static void forget(String id) {
         SharedPreferences p = AccountSwitcher.runStore(STORE);
         if (p != null) p.edit().remove("new:" + id).remove("flipped:" + id).remove("refused:" + id).remove("setup:" + id).remove("done3:" + id).apply();

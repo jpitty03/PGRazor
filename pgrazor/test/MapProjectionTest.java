@@ -22,6 +22,11 @@ public final class MapProjectionTest {
         near(0, MapProjection.offsetY(.1, -world, world), "pan north clamps");
         near(1, MapProjection.offsetY(.9, world, world), "pan south clamps");
         near(45, MapProjection.longitude(MapProjection.offsetX(.5, 256, MapProjection.worldPixels(3, 256))), "zoom halves longitude span");
+        near(4000, MapProjection.pinchedWorld(1000, 4, 100, 1e6), "zooming in follows the fingers");
+        near(500, MapProjection.pinchedWorld(1000, .25, 100, 1e6), "pinching two levels zooms out one");
+        near(1000, MapProjection.pinchedWorld(1000, 1, 100, 1e6), "returning to the first span restores the zoom");
+        near(900, MapProjection.pinchedWorld(1000, .01, 900, 1e6), "whole world is the smallest view");
+        near(2000, MapProjection.pinchedWorld(1000, 4, 100, 2000), "deepest zoom is the largest view");
         System.out.println("PASS: map projection round trips, dateline, poles, taps, pan, zoom");
     }
 }

@@ -30,8 +30,10 @@ public final class EzDailies {
     public static final int ALL = (1 << Step.values().length) - 1;
     /** The order the steps run and are listed in (bits stay by declaration, so saved choices keep their meaning). */
     public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.STAMP, Step.LEADER, Step.ROUTE, Step.INCENSE};
-    /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb; 16 cycles through the tagged buddies. */
-    private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16;
+    /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb; 16 cycles tagged buddies, 32 adds background battle hearts. */
+    private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16, BUDDY_BATTLE = 32;
+    private static final int MEGA_INCLUDE_MAX = 1;
+    private static final int LEADER_FAST = 1;
     public static final String DEFAULT_BUDDY_TAG = "buddy";
     private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
 
@@ -67,21 +69,47 @@ public final class EzDailies {
     private static int incenseSeconds;
     private static boolean incenseWalkStarted;
     private static boolean autoBird;
-    /** The walk's heading, from the Daily Incense Session; NaN walks the way the player faces. */
-    private static double incenseHeading = Double.NaN;
+    // Keep the run's choice across profile changes. Resolve Auto after any earlier Route finishes.
+    static final int CURRENT_HEADING = -1;
+    private static int incenseHeading = CURRENT_HEADING, runHeading = CURRENT_HEADING;
+    private static boolean standaloneIncense;
     private static long routeBegan;
     private static boolean giftRetried;  // the gift pass was cut off once and started again
     private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
     private static String message = "Not running";
-    private static boolean buddyCycle;
+    private static boolean buddyCycle, buddyBattle, runBuddyBattle;
+    private static boolean includeMaxMegas, runMaxMegas;
+    private static boolean leaderFast, runLeaderFast;
     private static String buddyTag = DEFAULT_BUDDY_TAG;
     private static final String[] results = new String[Step.values().length];
 
     public static int steps() { synchronized (LOCK) { return steps; } }
+    static boolean standaloneIncenseRunning() { synchronized (LOCK) { return running && standaloneIncense; } }
+    static int incenseHeading() { synchronized (LOCK) { return incenseHeading; } }
+    static int displayedHeading() { synchronized (LOCK) { return running ? runHeading : incenseHeading; } }
+    static int readHeading(Properties p) {
+        try {
+            int n = Integer.parseInt(p.getProperty("incenseHeading", "-1"));
+            return n >= 0 && n < 360 ? n : CURRENT_HEADING;
+        } catch (NumberFormatException invalid) { return CURRENT_HEADING; }
+    }
+    static void setIncenseHeading(int heading) {
+        if (heading < CURRENT_HEADING || heading >= 360) throw new IllegalArgumentException("Enter a heading from 0 to 359.");
+        synchronized (LOCK) { incenseHeading = heading; }
+        Control.saveSettings();
+    }
     /** Buddy hearts also swaps through each Pokémon with {@link #buddyTag()}, up to 20 swaps. */
     public static boolean buddyCycle() { synchronized (LOCK) { return buddyCycle; } }
+    /** Buddy hearts also earns Battle hearts via background NPC training when the buddy is on the map. */
+    public static boolean buddyBattle() { synchronized (LOCK) { return buddyBattle; } }
+    static boolean includeMaxMegas() { synchronized (LOCK) { return includeMaxMegas; } }
+    static void setIncludeMaxMegas(boolean on) { synchronized (LOCK) { includeMaxMegas = on; } Control.saveSettings(); }
+    /** Team Leader training uses a fast background NPC training request instead of the battle UI. */
+    public static boolean leaderFast() { synchronized (LOCK) { return leaderFast; } }
+    public static void setLeaderFast(boolean on) { synchronized (LOCK) { leaderFast = on; } Control.saveSettings(); }
     public static String buddyTag() { synchronized (LOCK) { return buddyTag; } }
     public static void setBuddyCycle(boolean on) { synchronized (LOCK) { buddyCycle = on; } Control.saveSettings(); }
+    public static void setBuddyBattle(boolean on) { synchronized (LOCK) { buddyBattle = on; } Control.saveSettings(); }
     /** Throws IllegalArgumentException with a message for the user when the tag is not usable. */
     public static void setBuddyTag(String tag) {
         String clean = GymAutomationPreferences.normalizedTag(tag);
@@ -96,6 +124,10 @@ public final class EzDailies {
     public static boolean routeRunning() { synchronized (LOCK) { return running && current == Step.ROUTE.ordinal(); } }
     public static String status() {
         synchronized (LOCK) { return running || statusDay.equals(today()) ? message : "Not running"; }
+    }
+    static String overlayStatus() {
+        if (!standaloneIncenseRunning()) return "Dailies | " + status();
+        return OneShotAutomation.incenseRunning() ? OneShotAutomation.overlayStatus() : "Daily Incense | " + status();
     }
     public static String result(Step step) {
         synchronized (LOCK) {
@@ -123,7 +155,11 @@ public final class EzDailies {
             // A location fix may arrive after load. Keep other days and profiles until then.
             progress.read(p.getProperty("ezDailiesDoneBy", ""), ALL);
             passMeters = readPassMeters(p);
+            incenseHeading = readHeading(p);
             buddyCycle = Boolean.parseBoolean(p.getProperty("ezBuddyCycle", "false"));
+            buddyBattle = Boolean.parseBoolean(p.getProperty("ezBuddyBattle", "false"));
+            includeMaxMegas = Boolean.parseBoolean(p.getProperty("ezIncludeMaxMegas", "false"));
+            leaderFast = Boolean.parseBoolean(p.getProperty("ezLeaderFast", "false"));
             try { buddyTag = GymAutomationPreferences.normalizedTag(p.getProperty("ezBuddyTag", DEFAULT_BUDDY_TAG)); }
             catch (IllegalArgumentException invalid) { buddyTag = DEFAULT_BUDDY_TAG; }
         }
@@ -133,7 +169,11 @@ public final class EzDailies {
             p.setProperty("ezDailiesSteps", String.valueOf(steps));
             p.setProperty("ezDailiesDoneBy", progress.serialize());
             p.setProperty("ezPassMeters", Integer.toString(passMeters));
+            p.setProperty("incenseHeading", Integer.toString(incenseHeading));
             p.setProperty("ezBuddyCycle", String.valueOf(buddyCycle));
+            p.setProperty("ezBuddyBattle", String.valueOf(buddyBattle));
+            p.setProperty("ezIncludeMaxMegas", String.valueOf(includeMaxMegas));
+            p.setProperty("ezLeaderFast", String.valueOf(leaderFast));
             p.setProperty("ezBuddyTag", buddyTag);
         }
     }
@@ -143,11 +183,16 @@ public final class EzDailies {
         return DailyProgress.localDay(Control.currentLatitude(), Control.currentLongitude(), System.currentTimeMillis());
     }
 
-    public static void start(int mask) { start(mask, Control.incenseBirdAuto(), passMeters()); }
-    static void start(int mask, boolean birds, int meters) { start(mask, Double.NaN, true, birds, meters); }
-    /** The Daily Incense Session: only the incense step, walking {@code heading}; the EZ Dailies choice is kept. */
-    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false, Control.incenseBirdAuto(), 0); }
-    private static void start(int mask, double heading, boolean remember, boolean birds, int meters) {
+    public static void start(int mask) { start(mask, Control.incenseBirdAuto(), passMeters(), includeMaxMegas(), buddyBattle(), leaderFast(), incenseHeading()); }
+    static void start(int mask, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader, int heading) {
+        start(mask, heading, true, birds, meters, maxMegas, battle, fastLeader);
+    }
+    /** Run only the incense step, preserving the EZ Button Dailies checklist. */
+    public static void startIncense() {
+        if (MultiAccount.running()) throw new IllegalStateException("Stop the current automation first.");
+        start(Step.INCENSE.bit(), incenseHeading(), false, Control.incenseBirdAuto(), 0, false, false, false);
+    }
+    private static void start(int mask, int heading, boolean remember, boolean birds, int meters, boolean maxMegas, boolean battle, boolean fastLeader) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
@@ -157,8 +202,13 @@ public final class EzDailies {
             if (running) return;
             if (remember) steps = mask & ALL;
             autoBird = birds;
+            runMaxMegas = maxMegas;
+            runBuddyBattle = battle;
+            runLeaderFast = fastLeader;
             runPassMeters = meters;
-            queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false; incenseHeading = heading;
+            runHeading = heading;
+            standaloneIncense = !remember;
+            queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             int done = progress.mask(AccountProfiles.currentId(), today());
             again = (queue & done) == queue;
@@ -214,7 +264,10 @@ public final class EzDailies {
             if (s == Step.RAID && passWalk.pending()) return null;
             if (s.nativeStep == 0 || (s == Step.INCENSE && incenseUntil > 0)) return null;
             boolean cycle = s == Step.BUDDY && buddyCycle;
-            return "D1|" + token + "|" + s.nativeStep + "|" + (s == Step.BUDDY ? BUDDY_OPTIONS | (cycle ? BUDDY_CYCLE : 0) : 0) + "|"
+            int options = s == Step.BUDDY ? BUDDY_OPTIONS | (cycle ? BUDDY_CYCLE : 0) | (runBuddyBattle ? BUDDY_BATTLE : 0) : 0;
+            if (s == Step.MEGA && runMaxMegas) options = MEGA_INCLUDE_MAX;
+            if (s == Step.LEADER && runLeaderFast) options = LEADER_FAST;
+            return "D1|" + token + "|" + s.nativeStep + "|" + options + "|"
                 + String.format(Locale.US, "%.6f", Control.currentLatitude()) + "|" + String.format(Locale.US, "%.6f", Control.currentLongitude())
                 + (cycle ? "|" + buddyTag : "");
         }
@@ -331,11 +384,20 @@ public final class EzDailies {
     private static void tickIncense(boolean begin) {
         if (begin) {
             long left;
-            double chosen;
-            synchronized (LOCK) { if (!current(Step.INCENSE)) return; left = incenseUntil - SystemClock.elapsedRealtime(); incenseWalkStarted = true; chosen = incenseHeading; }
-            double bearing = Double.isFinite(chosen) ? chosen : Control.engine.bearing;
-            double heading = Double.isFinite(bearing) ? ((Math.round(bearing) % 360) + 360) % 360 : 0;
-            try { OneShotAutomation.startDailiesIncense(heading, left, autoBird); }
+            int heading;
+            boolean birds;
+            synchronized (LOCK) {
+                if (!current(Step.INCENSE)) return;
+                left = incenseUntil - SystemClock.elapsedRealtime();
+                incenseWalkStarted = true;
+                if (runHeading == CURRENT_HEADING) {
+                    double bearing = Control.engine.bearing;
+                    runHeading = Double.isFinite(bearing) ? (int) Math.floorMod(Math.round(bearing), 360L) : 0;
+                }
+                heading = runHeading;
+                birds = autoBird;
+            }
+            try { OneShotAutomation.startDailiesIncense(heading, left, birds); }
             catch (IllegalStateException | IllegalArgumentException refused) {
                 synchronized (LOCK) { if (current(Step.INCENSE)) finishStep(Step.INCENSE, "Error: incense on, but the walk did not start: " + refused.getMessage(), false); }
             }
@@ -392,7 +454,7 @@ public final class EzDailies {
         }
         boolean walking = Control.gameRoutesRunning();
         String routeStatus = Control.gameRoutesStatus();
-        boolean mapShown = Control.vgpMapVisible();
+        boolean mapShown = Control.automationMapReady();
         boolean release = false, tryStart = false, stopRoute = false;
         synchronized (LOCK) {
             if (!current(Step.ROUTE)) return;
