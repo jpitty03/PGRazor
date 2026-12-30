@@ -11,11 +11,11 @@ import org.json.JSONObject;
 
 /**
  * PokéStop Tour sessions (named Stamp Rally at first, hence the class name): teleports (or walks) to each point of an imported GPX file, nearest first, and
- * has the native controller stamp the PokéStop there (transport slot 12, "S1|..."). Results are saved
+ * has the native controller stamp a nearby PokéStop or Gym (transport slot 12, "S1|..."). Results are saved
  * per point as they arrive, so a stopped rally resumes where it left off; a rally is complete once every
  * point has been visited. Quick spin is held off for the session, and VGP+ stays off while teleporting.
  * With "Spin PokéStops", each point first waits for the cooldown estimate to reach zero, then the
- * native side stamps and spins the PokéStop nearest the point (spins start a cooldown; stamps do not).
+ * native side spins only the nearest PokéStop, even when the stamp is on a Gym.
  * The game makes a collection reward be claimed before the stamp screen closes; its Pokémon is caught
  * (Auto throw on for the session) or run from (Auto throw off), as chosen.
  * With "Visit only" it just goes to every point, nearest first; a teleport waits for the game to load the
@@ -76,7 +76,7 @@ public final class StampRally {
         StampRallyData r = s.find(id);
         if (r == null) throw new IllegalStateException("That tour no longer exists.");
         boolean visit = s.visitOnly();
-        if (!visit && !s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on Stamp PokéStops or Spin PokéStops.");
+        if (!visit && !s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on stamping or spinning.");
         boolean retry = !visit && r.complete();
         if (retry && r.count(StampRallyData.MISSED) == 0)
             throw new IllegalStateException("Already complete. Reset its progress to run it again.");

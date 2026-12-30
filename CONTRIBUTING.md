@@ -53,6 +53,8 @@ APK publishing is a maintainer operation, not a pull-request workflow. See [BUIL
 
 Keep `README.md` up to date with every feature addition, change, or removal in the same change. Update the feature table and relevant usage instructions, and distinguish unreleased behavior from published releases.
 
+When a feature changes what users see or do, update the relevant [support guide](docs/knowledge/README.md) and any affected FAQ entries in the same PR. Check the exact settings labels and describe how users can verify the outcome. Add new guides to `docs/knowledge/manifest.json`. Run `python -B -m unittest discover -s pgrazor/test -p test_support_knowledge.py` to check the public files.
+
 - Start with the [architecture map](docs/ARCHITECTURE.md) and [maintainability guide](docs/MAINTAINABILITY.md). Keep policy, UI, and native contracts separate where existing boundaries allow it.
 - Give each runtime module explicit dependencies and ownership of its timers, hooks, and retained objects. Construction must not initialize game classes; installation belongs on the required thread.
 - Production gameplay runs in compiled native/Java code. Retained research scripts use `pgrazor/runtime/bundles.json`; do not reintroduce them as production runtime assets.

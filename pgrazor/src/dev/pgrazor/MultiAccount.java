@@ -288,7 +288,7 @@ public final class MultiAccount {
             load();
             if (!raidManual) return;
             if (index < 0 || index >= ids.size() || !AccountSwitcher.current().equals(ids.get(index)) || !AccountSwitcher.ready()
-                    || !Control.automationReady() || Control.catchScreenVisible() || !Control.vgpMapVisible())
+                    || !Control.automationReady() || Control.catchScreenVisible() || !Control.automationMapReady())
                 throw new IllegalStateException("Finish the raid and return to the map on this account first.");
             Control.event("multi-account", "Player confirmed raid review on account " + (index + 1));
             advance("Manually reviewed");
@@ -495,7 +495,10 @@ public final class MultiAccount {
             case ROCKET: { AutoRocketPreferences v = new AutoRocketPreferences(); v.read(p); AutoRocket.start(v, false); break; }
             case MAX: { AutoMaxPreferences v = new AutoMaxPreferences(); v.read(p); AutoMax.start(v, false); break; }
             default: EzDailies.start(Integer.parseInt(p.getProperty("steps", "0")),
-                Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false")), EzDailies.readPassMeters(p)); break;
+                Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false")), EzDailies.readPassMeters(p),
+                Boolean.parseBoolean(p.getProperty("ezIncludeMaxMegas", "false")),
+                Boolean.parseBoolean(p.getProperty("ezBuddyBattle", "false")),
+                Boolean.parseBoolean(p.getProperty("ezLeaderFast", "false")), EzDailies.readHeading(p)); break;
         }
     }
 
@@ -509,12 +512,16 @@ public final class MultiAccount {
         }
     }
 
-    /** Carry the walk choice across restarts without changing another profile's preferences. */
+    /** Keep the run's choices across restarts without changing another profile's preferences. */
     public static Properties dailies(int mask) {
         Properties p = new Properties();
         p.setProperty("steps", Integer.toString(mask));
         p.setProperty("incenseBirdAuto", Boolean.toString(Control.incenseBirdAuto()));
+        p.setProperty("incenseHeading", Integer.toString(EzDailies.incenseHeading()));
         p.setProperty("ezPassMeters", Integer.toString(EzDailies.passMeters()));
+        p.setProperty("ezIncludeMaxMegas", Boolean.toString(EzDailies.includeMaxMegas()));
+        p.setProperty("ezBuddyBattle", Boolean.toString(EzDailies.buddyBattle()));
+        p.setProperty("ezLeaderFast", Boolean.toString(EzDailies.leaderFast()));
         return p;
     }
 

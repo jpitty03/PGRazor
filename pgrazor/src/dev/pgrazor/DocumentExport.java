@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.io.*;
+import java.util.function.Consumer;
 
 /** Keep picker grants separate from the app's own pending Downloads entries. */
 final class DocumentExport {
@@ -20,10 +21,12 @@ final class DocumentExport {
 
     // Some Android builds fail to grant access via the Downloads shortcut. Prefer the
     // same folder through internal storage. The user can still choose any provider.
-    static void startInDownloads(Intent intent) {
+    static void startInDownloads(Intent intent) { startIn(intent, Environment.DIRECTORY_DOWNLOADS); }
+
+    static void startIn(Intent intent, String directory) {
         if (Build.VERSION.SDK_INT >= 26) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
             DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
-                "primary:" + Environment.DIRECTORY_DOWNLOADS));
+                "primary:" + directory));
     }
 
     static void choose(Activity activity, int request, String name, String mime, Runnable downloads) {
@@ -34,6 +37,18 @@ final class DocumentExport {
             try { activity.startActivityForResult(intent, request); }
             catch (ActivityNotFoundException | SecurityException e) { Toast.makeText(activity,"Cannot open the file picker.",Toast.LENGTH_LONG).show(); }
         };
+        choose(activity, name, downloads, picker);
+    }
+
+    /** For an export of several files: one folder for all of them. Cancelling does nothing. */
+    static void chooseFolder(Activity activity, String name, Runnable downloads, Consumer<Uri> folder) {
+        choose(activity, name, downloads, () -> GpxDocuments.openFolder(activity, new GpxDocuments.Callback() {
+            public void onPicked(Uri uri) { folder.accept(uri); }
+            public void onCancelled() { }
+        }));
+    }
+
+    private static void choose(Activity activity, String name, Runnable downloads, Runnable picker) {
         if (Build.VERSION.SDK_INT < 29) { picker.run(); return; }
         Context ui = Theme.wrap(activity);
         LinearLayout actions = new LinearLayout(ui);
@@ -63,6 +78,28 @@ final class DocumentExport {
     static VerifiedExport.Destination picked(Context context, Uri uri) throws IOException {
         if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Select a document to save.");
         return document(context.getContentResolver(), uri, false);
+    }
+
+    /** Always a new file in a picked folder: a failed save discards its file, which must never be one that was already there. */
+    static VerifiedExport.Destination inFolder(Context context, Uri folder, String name, String mime) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        try {
+            Uri uri = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(folder,
+                DocumentsContract.getTreeDocumentId(folder)), mime, name);
+            if (uri == null) throw new IOException("Could not create " + name + " in the selected folder.");
+            return document(resolver, uri, false);
+        } catch (RuntimeException error) { throw new IOException("The selected folder is unavailable.", error); }
+    }
+
+    /** As {@link #downloads}, but replaces our earlier file of that name instead of adding a numbered one. */
+    static VerifiedExport.Destination replaceDownload(Context context, String name, String mime) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) throw new IOException("Use the file picker on this Android version.");
+        try {
+            context.getContentResolver().delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                new String[] {name, FOLDER});
+        } catch (RuntimeException error) { throw new IOException("Downloads is unavailable. Choose another location.", error); }
+        return downloads(context, name, mime);
     }
 
     static VerifiedExport.Destination downloads(Context context, String name, String mime) throws IOException {

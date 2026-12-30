@@ -10,7 +10,7 @@
 // are unsigned (lat 0..180000000, lon 0..360000000). catch: what to do with a collection reward's
 // Pokémon encounter (the game makes the reward be claimed before the stamp screen closes): 1 leaves it
 // to Auto throw, 0 runs from it without throwing. spin: 1 also spins the PokéStop nearest the point (Java
-// has already waited out the cooldown), 0 never spins. stamp: 1 stamps the stop when it has a stamp, 0
+// has already waited out the cooldown), 0 never spins. stamp: 1 looks for a stamp on PokéStops and Gyms, 0
 // leaves the stamp alone (a spin-only PokéStop Tour; Java never sends spin 0 with stamp 0).
 namespace pgr_stamp_rally {
 
