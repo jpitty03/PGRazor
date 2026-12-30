@@ -29,6 +29,7 @@ public final class PokemonDumpSettings {
     private static final List<PokemonDump.Entry> accumulated = new ArrayList<>();
     private static Context context;
     private static Uri folder; // null: Downloads/PGRazor
+    private static boolean saving; // A completed snapshot is being written, independent of the native token.
 
     /** Polled by the transport daemon: "D|token" while an export is armed, else empty. */
     public static String config() {
@@ -51,7 +52,7 @@ public final class PokemonDumpSettings {
     private static void start(Context app, Uri destination) {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
-            if (token != 0 && now - startedAt < TIMEOUT_MS) {
+            if (saving || (token != 0 && now - startedAt < TIMEOUT_MS)) {
                 toast(app, "An export is already running.");
                 return;
             }
@@ -64,10 +65,9 @@ public final class PokemonDumpSettings {
         toast(app, "Exporting owned Pokemon. Keep the game open on the map or in storage.");
     }
 
-    /** Reassembles and writes the files for the armed export. Any other token is ignored. */
+    /** Reassembles the armed export on the transport thread. Any other token is ignored. */
     public static void publish(String detail) {
         Context app = null;
-        Uri destination = null;
         long eventToken = 0;
         try {
             JSONObject event = new JSONObject(detail);
@@ -76,7 +76,6 @@ public final class PokemonDumpSettings {
             synchronized (LOCK) {
                 if (token == 0 || eventToken != token) return;
                 app = context;
-                destination = folder;
                 if ("error".equals(phase)) {
                     clearLocked();
                     if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
@@ -91,8 +90,6 @@ public final class PokemonDumpSettings {
             if (app == null) return;
             int index = event.optInt("index", 0), count = event.optInt("count", 1);
             List<PokemonDump.Entry> part = PokemonDump.entries(event.getJSONArray("pokemon"), PokemonSpeciesDialog.readNames(app));
-            List<PokemonDump.Entry> finished = null;
-            boolean finalNamed = true;
             JSONArray tags = event.optJSONArray("tags");
             String tagsProblem = tags != null ? null : event.optString("tagsError", "the game sent no tag list");
             synchronized (LOCK) {
@@ -106,13 +103,28 @@ public final class PokemonDumpSettings {
                 allNamed &= event.optBoolean("named", true);
                 startedAt = System.currentTimeMillis();
                 expectedIndex++;
-                if ("done".equals(phase)) {
-                    finished = new ArrayList<>(accumulated);
-                    finalNamed = allNamed;
-                    clearLocked();
-                }
+                if (!"done".equals(phase)) return;
+                // A slow document provider must not hold up the transport heartbeat. Hand off
+                // one snapshot and keep a second export from replacing files during verification.
+                Context target = app;
+                Uri destination = folder;
+                List<PokemonDump.Entry> finished = new ArrayList<>(accumulated);
+                boolean named = allNamed;
+                new Thread(() -> saveExport(target, destination, finished, named, tags, tagsProblem),
+                    "pgrazor-pokemon-export").start();
+                saving = true;
+                clearLocked();
             }
-            if (finished == null) return;
+        } catch (Exception e) {
+            synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
+            if (app != null) toast(app, "Export failed: " + e.getMessage());
+        }
+    }
+
+    private static void saveExport(Context app, Uri destination, List<PokemonDump.Entry> finished,
+                                   boolean named, JSONArray tags, String tagsProblem) {
+        String message;
+        try {
             // A picked folder gets new names, so the files that are already there stay.
             String stamp = destination == null ? "" : new SimpleDateFormat("-yyyyMMdd-HHmmss", Locale.US).format(new Date());
             save(app, destination, "pokemon-dump" + stamp + ".json", "application/json", PokemonDump.json(finished));
@@ -121,13 +133,15 @@ public final class PokemonDumpSettings {
             String location = destination == null ? "Downloads/PGRazor" : "the selected folder";
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;
-            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed,
-                PokemonDump.missingCounts(finished), tagsProblem));
+            message = PokemonDump.summary(finished.size(), location, withoutLevel, named,
+                PokemonDump.missingCounts(finished), tagsProblem);
         } catch (Exception e) {
-            synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
-            if (app != null) toast(app, e instanceof IOException ? DocumentExport.failure((IOException) e, destination != null)
-                : "Export failed: " + e.getMessage());
+            message = e instanceof IOException ? DocumentExport.failure((IOException) e, destination != null)
+                : "Export failed: " + e.getMessage();
+        } finally {
+            synchronized (LOCK) { saving = false; }
         }
+        toast(app, message);
     }
 
     private static void clearLocked() {
