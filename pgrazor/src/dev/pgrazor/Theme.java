@@ -627,6 +627,15 @@ public final class Theme {
         String t = text == null ? "" : text.toString().trim();
         return t.equalsIgnoreCase("Close") || t.equalsIgnoreCase("Cancel");
     }
+
+    private static View activityDecor(Context context) {
+        while (context instanceof android.content.ContextWrapper) {
+            if (context instanceof Activity) return ((Activity) context).getWindow().getDecorView();
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
     /**
      * A floating dialog never grows past the screen: it keeps a margin above and below, and its content
      * scrolls inside while the title and action pills stay fully visible.
@@ -635,13 +644,16 @@ public final class Theme {
         if (decor.getTag(TAG_CAPPED) != null) return;
         UiViewportPolicy.DialogHeight limit = new UiViewportPolicy.DialogHeight();
         decor.setTag(TAG_CAPPED, limit);
+        // Insets on a floating dialog describe only the bars it overlaps. Capping its height
+        // can remove that overlap, release the cap and repeat every frame. Measure the host.
+        View host = activityDecor(c);
         // A fixed-height window can keep the same bounds when the available space grows.
         // Global layout also observes that case. Let Android resize for the IME temporarily
         // instead of baking its height into the dialog's permanent layout parameters.
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (!decor.isAttachedToWindow() || decor.getHeight() <= 0) return;
             int top = 0, bottom = 0;
-            WindowInsets insets = decor.getRootWindowInsets();
+            WindowInsets insets = host == null ? null : host.getRootWindowInsets();
             if (insets != null && Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets safe = insets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -670,11 +682,19 @@ public final class Theme {
      * Makes an AlertDialog fill the screen on the page backdrop, while padding its title, content and
      * action buttons clear of the status/navigation bars, display cutout and IME so nothing is clipped.
      */
-    static void fullScreen(AlertDialog dialog) {
+    static void fullScreen(AlertDialog dialog) { fullScreen(dialog, false); }
+    /** A page opened from the world map. The map is much lighter than the game, so Acrylic needs the denser card tint. */
+    static void fullScreenOverMap(AlertDialog dialog) { fullScreen(dialog, true); }
+    private static void fullScreen(AlertDialog dialog, boolean overMap) {
         Window w = dialog.getWindow();
         if (w == null) return;
-        w.setBackgroundDrawable(pageBackground(dialog.getContext()));
-        configureAcrylicWindow(w,dialog.getContext(),true);
+        boolean blurred = configureAcrylicWindow(w,dialog.getContext(),true);
+        int fill = !overMap || !translucent() ? bg() : blurred ? surface() : surface() | 0xf2000000;
+        w.setBackgroundDrawable(new ColorDrawable(fill));
+        if (overMap && Build.VERSION.SDK_INT >= 30) { // otherwise the bright map shows behind the navigation bar
+            android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+            attributes.setFitInsetsTypes(0); w.setAttributes(attributes);
+        }
         systemBars(w);
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
@@ -687,6 +707,33 @@ public final class Theme {
             v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + gap);
             return insets;
         });
+        decor.requestApplyInsets();
+    }
+    /**
+     * Makes an AlertDialog fill the whole display, running under the system bars and the cutout. Only
+     * {@code controls} is padded clear of them. For content with its own light picture, such as the map.
+     */
+    static void edgeToEdge(AlertDialog dialog, View controls) {
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setBackgroundDrawable(new ColorDrawable(bg() | 0xff000000));
+        w.setDimAmount(0f);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) { w.setStatusBarContrastEnforced(false); w.setNavigationBarContrastEnforced(false); }
+        android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+        attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) attributes.setFitInsetsTypes(0); // a panel window stops above the navigation bar otherwise
+        w.setAttributes(attributes);
+        View decor = w.getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        else decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        SettingsUi.systemBars(w, true);
+        stretchContent(dialog, w);
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        decor.setPadding(0, 0, 0, 0);
+        decor.setOnApplyWindowInsetsListener((v, insets) -> { applyInsets(controls, insets); return insets; });
         decor.requestApplyInsets();
     }
     /**

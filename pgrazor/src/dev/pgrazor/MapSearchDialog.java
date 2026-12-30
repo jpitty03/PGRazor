@@ -19,6 +19,10 @@ import java.io.IOException;
 import java.util.List;
 import dev.pgrazor.PlaceSearchClient.Place;
 import android.view.inputmethod.InputMethodManager;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class MapSearchDialog {
     private MapSearchDialog() {}
@@ -38,6 +42,13 @@ public final class MapSearchDialog {
     static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback,
                             java.util.function.Supplier<PlaceSearchClient> clients) {
         return open(activity,biasLat,biasLon,callback,null,clients).dialog;
+    }
+
+    static Controller open(Activity activity,double biasLat,double biasLon,Consumer<Place> callback,SearchDraft draft){
+        return open(activity,biasLat,biasLon,new Selection(){
+            public void select(double lat,double lon){select(lat,lon,"");}
+            public void select(double lat,double lon,String name){callback.accept(new Place(name,"",lat,lon));}
+        },draft);
     }
 
     static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
@@ -109,7 +120,7 @@ public final class MapSearchDialog {
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> {
-            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
+            Theme.fullScreenOverMap(dialog); Theme.style(layout); Theme.chrome(dialog);
             controller.start();
             input.requestFocus();
         });

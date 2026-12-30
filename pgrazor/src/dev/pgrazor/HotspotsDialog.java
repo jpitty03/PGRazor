@@ -44,7 +44,7 @@ public final class HotspotsDialog {
         if(quick)DialogNavigation.bind(activity,dialog,DialogNavigation.Page.HOTSPOTS,scroll,()->root.removeCallbacks(tick[0]));
         else DialogLifecycle.bind(activity,dialog,()->root.removeCallbacks(tick[0]));
         if(window!=null)window.track(dialog,scroll);
-        dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(root);Theme.chrome(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
+        dialog.setOnShowListener(d->{if(quick)Theme.fullScreen(dialog);else Theme.fullScreenOverMap(dialog);Theme.style(root);Theme.chrome(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
         dialog.show();return dialog;
     }
 

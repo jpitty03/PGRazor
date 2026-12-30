@@ -4,7 +4,39 @@
 
 ### New features
 
-- **Search by map link** (Map): Paste a map link or coordinates in World Map search, or find a saved place by name.
+- **Search by map link** in World Map accepts coordinates and supported full map links, and finds saved places by name.
+
+- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Pick a compass direction, enter 0–359°, or leave it on Auto to follow your direction when the walk starts.
+- **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
+- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
+- **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
+- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
+
+### Improvements & fixes
+
+- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
+- **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
+- **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
+- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
+- **World map** now fills the screen, with tools on the left and your pin or route at the bottom. Tap the star to save a pin to Favorites. Search results and hotspots fill in the name for you.
+- Swipe to glide across the map. Zooming out is more gradual, cached tiles stay visible as you zoom, and marker icons load in the background.
+
+## v0.3.33
+
+[Full release notes](docs/releases/v0.3.33.md)
+
+### Improvements & fixes
+
+- **Bulk transfer any Pokémon** now checks the favorite star before allowing selection, including for shiny and Lucky Pokémon.
+- **Automation**, **Research** and other tall menus now use the game window to calculate their height. This addresses flashing on some screen sizes.
+
+## v0.3.32
+
+[Full release notes](docs/releases/v0.3.32.md)
+
+### New features
+
 - **PogoMap.fr** is available in Feeds, Nearby and Shiny Sniper. Sign in under Feeds to browse Pokémon in France. Location-only results are skipped when you require an encounter ID.
 - **Auto-transfer** lets you set a minimum IV for shiny Pokémon. Leave it at 0 to keep every shiny. Other keep rules still apply below the minimum.
 - **Evolve before transferring** can now target **new Pokédex entries only**. Alternate forms share an entry, and Field Research evolutions still follow their own setting.
@@ -14,6 +46,8 @@
 
 ### Improvements & fixes
 
+- **Quick menu** keeps Settings pinned at the bottom. Swipe or tap the arrows to see more shortcuts. **Auto (fit screen)** shows as many full rows as fit.
+- **Accounts** now supports 500 saved profiles, up from 64. PTC imports tell you when the list is full.
 - The **species picker** now uses the full screen so you can scroll through matches even when the keyboard is open.
 - Fixed clipped controls on smaller screens and at larger text sizes in Auto-transfer items, Accounts, Auto-walk, Route run, Go to coordinates and Nearby details.
 

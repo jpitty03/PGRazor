@@ -28,6 +28,10 @@ The `Website` workflow builds and checks pull requests. Changes to `website/` or
 
 The Vite base path is `/PGRazor/`. Keep image links base-aware when adding screenshots. Download buttons point to GitHub's `/releases/latest` so publishing an APK does not require a website edit.
 
+## Donations
+
+Share [the donation section](https://jpitty03.github.io/PGRazor/#donate) for Ko-fi and crypto. The Ko-fi link and wallet addresses live in `src/content.js`. USDC on Ethereum and ETH use separate addresses. Verify edits against the receiving wallet before publishing. The browser tests decode each QR code and check that its contents, the displayed address and the copy button all match the configured address.
+
 ## Feature guides and routing
 
 The site has three views selected by a query string, so the static GitHub Pages deploy needs no client-side router and every link survives reload, sharing, and the back button:

@@ -14,6 +14,7 @@ class SettingsSearchTests(unittest.TestCase):
         page = source['SettingsPanel'].split('private void buildAutomationPage()')[1].split('private void ')[0]
         listed = {t.replace(' (Experimental)', ''): t for t in re.findall(r'(?:travel|launch)\(tasks, "([^"]+)"', page)}
         self.assertGreater(len(menu), 12)
+        self.assertTrue({'EZ Button Dailies', 'Daily Incense Session'}.issubset(menu))
         self.assertEqual(menu, set(listed))
         for title in listed.values():
             self.assertIn(f'put(DESCRIPTIONS, "{title}"', source['SettingsSearch'])
