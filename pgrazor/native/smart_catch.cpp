@@ -223,7 +223,8 @@ extern "C" void pgr_smart_decide(const PgrSmartSettings *s,bool shiny,int iv_sum
  const int rule=pgr_smart_rule_berry(s,shiny,iv_sum,iv_valid,species);
  out->berry=rule?rule:s->berry_count?s->berries[0]:0;
  if(premium_target(s,shiny,iv_sum,iv_valid,species)){out->ball=3;return;}
- if((s->high_cp>0&&cp>=s->high_cp)||(s->high_level>0&&level_half>=2*s->high_level))out->ball=3;
+ // Autoball starts with the cheapest ball unless an explicit premium rule matched.
+ if(!s->auto_ball&&((s->high_cp>0&&cp>=s->high_cp)||(s->high_level>0&&level_half>=2*s->high_level)))out->ball=3;
 }
 extern "C" int pgr_smart_bind(const PgrSmartBinding *value){
  if(!value)return PGR_SMART_ERR_NULL_ARG;
@@ -274,7 +275,7 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  const bool mighty_known=safari_bound&&display;
  const bool mighty=mighty_known&&field<uint8_t>(display,safari_strong_field)==1;
  int level_half=-1;
- if(b.class_gm&&std::isfinite(multiplier)&&multiplier>0){
+ if(!settings.auto_ball&&settings.high_level>0&&b.class_gm&&std::isfinite(multiplier)&&multiplier>0){
   Root gm(field<void*>(bag.get(),b.f_bag_gm));if(gm.h&&exact(gm.get(),b.class_gm)){
    int err=0,level=0;float value=multiplier;void *args[]={gm.get(),&value};
    void *box=invoke(b.m_gm_level,nullptr,args,err);if(err)return err;

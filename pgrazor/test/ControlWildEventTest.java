@@ -52,11 +52,17 @@ public final class ControlWildEventTest {
         check(Control.transferKeepIvConfig().equals("K1|90"));
         Control.setTransferKeepLevel(30);check(Control.transferKeepIvConfig().equals("K2|90|30"));
         Control.setTransferKeepLevel(51);check(Control.transferKeepLevel()==30);
-        Control.setTransferKeepLevel(0);check(Control.transferKeepIvConfig().equals("K1|90"));
+        Control.setTransferShinyMinIv(80);check(Control.transferKeepIvConfig().equals("K3|90|30|80"));
+        Control.setTransferShinyMinIv(101);Control.setTransferShinyMinIv(-1);check(Control.transferShinyMinIv()==80);
+        Control.setTransferKeepLevel(0);check(Control.transferKeepIvConfig().equals("K3|90|0|80"));
+        Control.setTransferShinyMinIv(0);check(Control.transferKeepIvConfig().equals("K1|90"));
         check(Control.evolveTransferConfig().startsWith("2|0|0|1|0|"));
         Control.setEvolveTransferMaxCandy(25);check(Control.evolveTransferConfig().startsWith("2|0|0|1|25|"));
         Control.setEvolveTransferMaxCandy(30);check(Control.evolveTransferMaxCandy()==25);
         Control.setEvolveTransferMaxCandy(0);
+        Control.setEvolveTransferMode(2);check(Control.evolveTransferConfig().startsWith("2|0|2|1|0|"));
+        Control.setEvolveTransferMode(3);Control.setEvolveTransferMode(-1);check(Control.evolveTransferMode()==2);
+        Control.setEvolveTransferMode(0);
         int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
         check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setQuickMenuOrder(new int[]{14,3,3,99,-1,0});

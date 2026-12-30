@@ -1,6 +1,7 @@
 #include "game_bindings.h"
 #include "scene_cache.h"
 #include "gym_automation.h"
+#include "automation_map.h"
 #include "gym_feed_binding.h"
 #include "batch_evolution_policy.h"
 #include "shared_metadata.h"
@@ -133,8 +134,9 @@ Permission permission(){Permission p;auto tr=static_cast<const PgrRuntimeTranspo
  if(tr->get_string(8,text,sizeof(text),&len)||len>kMaxConfig||!parse(text,len,p.settings))return p;p.config.assign(text,len);
  tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  bool coords=tr->get_double(0,&p.lat,&has)==0&&has;has=0;coords=(tr->get_double(1,&p.lon,&has)==0&&has)&&coords;
- if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.seq=a.snapshot_seq;p.valid_config=true;p.game_ready=active&&ready&&map;
- p.allowed=active&&ready&&map&&coords&&(p.settings.deploy||p.settings.feed||p.settings.spin)&&std::isfinite(distance(p.lat,p.lon,p.lat,p.lon));return p;
+ if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.seq=a.snapshot_seq;p.valid_config=true;
+ p.game_ready=pgr_automation_map_ready(active&&ready,map!=0);
+ p.allowed=p.game_ready&&coords&&(p.settings.deploy||p.settings.feed||p.settings.spin)&&std::isfinite(distance(p.lat,p.lon,p.lat,p.lon));return p;
 }
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
 Root fort(Root &gym){void *m=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(gym.get(),h(H_VGP_M_FORT));return Root(invoke(m,gym.get()));}
@@ -211,7 +213,7 @@ Root send(Root &request,const char *out_name,const char *rpc_name,Root &reflecti
  // Deployment and disc spin retain their typed RPC paths. Feeding uses the item-bag service.
  if(!strcmp(rpc_name,"GymDeploy")){
   uint64_t id=field<uint64_t>(request.get(),"PokemonId","System.UInt64");void *a[]={&id};Root pokemon(call(pending.bag.get(),"GetPokemon",1,a));require(bool(pokemon),"defender inventory changed");
-  auto c=candidate(pokemon);require(c.eligible&&(c.tagged||(p.settings.fallback&&!c.protected_fallback)),"defender eligibility changed");
+  auto c=candidate(pokemon);require_unsent(c.id==id&&c.can_place(p.settings.fallback),"defender eligibility changed");
   pending.defender_tagged=c.tagged;pending.defender_species=c.species;
  }
  if(!strcmp(rpc_name,"FortSearch"))require(p.settings.spin&&spin_bag_room(),"spin bag full or disabled");
@@ -300,7 +302,9 @@ Defender candidate(Root &pokemon){
  Defender d;require(klass(pokemon.get())==cls("Holoholo.Rpc","PokemonProto"),"Pokemon identity");
  d.id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");d.species=field<int>(pokemon.get(),"pokemonId_","System.Int32");d.cp=field<int>(pokemon.get(),"cp_","System.Int32");
  auto held=reserved.find(d.id);if(held!=reserved.end()){if(held->second>clock_ms())return d;reserved.erase(held);}
- if(!d.id||field<bool>(pokemon.get(),"isEgg_","System.Boolean")||field<bool>(pokemon.get(),"favorite_","System.Boolean")||field<bool>(pokemon.get(),"isBad_","System.Boolean")||field<bool>(pokemon.get(),"isComponent_","System.Boolean")||field<bool>(pokemon.get(),"isFusion_","System.Boolean")||field<bool>(pokemon.get(),"isActivelyTraining_","System.Boolean"))return d;
+ if(!d.id||field<bool>(pokemon.get(),"isEgg_","System.Boolean")||field<bool>(pokemon.get(),"isBad_","System.Boolean")||field<bool>(pokemon.get(),"isComponent_","System.Boolean")||field<bool>(pokemon.get(),"isFusion_","System.Boolean")||field<bool>(pokemon.get(),"isActivelyTraining_","System.Boolean"))return d;
+ d.favorite=field<bool>(pokemon.get(),"favorite_","System.Boolean");
+ if(d.favorite&&pending.tags.empty())return d;
  if(field<int>(pokemon.get(),"stamina_","System.Int32")<=0||field<int>(pokemon.get(),"stamina_","System.Int32")!=field<int>(pokemon.get(),"maxStamina_","System.Int32")||!string(field<void*>(pokemon.get(),"deployedFortId_","System.String")).empty()||!string(field<void*>(pokemon.get(),"deployedStationId_","System.String")).empty())return d;
  void *buddy_args[]={&d.id};if(boxed<bool>(call(pending.buddy.get(),"GetIsBuddy",1,buddy_args),"System.Boolean"))return d;
  void *gm_args[]={pending.gm.get()};if(!boxed<bool>(call(pokemon.get(),"IsMarkedAsDeployable",1,gm_args),"System.Boolean"))return d;

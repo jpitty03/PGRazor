@@ -35,6 +35,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
+            sources.append(ROOT / 'src/dev/pgrazor/SavedPlaces.java')
             sources += [ROOT / 'src/dev/pgrazor/IPlateauData.java', ROOT / 'src/dev/pgrazor/IPlateauSession.java',
                         ROOT / 'test/IPlateauDataTest.java']
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedClient.java', ROOT / 'test/LiveFeedClientTest.java']
@@ -85,7 +86,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
-                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData')]
+                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)

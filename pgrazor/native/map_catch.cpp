@@ -8,6 +8,7 @@
 #include "vgp_controller.h"
 extern int pgrazor_hook(void*,void*,void**);
 #include "catch_chance.h"
+#include "incense_guard.h"
 #include "safari_ball_policy.h"
 #include "game_bindings.h"
 #include "runtime_bootstrap.h"

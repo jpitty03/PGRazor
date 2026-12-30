@@ -156,6 +156,9 @@ bool pgr_incense_guard_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata
  }catch(const Failure &f){blocked=true;status(f.message);}catch(...){blocked=true;status("Incense observer failed; automatic catches paused");}
  return blocked;
 }
+const char *pgr_incense_map_token(uint64_t tid){
+ return tid&&tid==owner&&active&&!blocked&&!unreadable_since?token.c_str():nullptr;
+}
 void pgr_incense_guard_open(uint64_t tid){
  if(!active||!blocked||!tid||owner!=tid||!pending||unreadable_since)return;
  // The map camera is live underneath the previous day's recap. Keep the original

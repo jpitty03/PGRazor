@@ -16,9 +16,10 @@ import org.json.JSONObject;
 
 /** Favorites: a small app-private destination library. Call persistence methods off the UI thread. */
 public final class SavedPlaces {
-    public static final int LIMIT = 50;
+    public static final int LIMIT = 200;
     public static final int NAME_LIMIT = 40;
-    private static final int JSON_LIMIT = 64 * 1024;
+    // Allow full-length names and folders, including JSON escapes, for all 200 entries.
+    static final int JSON_LIMIT = 128 * 1024;
     private final SharedPreferences preferences;
 
     public static final class Entry {
@@ -63,7 +64,7 @@ public final class SavedPlaces {
             JSONArray array = new JSONArray(raw);
             Set<String> names = new HashSet<>(), ids = new HashSet<>();
             if (array.length() > LIMIT) damaged = true;
-            // Inspect at most50 records even when a corrupt document advertises a larger collection.
+            // Bound recovery even if a corrupt document contains extra entries.
             for (int i = 0; i < Math.min(array.length(), LIMIT); i++) {
                 try {
                     JSONObject object = array.getJSONObject(i);
@@ -79,7 +80,7 @@ public final class SavedPlaces {
 
     public synchronized void add(Entry entry) throws IOException {
         List<Entry> entries = new ArrayList<>(read().entries);
-        if (entries.size() >= LIMIT) throw new IllegalArgumentException("You have 50 favorites. Delete one before adding another.");
+        if (entries.size() >= LIMIT) throw new IllegalArgumentException("You have " + LIMIT + " favorites. Delete one before adding another.");
         for (Entry existing : entries) if (existing.name.equalsIgnoreCase(entry.name)) throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
         entries.add(entry);
         write(entries);

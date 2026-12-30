@@ -297,6 +297,7 @@ final class AccountProfiles {
         if(!canSwitch())return;
         io.execute(()->{
             try{AccountProfileStore.Profile profile=store.add(label);main.post(()->switchTo(activity,profile.id));}
+            catch(AccountProfileStore.ProfileLimitException full){main.post(()->{message=full.getMessage();diag("account-command","profile limit reached");});}
             catch(Exception error){main.post(()->{message="Could not add account";diag("account-command","add account failed");});}
         });
     }
