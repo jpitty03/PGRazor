@@ -14,6 +14,14 @@ It checks Pokémon that have Mega Evolved before, starting with the longest rest
 
 Turn on **Include Max Level Megas** to include free evolutions at Max Level. This restarts their rest timers. Each successful evolution replaces the previous Mega, so only the last stays active.
 
+## How does Daily Incense choose a walk?
+
+**Daily Incense walk** and the standalone **Daily Incense Session** share the same settings. **Walk nearby Routes** is on by default. The session looks for another eligible Route after each confirmed finish. If none are available, it follows your **Fallback heading** and keeps checking. Turn off **Walk nearby Routes** to follow the heading for the entire session.
+
+If the incense ends during a Route, the walk continues until the game confirms the reward. The daily stays open and account rotation waits. If you stop the Route or the game never confirms it, the incense step stays incomplete. The separate **Daily Route** checkbox still requests one earlier Route.
+
 ## What happens when a Galarian bird appears?
 
 Daily Adventure Incense runs last. With **Auto-catch Galarian birds with Auto Throw** off, the walk pauses for a manual catch and can then resume. Enabling the option lets Auto Throw attempt the catch. It cannot guarantee the result.
+
+If the game pauses your Route during the encounter, PGRazor keeps your place. Once the map returns, it asks to resume that same Route once if you are in range. Walking continues only after the game confirms. If you see **Route still paused**, tap **Resume** in Pokémon GO. The session waits up to a minute after returning to the map. If it stops, finish or cancel the in-game Route before starting a new session.

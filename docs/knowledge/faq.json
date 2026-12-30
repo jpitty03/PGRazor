@@ -679,7 +679,7 @@
       "galarian bird autopilot",
       "catch the galarian bird"
     ],
-    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself: the walk pauses and resumes afterwards. The bird can still flee."
+    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself. The bird can still flee. If the encounter pauses your Route, PGRazor requests a resume after you return to the map. If the Route stays paused, tap **Resume** in Pokémon GO within one minute."
   },
   {
     "id": "open-settings",
@@ -745,6 +745,8 @@
     "question": "Can I choose the direction of the Daily Incense walk?",
     "keywords": [
       "incense direction",
+      "daily incense routes",
+      "fallback heading",
       "incense walk direction",
       "incense heading",
       "incense compass",
@@ -752,6 +754,6 @@
       "galarian walk direction",
       "incense settings direction"
     ],
-    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Drag the arrow, tap a compass direction, or enter 0–359°. Use **+** and **−** to zoom around your in-game position without changing the heading. **Auto** uses your direction when the walk starts. Tap **Save** to keep the choice for both modes."
+    "answer": "Yes. **Daily Incense Session** and **EZ Button Dailies → Daily Incense walk** use nearby Routes by default. Tap **Fallback heading** to pick a direction on the compass or enter 0–359°. **Auto** uses your direction when the walk starts. The session follows that heading while it looks for a Route. Turn off **Walk nearby Routes** to use the heading for the whole walk. If the incense ends during a Route, the daily waits for the game to confirm the finish."
   }
 ]

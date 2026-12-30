@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -24,6 +25,23 @@ final class IncenseHeadingPicker {
 
     private IncenseHeadingPicker() {}
 
+    static CheckBox routes(Context ui, Button heading) {
+        CheckBox box = new CheckBox(ui);
+        box.setText("Walk nearby Routes");
+        box.setChecked(EzDailies.displayedRoutes());
+        box.setOnClickListener(v -> {
+            EzDailies.setIncenseRoutes(box.isChecked());
+            refresh(heading, true);
+        });
+        return box;
+    }
+
+    static void refresh(CheckBox routes, Button heading, boolean enabled) {
+        routes.setChecked(EzDailies.displayedRoutes());
+        SettingsUi.enabled(routes, enabled);
+        refresh(heading, enabled);
+    }
+
     static Button button(Activity activity, Context ui) {
         Button row = new Button(ui);
         row.setAllCaps(false);
@@ -32,11 +50,11 @@ final class IncenseHeadingPicker {
         return row;
     }
 
-    static void refresh(Button row, boolean enabled) {
+    private static void refresh(Button row, boolean enabled) {
         int angle = EzDailies.displayedHeading();
         String heading = angle == EzDailies.CURRENT_HEADING ? "Auto (current direction)"
             : angle + "° " + CompassHeading.point(angle);
-        String label = "Heading · " + heading;
+        String label = (EzDailies.displayedRoutes() ? "Fallback heading · " : "Heading · ") + heading;
         if (!label.contentEquals(row.getText())) row.setText(label);
         SettingsUi.enabled(row, enabled);
     }

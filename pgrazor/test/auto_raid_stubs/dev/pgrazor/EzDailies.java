@@ -5,6 +5,9 @@ public final class EzDailies extends OtherAutomation {
     static boolean active,birds;
     static int selectedMeters,runMeters;
     static int selectedHeading=-1,runHeading;
+    static boolean selectedRoutes=true,runRoutes;
+    static boolean incenseRoutes(){return selectedRoutes;}
+    static boolean readIncenseRoutes(java.util.Properties p){return Boolean.parseBoolean(p.getProperty("incenseRoutes","true"));}
     static int incenseHeading(){return selectedHeading;}
     static int readHeading(java.util.Properties p){return Integer.parseInt(p.getProperty("incenseHeading","-1"));}
     static int passMeters(){return selectedMeters;}
@@ -15,7 +18,7 @@ public final class EzDailies extends OtherAutomation {
     static boolean includeMaxMegas(){return selectedMax;}
     static boolean buddyBattle(){return selectedBattle;}
     static boolean leaderFast(){return selectedLeaderFast;}
-    static void start(int steps,boolean autoBird,int meters,boolean maxMegas,boolean battle,boolean leaderFast,int heading){active=true;birds=autoBird;runMeters=meters;runMax=maxMegas;runBattle=battle;runLeaderFast=leaderFast;runHeading=heading;}
+    static void start(int steps,boolean autoBird,int meters,boolean maxMegas,boolean battle,boolean leaderFast,int heading,boolean routes){active=true;birds=autoBird;runMeters=meters;runMax=maxMegas;runBattle=battle;runLeaderFast=leaderFast;runHeading=heading;runRoutes=routes;}
     static void stop(){active=false;}
     static String status(){return active?"Walking":"Done";}
     public static boolean running() { return active; }

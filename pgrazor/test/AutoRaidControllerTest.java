@@ -568,11 +568,13 @@ public final class AutoRaidControllerTest {
         EzDailies.selectedLeaderFast=false;
         EzDailies.selectedMeters=0;
         EzDailies.selectedHeading=270;
+        EzDailies.selectedRoutes=false;
         Control.birdAuto=false;
         pollRun();
         require(EzDailies.active&&EzDailies.birds,"bird setting belongs to the run");
         require(EzDailies.runMeters==250,"pass walking limit belongs to the run");
         require(EzDailies.runHeading==137,"incense heading belongs to the run");
+        require(EzDailies.runRoutes,"incense Route choice belongs to the run");
         require(EzDailies.runMax,"Max Level Megas option belongs to the run");
         require(EzDailies.runBattle,"background buddy battle option belongs to the run");
         require(EzDailies.runLeaderFast,"fast leader training option belongs to the run");
@@ -584,11 +586,13 @@ public final class AutoRaidControllerTest {
         OneShotAutomation.bird=false;pollRun();pollRun();
         require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
         EzDailies.runHeading=-1;
+        EzDailies.runRoutes=false;
         AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;EzDailies.runMax=false;EzDailies.runBattle=false;EzDailies.runLeaderFast=false;
         pollRun();pollRun();
         require(EzDailies.active&&EzDailies.birds&&!Control.birdAuto,"second account inherits run choice only");
         require(EzDailies.runMeters==250&&EzDailies.selectedMeters==0,"same walking limit without changing account settings");
         require(EzDailies.runHeading==137&&EzDailies.incenseHeading()==270,"same heading without changing account settings");
+        require(EzDailies.runRoutes&&!EzDailies.incenseRoutes(),"same Route choice without changing account settings");
         require(EzDailies.runMax&&!EzDailies.selectedMax,"second account keeps its own Mega preference");
         require(EzDailies.runBattle&&!EzDailies.selectedBattle,"second account keeps its own buddy battle preference");
         require(EzDailies.runLeaderFast&&!EzDailies.selectedLeaderFast,"second account keeps its own leader training preference");

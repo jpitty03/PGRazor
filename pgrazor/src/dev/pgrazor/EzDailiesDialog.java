@@ -32,7 +32,7 @@ public final class EzDailiesDialog {
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while.",
         "Battles a Team Leader once for the daily training reward. Fast mode claims it in the background without opening the battle screen.",
-        "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
+        "Finishes the last Route even if the incense ends first. Follows your heading while looking for a Route or when Routes are off.",
     };
 
     public static void show(Activity activity) {
@@ -52,6 +52,7 @@ public final class EzDailiesDialog {
         CheckBox cycle = new CheckBox(ui), buddyBattle = new CheckBox(ui), leaderFast = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
         Button pass = new Button(ui);
         Button heading = IncenseHeadingPicker.button(activity, ui);
+        CheckBox routes = IncenseHeadingPicker.routes(ui, heading);
         CheckBox maxMegas = new CheckBox(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
@@ -102,8 +103,9 @@ public final class EzDailiesDialog {
             if (step == EzDailies.Step.INCENSE) {
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 indent.leftMargin = Theme.dp(ui, 32);
+                body.addView(routes, new LinearLayout.LayoutParams(indent));
                 body.addView(heading, new LinearLayout.LayoutParams(indent));
-                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(heading, on && !EzDailies.running()));
+                box.setOnCheckedChangeListener((b, on) -> IncenseHeadingPicker.refresh(routes, heading, on && !EzDailies.running() && !MultiAccount.running()));
                 // Off: pause for a manual catch, then resume the remaining walk.
                 bird.setText("Auto-catch Galarian birds with Auto Throw"); bird.setChecked(Control.incenseBirdAuto());
                 bird.setOnCheckedChangeListener((b, on) -> Control.setIncenseBirdAuto(on));
@@ -133,7 +135,7 @@ public final class EzDailiesDialog {
             SettingsUi.enabled(buddyBattle, !busy && boxes[EzDailies.Step.BUDDY.ordinal()].isChecked());
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
             SettingsUi.enabled(leaderFast, !busy && boxes[EzDailies.Step.LEADER.ordinal()].isChecked());
-            IncenseHeadingPicker.refresh(heading, !busy && boxes[EzDailies.Step.INCENSE.ordinal()].isChecked());
+            IncenseHeadingPicker.refresh(routes, heading, !busy && boxes[EzDailies.Step.INCENSE.ordinal()].isChecked());
             SettingsUi.enabled(bird, !busy);
             SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());

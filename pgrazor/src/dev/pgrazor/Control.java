@@ -125,8 +125,12 @@ public final class Control {
         gameRoutes.start(count); saveState();
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
+    static GameRoutesController.IncenseWalk startIncenseRoutes(long deadline, double heading) {
+        if (!motionAllowed()) throw new IllegalStateException("Location adapter is not ready");
+        return gameRoutes.startIncense(deadline, heading);
+    }
     public static void tickGameRoutes() {
-        gameRoutes.tick(hostLive()&&canEnable());
+        gameRoutes.tick(hostLive()&&canEnable(), automationMapReady(), OneShotAutomation.birdPausesWalk());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
     }
