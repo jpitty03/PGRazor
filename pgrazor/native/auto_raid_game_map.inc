@@ -864,6 +864,27 @@ bool real_is_battle_active() {
     return unbox_val<bool>(call_obj(session.lobby_ui.get(),"get_BattleStarted",0));
 }
 
+// Observe only. A lobby's BattleStarted flag can outlive the lobby itself.
+// A replaced screen, an unrelated gym or incomplete data must not trigger a retry or a loss.
+bool real_target_approach_open() {
+    if (!session.target.raid_seed || session.target.fort_id.empty()) return false;
+    try {
+        if (session.lobby_ui && unity_obj_alive(session.lobby_ui.get()) &&
+            unbox_val<bool>(call_obj(session.lobby_ui.get(), "get_IsOpen", 0))) return false;
+        Root ui = find_live_unity_object(resolve_class("Niantic.Holoholo.Raid", "RaidApproachUIController"));
+        if (!ui || !unbox_val<bool>(call_obj(ui.get(), "get_IsOpen", 0))) return false;
+        void* k = obj_klass(ui.get());
+        Root ctrl(read_field_val<void*>(ui.get(), require_map_field(k, "emph", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8)));
+        if (!ctrl || !gym_ctrl_matches_target(ctrl.get())) return false;
+        Root details(read_field_val<void*>(ui.get(), require_map_field(k, "emrq", "Holoholo.Rpc.RaidDetailsContainer", 0x580)));
+        return details && unbox_val<bool>(call_obj(details.get(), "get_HasValidInfo", 0)) &&
+            unbox_val<int64_t>(call_obj(details.get(), "get_RaidSeed", 0)) == session.target.raid_seed &&
+            !unbox_val<bool>(call_obj(details.get(), "get_RaidComplete", 0));
+    } catch (...) {
+        return false; // Optional observation failed. Keep waiting for rewards or the encounter.
+    }
+}
+
 bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool& out_advanced_to_encounter) {
     out_advanced_to_encounter = false;
     if (!out_resolve_ui || !unity_obj_alive(out_resolve_ui.get())) {

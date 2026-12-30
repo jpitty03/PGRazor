@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
 - **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
 - **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.

@@ -481,7 +481,7 @@ public final class AutoRaidControllerTest {
         MultiAccount.setSwitchedOn(raid,true);
         java.util.Properties p=new java.util.Properties();
         prefs().write(p);
-        for(String outcome:new String[]{"unresolved","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
+        for(String outcome:new String[]{"unresolved","gym-return","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
             setup();
             AccountSwitcher.switches=0;
             MultiAccount.start(raid,p);
@@ -490,8 +490,12 @@ public final class AutoRaidControllerTest {
             TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
             require(AutoRaid.running(),"first account started");
             long id=token();
-            AutoRaid.publish(phaseEvent(id,"catching"));
-            if(outcome.equals("reset")){
+            boolean gymReturn=outcome.equals("gym-return");
+            AutoRaid.publish(phaseEvent(id,gymReturn?"battle":"catching"));
+            if(gymReturn){
+                AutoRaid.publish("{\"token\":"+id+",\"phase\":\"error\",\"outcome\":\"unresolved\",\"message\":\"Back at the raid gym without a result. No retry sent.\"}");
+                require(!AutoRaid.running()&&!AutoRaid.rotationSafe(),"gym return needs review");
+            } else if(outcome.equals("reset")){
                 AutoRaid.reset();
             } else if(outcome.equals("watchdog")){
                 SystemClock.now+=45001;
@@ -518,7 +522,8 @@ public final class AutoRaidControllerTest {
                 try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))){
                     require(zip.getNextEntry().getName().equals("multi-raid/account-1.txt"),"history for first account");
                     String history=new String(zip.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
-                    require(history.contains("catching") && history.contains("manual review"),"history survives a restart");
+                    require(history.contains(gymReturn?"battle":"catching") && history.contains("manual review"),"history survives a restart");
+                    if(gymReturn) require(history.contains("Back at the raid gym"),"gym return reason retained");
                     require(zip.getNextEntry()==null,"no entries for unvisited accounts");
                 }
                 Control.encounter=true;

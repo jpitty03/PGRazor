@@ -48,6 +48,7 @@ unsigned t_sample_calls = 0;
 std::string t_command = "";
 bool t_foreground = true;
 bool t_item_access = true;
+bool t_map_visible = false;
 bool t_has_coords = true;
 double t_lat = 37.7749;
 double t_lon = -122.4194;
@@ -74,6 +75,7 @@ int fake_transport_get_string(uint32_t slot, char* buf, uint32_t cap, uint32_t* 
 }
 
 int fake_transport_get_bool(uint32_t slot, int* out_val) {
+    if (slot == 38) { *out_val = t_map_visible ? 1 : 0; return 0; }
     assert(slot == 3 || slot == 16);
     *out_val = (slot == 3) ? (t_foreground ? 1 : 0) : (t_item_access ? 1 : 0);
     return 0;
@@ -162,6 +164,8 @@ struct FakeWorld {
     unsigned lobby_leaves = 0;
 
     bool battle_active = false;
+    bool target_approach_open = false;
+    unsigned approach_checks = 0;
     bool resolve_open = false;
     int resolve_status = pgr_auto_raid::BATTLE_STATUS_VICTORY;
     bool resolve_advance = true;
@@ -270,6 +274,7 @@ void fake_leave_lobby(void*, void*) {
 }
 
 bool fake_is_battle_active() { return world.battle_active; }
+bool fake_target_approach_open() { ++world.approach_checks; return world.target_approach_open; }
 
 bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool& out_advanced) {
     ++world.resolve_polls;
@@ -364,6 +369,7 @@ RuntimeAdapter g_fake_adapter = {
     fake_poll_berry,
     fake_clear_berry,
     fake_press_dialogue,
+    fake_target_approach_open,
 };
 
 pgr_auto_raid::RaidCandidate make_active_raid(const std::string& fort_id,
@@ -405,6 +411,7 @@ void reset_fixture() {
     t_command.clear();
     t_foreground = true;
     t_item_access = true;
+    t_map_visible = false;
     t_has_coords = true;
     t_lat = 37.7749;
     t_lon = -122.4194;
@@ -1059,6 +1066,59 @@ int main() {
         assert(tick() && session.stage==RaidStage::Travel && session.target.fort_id=="gym-a");
     }
     pgr_auto_raid_stop(tid);
+    // A lobby start is not proof that the battle loaded. On the Pixel the same
+    // gym's entry screen returned with no result and Battle offered a pass again.
+    auto start_interrupted_battle = [&]() {
+        reset_fixture();
+        g_test_adapter = &g_fake_adapter;
+        t_command = "R1|1104|1|0|3|1|45|0|1|0|0||0";
+        assert(tick());
+        session.target = make_active_raid("gym-a", 123, t_lat, t_lon);
+        session.lobby_ui = Root(&dummy_lobby_ui_obj);
+        transition_stage(RaidStage::Lobby, test_clock_override_ms);
+        world.battle_active = true; // Lobby flag remains set even after the gym returns.
+        assert(tick() && session.stage == RaidStage::Battle);
+        t_map_visible = true;
+        world.target_approach_open = true;
+    };
+    auto advance_battle = [&](int64_t ms) {
+        test_clock_override_ms += ms;
+        return tick();
+    };
+    start_interrupted_battle();
+    assert(advance_battle(kBattleLoadGraceMs - kActionStepMs) && world.approach_checks == 0);
+    assert(advance_battle(kActionStepMs) && world.approach_checks == 1);
+    assert(advance_battle(16) && world.approach_checks == 1);
+    assert(advance_battle(kGymReturnConfirmMs) && session.active); // A gap cannot confirm a return.
+    for (int i = 0; i < 6; ++i) assert(advance_battle(kActionStepMs));
+    t_map_visible = false;
+    assert(advance_battle(kActionStepMs) && !session.gym_return_since_ms);
+    t_map_visible = true;
+    assert(advance_battle(kActionStepMs));
+    world.target_approach_open = false;
+    for (int i = 0; i < 13; ++i) assert(advance_battle(kActionStepMs)); // Map alone is insufficient.
+    assert(!session.gym_return_since_ms);
+    world.target_approach_open = true;
+    for (int64_t ms = 0; ms < kGymReturnConfirmMs; ms += kActionStepMs)
+        assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+    assert(!advance_battle(kActionStepMs) && !session.active && test_roots.empty());
+    assert(t_events.back().find("\"phase\":\"error\"") != std::string::npos);
+    assert(t_events.back().find("\"outcome\":\"unresolved\"") != std::string::npos);
+    assert(t_events.back().find("Back at the raid gym") != std::string::npos);
+    assert(!tick() && !session.active); // The same command must not restart the raid.
+    assert(world.join_presses == 0 && world.modal_confirms == 0 && world.exit_calls == 0 && world.lobby_leaves == 0);
+    // A late reward or catch takes priority, even on the final confirmation poll.
+    for (bool rewards : {false, true}) {
+        start_interrupted_battle();
+        assert(advance_battle(kBattleLoadGraceMs));
+        for (int64_t ms = kActionStepMs; ms < kGymReturnConfirmMs; ms += kActionStepMs)
+            assert(advance_battle(kActionStepMs));
+        world.resolve_open = rewards;
+        world.encounter_open = !rewards;
+        assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
+        assert(!session.gym_return_since_ms && world.modal_confirms == 0 && world.join_presses == 0);
+        pgr_auto_raid_stop(tid);
+    }
     // Battle, Resolve and negative dialogue checks throttle scene probes between action intervals.
     reset_fixture();g_test_adapter=&g_fake_adapter;
     t_command="R1|1102|1|0|3|1|45|0|1|0|0||0";
