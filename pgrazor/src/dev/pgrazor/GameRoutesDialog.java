@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.os.Handler;
@@ -66,9 +67,12 @@ public final class GameRoutesDialog {
         history.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
         layout.addView(history);
 
+        // Long route names and larger font sizes can fill the dialog. Keep the actions outside the scroll.
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(layout);
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Walk Routes")
-            .setView(layout)
+            .setView(scroll)
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop", null)
             .setPositiveButton("Start walking routes", null)

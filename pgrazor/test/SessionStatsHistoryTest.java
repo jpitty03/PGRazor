@@ -11,6 +11,42 @@ public final class SessionStatsHistoryTest {
         return v(xp, caught, seen, stops, km, hatched, -1);
     }
 
+    private static void sessionReset(long now) {
+        SessionStatsHistory h = new SessionStatsHistory();
+        long minute = 60_000L;
+        h.record(now, v(1000, 20, 30, 5, 40, 1, 200));
+        h.record(now + minute, v(1250, 21, 32, 6, 41, 2, 400));
+        h.record(now + 2 * minute, v(1500, 22, 33, 6, 41, 2, 100));
+        near(500, h.session().get(SessionStatsHistory.XP), "current run XP");
+        near(200, h.session().get(SessionStatsHistory.DUST), "spent dust does not reduce earnings");
+        String saved = h.save();
+        long[] windows = {SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS, SessionStatsHistory.WEEK_MS};
+        double[][] totals = new double[windows.length][];
+        for (int i = 0; i < windows.length; i++) totals[i] = h.change(windows[i]).values;
+        h.resetSession();
+        for (double value : h.session().values) near(0, value, "session reset");
+        check(h.session().coveredMs == 0 && saved.equals(h.save()), "reset never modifies storage");
+        for (int i = 0; i < windows.length; i++)
+            check(java.util.Arrays.equals(totals[i], h.change(windows[i]).values), "rolling counters unaffected");
+        h.record(now + 3 * minute, v(1700, 25, 36, 7, 41.8, 3, 150));
+        near(200, h.session().get(SessionStatsHistory.XP), "post-reset XP");
+        near(50, h.session().get(SessionStatsHistory.DUST), "post-reset stardust");
+        near(3, h.session().get(SessionStatsHistory.CAUGHT), "post-reset catches");
+        near(700, h.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.XP), "hour keeps growing");
+
+        h.load(saved, now + 4 * minute);
+        h.resetSession();
+        check(h.session() == null, "no prior-run counters before the first live reading");
+        h.record(now + 4 * minute, v(3000, 44, 83, 9, 60, 6));
+        near(0, h.session().get(SessionStatsHistory.XP), "offline gains excluded");
+        h.record(now + 5 * minute, v(3010, 45, 84, 9, 60, 6, 990));
+        near(0, h.session().get(SessionStatsHistory.DUST), "first available balance sets baseline");
+        h.record(now + 6 * minute, v(3020, 45, 84, 9, 60, 6, 1000));
+        near(10, h.session().get(SessionStatsHistory.DUST), "live balance rise");
+        h.record(now + 7 * minute, v(10, 1, 2, 0, 0, 0, 100));
+        near(0, h.session().get(SessionStatsHistory.XP), "counter rollback rebases session");
+    }
+
     public static void main(String[] args) {
         final long MIN = 60_000L, T0 = 1_795_000_000_000L;
         SessionStatsHistory run = new SessionStatsHistory();
@@ -21,6 +57,7 @@ public final class SessionStatsHistoryTest {
         run.record(T0 + 7*MIN, v(350, 3, 3, 0, 0, 0));
         SessionStatsHistory.Change measured=run.during(T0+2*MIN,T0+8*MIN);
         check(measured.coveredMs==MIN&&measured.get(SessionStatsHistory.XP)==50,"only measured interval");
+        sessionReset(T0);
         SessionStatsHistory h = new SessionStatsHistory();
         check(h.change(SessionStatsHistory.HOUR_MS) == null, "no reading yet");
         check(!h.record(T0, v(0, 0, 0, 0, 0, 0)), "an empty proto is not a reading");
@@ -86,6 +123,7 @@ public final class SessionStatsHistoryTest {
         SessionStatsHistory d = new SessionStatsHistory();
         for (int m = 0; m <= 8 * 24 * 60; m += 5) d.record(T0 + m * MIN, v(1_000_000 + 10.0 * m, 0, 0, 0, 0, 0, 10.0 * m));
         SessionStatsHistory.Change full = d.change(SessionStatsHistory.WEEK_MS);
+        near(8 * 24 * 60 * 10.0, d.session().get(SessionStatsHistory.XP), "live session outlasts weekly pruning");
         near(7 * 24 * 60 * 10.0, full.get(SessionStatsHistory.XP), "full week XP");
         near(7 * 24 * 60 * 10.0, full.get(SessionStatsHistory.DUST), "full week stardust");
         check(full.coveredMs == SessionStatsHistory.WEEK_MS, "week fully covered");

@@ -17,7 +17,7 @@ public final class SavedPlacesValidationTest {
         invalid("Invalid", Double.NaN, 0); invalid("Invalid", 0, Double.POSITIVE_INFINITY);
         invalid("Invalid", 90.01, 0); invalid("Invalid", -90.01, 0);
         invalid("Invalid", 0, 180.01); invalid("Invalid", 0, -180.01);
-        if (SavedPlaces.LIMIT != 50 || SavedPlaces.NAME_LIMIT != 40) throw new AssertionError("Library bounds changed");
+        if (SavedPlaces.LIMIT != 200 || SavedPlaces.NAME_LIMIT != 40) throw new AssertionError("Library bounds changed");
         System.out.println("PASS: saved-place names, coordinate boundaries, non-finite rejection, bounds");
     }
 }

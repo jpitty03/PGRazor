@@ -25,6 +25,9 @@ public final class SessionStatsHistory {
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
     private double[] latest;
+    // Only live readings can start a session. This baseline never enters the rolling history on disk.
+    private double[] sessionBase;
+    private long sessionBaseAt;
 
     /** What changed over a window: the per-counter change and how much of the window the history covers. */
     public static final class Change {
@@ -54,7 +57,30 @@ public final class SessionStatsHistory {
         }
         v[BALANCE] = balance;
         put(now, v);
+        if (sessionBase == null || before == null) {
+            startSession();
+            // A balance inherited from disk can't tell us how much was earned this run.
+            if (reading[READ_BALANCE] < 0) sessionBase[BALANCE] = -1;
+        } else if (sessionBase[BALANCE] < 0 && reading[READ_BALANCE] >= 0) {
+            sessionBase[BALANCE] = balance;
+            sessionBase[DUST] = v[DUST];
+            sessionBase[DUST_SPENT] = v[DUST_SPENT];
+        }
         return true;
+    }
+    private void startSession() {
+        sessionBase = latest.clone();
+        sessionBaseAt = latestAt;
+    }
+    /** Keep the newest live reading as zero without touching any saved samples. */
+    synchronized void resetSession() {
+        if (sessionBase == null) return;
+        boolean waitingForBalance = sessionBase[BALANCE] < 0;
+        startSession();
+        if (waitingForBalance) sessionBase[BALANCE] = -1;
+    }
+    synchronized Change session() {
+        return sessionBase == null ? null : since(sessionBase, latestAt - sessionBaseAt);
     }
     // Whether a sample carries on from the newest one; when not, the history is cleared first.
     private boolean continues(double[] v, long now) {
@@ -103,6 +129,9 @@ public final class SessionStatsHistory {
             for (int i = 0; i < COUNT; i++) base[i] = before[i + 1] + (after[i + 1] - before[i + 1]) * f;
             covered = windowMs;
         }
+        return since(base, covered);
+    }
+    private Change since(double[] base, long covered) {
         double[] out = new double[DUST_SPENT + 1];
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
@@ -139,7 +168,7 @@ public final class SessionStatsHistory {
     /** Replaces the history with a stored value; anything malformed is skipped. Entries saved before
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
-        samples.clear(); latest = null; latestAt = 0;
+        samples.clear(); latest = null; latestAt = 0; sessionBase = null;
         if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {
             int colon = part.indexOf(':');

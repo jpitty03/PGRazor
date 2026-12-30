@@ -2,10 +2,11 @@ package dev.pgrazor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import org.json.JSONObject;
 
 /**
- * Session stats: what the signed-in account gained in the last hour, 24 hours and 7 days. The native side
+ * Gains this run and over the last hour, 24 hours and 7 days. The native side
  * reports the game's lifetime counters about once a minute (see session_stats.cpp); this keeps a rolling
  * history per account in its own preferences file, outside the settings backup. The counters are the
  * account's own, so they include play on other devices between readings.
@@ -18,6 +19,7 @@ public final class SessionStats {
     private static SharedPreferences store;
     private static String account = "";
     private static long savedAt;
+    private static long sessionStarted = android.os.Process.getStartElapsedRealtime();
     private static long version;
     private static boolean dirty;
 
@@ -39,6 +41,7 @@ public final class SessionStats {
     private static void follow(long now) {
         String current = key();
         if (current.equals(account)) return;
+        if (!account.isEmpty()) sessionStarted = SystemClock.elapsedRealtime();
         if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
         account = current;
         history.load(store == null ? "" : store.getString(current, ""), now);
@@ -74,6 +77,19 @@ public final class SessionStats {
     }
     static SessionStatsHistory.Change change(long windowMs) {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
+    }
+    static SessionStatsHistory.Change session() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.session(); }
+    }
+    static long sessionSeconds() {
+        synchronized (LOCK) { return Math.max(0, SystemClock.elapsedRealtime() - sessionStarted) / 1000; }
+    }
+    static void resetSession() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            history.resetSession();
+            sessionStarted = SystemClock.elapsedRealtime();
+        }
     }
     /** Increments whenever the active account's readings change. */
     static long version() {

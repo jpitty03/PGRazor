@@ -18,14 +18,31 @@ SAMPLE = ROOT.parent / '14-barcelona-spain.gpx'
 CONTEXT_STUB = '''package android.content;
 public class Context {
  private final java.io.File files;
+ public final SharedPreferences places = new SharedPreferences();
  public Context(java.io.File files){this.files=files;}
  public Context getApplicationContext(){return this;}
  public java.io.File getFilesDir(){return files;}
 }'''
 
 
+# The settings backup tests also exercise the real Favorites store alongside GPX files.
+PREFERENCES_STUB = '''package android.content;
+public class SharedPreferences {
+ private final java.util.Map<String,String> data = new java.util.HashMap<>();
+ public String getString(String key,String fallback){return data.getOrDefault(key,fallback);}
+ public Editor edit(){return new Editor();}
+ public class Editor {
+  private final java.util.Map<String,String> changes = new java.util.HashMap<>();
+  public Editor putString(String key,String value){changes.put(key,value);return this;}
+  public boolean commit(){data.putAll(changes);return true;}
+ }
+}'''
+
 PROFILES_STUB = '''package dev.pgrazor;
 final class AccountProfiles {
+ static android.content.SharedPreferences preferences(android.content.Context context,String name) {
+  return context.places;
+ }
  static java.io.File file(android.content.Context context,String name) {
   return new java.io.File(context.getFilesDir(),name);
  }
@@ -36,13 +53,15 @@ final class AccountProfiles {
 
 
 def gpx_store_sources(work):
-    """The real route, codec and store plus the two shells the store compiles against."""
+    """The real route, codec and store plus the Android and profile stubs."""
     stub = work / 'android/content/Context.java'
     stub.parent.mkdir(parents=True, exist_ok=True)
     stub.write_text(CONTEXT_STUB, encoding='utf-8')
+    preferences = stub.with_name('SharedPreferences.java')
+    preferences.write_text(PREFERENCES_STUB, encoding='utf-8')
     profiles = work / 'AccountProfiles.java'
     profiles.write_text(PROFILES_STUB, encoding='utf-8')
-    return [stub, profiles, *(ROOT / 'src/dev/pgrazor' / name for name in ('GpxRoute.java', 'GpxCodec.java', 'GpxStore.java'))]
+    return [stub, preferences, profiles, *(ROOT / 'src/dev/pgrazor' / name for name in ('GpxRoute.java', 'GpxCodec.java', 'GpxStore.java'))]
 
 
 class GpxJavaTests(unittest.TestCase):

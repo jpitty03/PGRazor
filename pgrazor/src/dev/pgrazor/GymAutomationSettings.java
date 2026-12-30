@@ -114,7 +114,7 @@ public final class GymAutomationSettings {
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView description=new TextView(ui);
         TextView progress=new TextView(ui);progress.setText(status());body.addView(progress);
-        description.setText("Works on the map screen, within 80 m of a Gym. Places Pokémon with your defender tag, never your buddy or favorites. Feeds Nanab before Razz, down to your reserves. Remote feeding also covers the Gyms you defend elsewhere.");body.addView(description);
+        description.setText("Works on the map within 80 m of a Gym. Favorites need your defender tag. Your buddy is always skipped. Feeds Nanab before Razz, down to your reserves. Remote feeding also covers the Gyms you defend elsewhere.");body.addView(description);
         CheckBox master=new CheckBox(ui);master.setText("Run Gym Slotter & Berry Feeder");body.addView(master);
         CheckBox deploy=new CheckBox(ui);deploy.setText("Auto-deploy to open Gym slots");deploy.setChecked(preferences.deploy());body.addView(deploy);
 
