@@ -17,7 +17,7 @@ import android.os.SystemClock;
  * events, VGP state, and the engine itself).
  */
 public final class AutoRaidControllerTest {
-    private static int checks;
+    private static int checks, setups;
 
     /** A deferred assertion body that may throw the controller's checked exceptions. */
     private interface Action { void run() throws Exception; }
@@ -48,6 +48,9 @@ public final class AutoRaidControllerTest {
     /** Clean controller + shell state for an independent scenario. */
     private static void setup() {
         AutoRaid.reset();
+        // Raid logs tell runs apart by their start millisecond, and two cases can start within the same one.
+        Control.logDirectory = new java.io.File("case-" + ++setups);
+        if (!Control.logDirectory.mkdir()) throw new AssertionError("log directory not created");
         Control.engine = new MotionEngine();
         Control.ready = true;
         Control.battle = 1;
