@@ -39,7 +39,8 @@ export const featureGuides = [
       'Toggle the nearby layers to show the stops, gyms, and raids the game has already loaded around your avatar.',
       'Tap a marker for live details; overlapping markers open a chooser.',
       'Choose Walk here or Teleport from a marker or the selected pin. Teleporting first shows the destination cooldown confirmation.',
-      'Use Copy my location or Copy pin location to center the map on that spot and copy its coordinates.',
+      'Unreleased — Swipe to pan and tap to stop the map. Use Layers in the left menu for Stops, Gyms, Raids, Whole world and Copy my location.',
+      'Tap the coordinates to center the map on your pin. Tap the copy icon to copy them or the star to save the pin to Favorites. Search results and hotspots fill in the name for you.',
     ],
     notes: [
       'Place search uses Photon / OpenStreetMap; results may be incomplete, and Walk and Teleport stay explicit actions.',
@@ -58,7 +59,7 @@ export const featureGuides = [
       'Jump to 14 curated hotspots or your own saved places, with a cooldown estimate before any teleport.',
     where: 'Quick Menu > Hotspots or Favorites, and the World Map. Hotspots offers 14 curated destinations.',
     steps: [
-      'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
+      'Unreleased — Tap the star on the World map to save a place. Favorites holds up to 200 places.',
       'Open Favorites or the hotspot list from the Quick Menu.',
       'Unreleased — When you switch apps, Favorites and Hotspots reopen where you left off. The World map also keeps unfinished names when you add or rename a favorite.',
       'Quick Menu > Teleport prefills valid coordinates copied to your clipboard. Check the destination, then choose Walk or Teleport.',
@@ -235,6 +236,7 @@ export const featureGuides = [
       'Species pickers can be browsed by category, such as Legendary, Mega-capable, or second- and third-stage evolutions.',
       'The custom list and the overlay state are saved across restarts and included in settings backups.',
       'Under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and a CP-sorted PvPoke CSV with a header row in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',
+      'Unreleased: Export owned Pokemon asks where to save. Use Downloads/PGRazor or choose another folder (Android 9 always asks for a folder). In a chosen folder, the file names include the date and time, so earlier exports stay.',
     ],
   },
   {
@@ -317,8 +319,9 @@ export const featureGuides = [
       'Start one timed walk and watch loaded spawns for Galarian birds, with a manual catch handoff.',
     where: 'Settings > Automation > One-shot tasks > Daily Incense Session, or Quick Menu > Automation.',
     steps: [
-      'Open Automation, choose Daily Incense Session, and enter a heading from 0 to 359 degrees.',
-      'Press Start. It uses today\'s Daily Adventure Incense, or picks up the one already running, and walks that way at 10.5 km/h for the time the incense has left. Stop ends the session.',
+      'Open Automation and choose Daily Incense Session. In EZ Button Dailies, check Daily Incense walk to use the same heading picker.',
+      'Tap Heading and pick a compass direction or enter 0–359° clockwise from north. Auto uses your direction when the incense walk begins. Tap Save to keep the choice for both modes.',
+      'Press Start session or start your dailies. The walk uses today\'s Daily Adventure Incense, or picks up the one already running, and continues at 10.5 km/h until it ends.',
       'If a Galarian bird is detected, walking and Autopilot stop. The task attempts the normal encounter tap once and requests sound and vibration; catch it manually when the game presents it.',
       'Move the joystick to release the idle-walking hold after the session completes or stops for a bird.',
     ],
@@ -719,6 +722,22 @@ export const featureGuides = [
       'iPlateau uses the in-app browser session. Access depends on your iPlateau membership. If Discord shows a blank page, update Android System WebView.',
       'Refresh stops when the feed closes or the app leaves the foreground; in unreleased builds, automatic refresh also pauses on Global so Global refreshes only when you tap Refresh. Remote sightings can expire and are separate from locations the game loads.',
       'Each service controls its own access and can change its web interface.',
+    ],
+  },
+  {
+    id: 'session-stats',
+    title: 'Session stats',
+    category: 'Interface',
+    summary: 'Track time, XP, Stardust, catches and other gains while you play.',
+    where: 'Settings > Session stats, below your coordinates.',
+    steps: [
+      'Unreleased — Open Session to see how long the app has been running and what you’ve gained since the first reading.',
+      'Choose Hour, Day or Week to see the last hour, 24 hours or 7 days.',
+      'Choose Reset session and confirm to start a new timer and clear only the current session counters.',
+    ],
+    notes: [
+      'Restarting the app starts a fresh session. The rolling totals stay intact.',
+      'Stardust gained counts increases between balance readings. Spending between readings can affect the total.',
     ],
   },
   {

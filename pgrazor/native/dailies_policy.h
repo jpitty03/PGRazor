@@ -13,8 +13,10 @@ namespace pgr_dailies {
 // Steps run by the native controller. Gifts and the Route are Java-side reuses of existing features.
 enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6,INCENSE=7};
 // Buddy options (bits). CYCLE: after the current buddy, swap through the Pokemon with the command's tag.
-enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8,CYCLE=16};
+// BATTLE: background NPC training for BuddyCategoryBattle hearts (requires buddy on map).
+enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8,CYCLE=16,BATTLE=32};
 constexpr unsigned MEGA_INCLUDE_MAX=1;
+constexpr unsigned LEADER_FAST=1;
 constexpr size_t kMaxTagBytes=64;
 struct Command {uint64_t token=0;int step=0;unsigned options=0;double latitude=0,longitude=0;std::string tag;};
 inline bool number(const char *s,size_t n,uint64_t max,uint64_t &out){
@@ -54,6 +56,7 @@ inline bool parse(const char *s,size_t n,Command &out){
  if(!coordinate(part[3],len[3],90,c.latitude)||!coordinate(part[4],len[4],180,c.longitude))return false;
  c.step=int(step);c.options=unsigned(options);
  if(c.step==MEGA&&(c.options&~MEGA_INCLUDE_MAX))return false;
+ if(c.step==LEADER&&(c.options&~LEADER_FAST))return false;
  const bool cycle=c.step==BUDDY&&(c.options&CYCLE);
  if(cycle!=(parts==6))return false;
  if(cycle){if(!tag_text(part[5],len[5]))return false;c.tag.assign(part[5],len[5]);}
@@ -116,6 +119,13 @@ inline Hearts hearts(const std::vector<int> &types,int unset){
  if(types.empty())return UNKNOWN;
  for(int t:types)if(t==unset)return OPEN;
  return FULL;
+}
+
+inline void append_cycle_heart_status(std::string &summary,const char *category,Hearts state){
+ if(state==FULL)return;
+ if(!summary.empty())summary+=", ";
+ summary+=category;
+ summary+=(state==OPEN?" open":" unconfirmed");
 }
 
 // A Pokemon that may Mega Evolve for free now. rested_ms: time since its last Mega Evolution ended.
