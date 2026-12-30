@@ -6,11 +6,15 @@ Open the Automation section and tap Auto Gym. Set the area around your start poi
 
 ## How does placing defenders work?
 
-Turn on Place defenders to leave a Pokémon in gyms you clear and in nearby gyms that have an open slot. It places the Pokémon carrying your chosen defender tag. If you turn on the fallback, it places your lowest CP Pokémon when none are tagged. You can also feed berries to your own defenders in gyms it passes.
+Turn on **Place defenders (also fills open gyms)** to leave a Pokémon in gyms you clear and in nearby gyms with an open slot. Auto Gym picks the lowest-CP eligible Pokémon with your defender tag. You can also feed berries to your own defenders in gyms it passes.
+
+## Can I use a favorite as a defender?
+
+Yes. Give it your defender tag in Pokémon GO. Auto Gym and Gym Slotter automatically include eligible favorites with that tag and leave the star in place. The optional lowest-CP fallback always skips untagged favorites.
 
 ## Why did Auto Gym skip my tagged Pokémon?
 
-Stop the run before editing the settings. Enable **Place defenders (also fills open gyms)** and compare **Defender tag** with the tag in Pokémon GO. Your buddy and favorites are excluded. Check that the gym has room and no active raid boss. Leave **No tagged Pokémon: place lowest CP** off to restrict placement to tagged defenders.
+Stop the run before editing the settings. Check that **Defender tag** matches the tag in Pokémon GO. Your current buddy, injured Pokémon and Pokémon already defending elsewhere are always skipped. The gym needs room, no active raid boss and no defender of the same species. Leave **No tagged Pokémon: place lowest CP** off to restrict placement to tagged defenders.
 
 ## Which gyms does it skip, and does it wait for cooldown?
 

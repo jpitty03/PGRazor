@@ -390,10 +390,7 @@ public final class EzDailies {
                 if (!current(Step.INCENSE)) return;
                 left = incenseUntil - SystemClock.elapsedRealtime();
                 incenseWalkStarted = true;
-                if (runHeading == CURRENT_HEADING) {
-                    double bearing = Control.engine.bearing;
-                    runHeading = Double.isFinite(bearing) ? (int) Math.floorMod(Math.round(bearing), 360L) : 0;
-                }
+                if (runHeading == CURRENT_HEADING) runHeading = CompassHeading.degrees(Control.engine.bearing);
                 heading = runHeading;
                 birds = autoBird;
             }
