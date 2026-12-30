@@ -89,6 +89,8 @@ constexpr int64_t kTransientRetryMs       = 120000;
 constexpr int64_t kPassConfirmTimeoutMs   = 15000;
 constexpr int64_t kPassAwardWaitMs        = 5000;   // the game's free-pass award lands just after the raid screen opens
 constexpr int64_t kBattleTimeoutMs        = 360000;
+constexpr int64_t kBattleLoadGraceMs      = 8000;
+constexpr int64_t kGymReturnConfirmMs     = 5000;
 constexpr int64_t kResolveTimeoutMs       = 45000;
 constexpr int64_t kEncounterTimeoutMs     = 300000;
 constexpr int64_t kPromiseTimeoutMs       = 15000;
@@ -121,6 +123,7 @@ struct TransportPermission {
     bool valid = false;             // coherent snapshot + valid R1..R4 command
     bool foreground = false;        // bool 3: app active in foreground
     bool item_access = false;       // bool 16: map itemAccessReady
+    bool map_visible = false;       // bool 38: fresh map camera sample (also visible at the gym)
     bool has_coords = false;        // valid player coordinates in doubles 0, 1
     double latitude = 0.0;
     double longitude = 0.0;
@@ -149,6 +152,8 @@ TransportPermission read_permission() {
     double lat = 0.0;
     double lon = 0.0;
     if (tr->get_bool(3, &active_flag) != 0 || tr->get_bool(16, &ready_flag) != 0) return p;
+    int map_flag = 0;
+    p.map_visible = tr->get_bool(38, &map_flag) == 0 && map_flag == 1;
     if (tr->get_double(0, &lat, &has_lat) != 0 || tr->get_double(1, &lon, &has_lon) != 0) return p;
 
     if (tr->sample(&z) != 0 || !z.snapshot_fresh || z.fault) {
@@ -246,6 +251,7 @@ struct ActiveSession {
     int64_t last_raid_lobby_ms = 0;  // its own clock: the general heartbeat is also reset between lobby polls
     std::string raid_lobby_key;      // the raid (target_key) whose lobby size was last reported
     int64_t lobby_entered_ms = 0;
+    int64_t gym_return_since_ms = 0;
     int64_t promise_started_ms = 0;
     int64_t encounter_missing_ms = 0;
     const char* outcome = "none";
@@ -304,6 +310,7 @@ struct ActiveSession {
         last_raid_lobby_ms = 0;
         raid_lobby_key.clear();
         lobby_entered_ms = 0;
+        gym_return_since_ms = 0;
         promise_started_ms = 0;
         throws_made = 0;
         resolve_confirmed = false;
@@ -452,6 +459,7 @@ struct RuntimeAdapter {
     // Taps a Team GO Rocket dialogue screen (IncidentInvasionDialogGui) open over the raid screens once;
     // true when it tapped. Optional: a null entry does nothing.
     bool (*press_invasion_dialogue)() = nullptr;
+    bool (*target_approach_open)() = nullptr;
 };
 
 RuntimeAdapter* g_test_adapter = nullptr;
@@ -545,6 +553,7 @@ RuntimeAdapter kRealAdapter = {
     real_poll_berry_promise,
     real_clear_raid_berry,
     real_press_invasion_dialogue,
+    real_target_approach_open,
 };
 
 RuntimeAdapter& adapter() {
@@ -561,6 +570,7 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
         session.outcome = "unresolved";
     session.stage = next_stage;
     session.stage_started_ms = now_ms;
+    session.gym_return_since_ms = 0;
     session.last_step_ms = 0;
     session.last_dialogue_check_ms = 0;
     if (phase) {
@@ -1111,7 +1121,7 @@ bool take_raid_loss(int battle_status, int64_t now_ms) {
     return true;
 }
 
-void step_battle(int64_t now_ms) {
+void step_battle(const TransportPermission& perm, int64_t now_ms) {
     if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
         finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
         return;
@@ -1120,6 +1130,8 @@ void step_battle(int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
+    // A long gap between polls is not continuous evidence of a visible gym.
+    if (now_ms - session.last_step_ms > 3 * kActionStepMs) session.gym_return_since_ms = 0;
     session.last_step_ms = now_ms;
     PGR_SCOPE("raid_battle");
 
@@ -1139,6 +1151,19 @@ void step_battle(int64_t now_ms) {
         return;
     }
 
+    // The lobby can signal BattleStarted and then return to the raid entry screen.
+    // Only a sustained return to this exact raid can end the wait early. Neither
+    // a missing lobby nor a visible map proves that the pass was used or refunded.
+    if (perm.map_visible && now_ms - session.stage_started_ms >= kBattleLoadGraceMs &&
+        adapter().target_approach_open && adapter().target_approach_open()) {
+        if (!session.gym_return_since_ms) session.gym_return_since_ms = now_ms;
+        if (now_ms - session.gym_return_since_ms >= kGymReturnConfirmMs) {
+            finish_session("error", "Back at the raid gym without a result. No retry sent.");
+            return;
+        }
+    } else {
+        session.gym_return_since_ms = 0;
+    }
     maybe_emit_heartbeat(now_ms);
 }
 
@@ -1441,7 +1466,7 @@ bool step_controller(uint64_t tid) {
             step_lobby(now_ms);
             break;
         case RaidStage::Battle:
-            step_battle(now_ms);
+            step_battle(perm, now_ms);
             break;
         case RaidStage::Resolve:
             step_resolve(now_ms);

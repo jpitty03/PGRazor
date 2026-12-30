@@ -101,6 +101,12 @@ public final class S2CellGridTest {
         check(polar.contains(S2CellGrid.cellId(10, 89.99, 20)), "polar point covered");
         check(polar.contains(S2CellGrid.cellId(10, 89.99, -170)), "polar point across dateline covered");
 
+        check(S2CellGrid.cells(14,81,-180,85,180).isEmpty(), "full longitude span respects cell cap");
+        List<Long> all = S2CellGrid.cells(8,81,-180,85,180,4096);
+        check(!all.isEmpty(), "full longitude span under cap");
+        for (int longitude=-180;longitude<180;longitude+=10)
+            check(all.contains(S2CellGrid.cellId(8,83,longitude)), "full longitude sample " + longitude);
+
         // Exceeding the cap returns no cells rather than a partial grid.
         check(S2CellGrid.cells(17, -60, -170, 60, 170, 8).isEmpty(), "cap exceeded returns empty");
 

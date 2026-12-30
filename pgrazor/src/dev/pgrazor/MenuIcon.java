@@ -12,7 +12,8 @@ import android.view.View;
 final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
         EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18,
-        HOTSPOTS = 19, SHINY = 20, MAP_TAP = 21;
+        HOTSPOTS = 19, SHINY = 20, MAP_TAP = 21,
+        SEARCH = 22, LAYERS = 23, LOCATE = 24, CLOSE = 25, COPY = 26;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
@@ -40,7 +41,9 @@ final class MenuIcon extends View {
 
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float scale = Math.min(getWidth(), getHeight()) / 24f; canvas.save(); canvas.scale(scale, scale);
+        float width = getWidth() - getPaddingLeft() - getPaddingRight(), height = getHeight() - getPaddingTop() - getPaddingBottom();
+        float scale = Math.min(width, height) / 24f; canvas.save();
+        canvas.translate(getPaddingLeft(), getPaddingTop()); canvas.scale(scale, scale);
         paint.setColor(disabled ? Theme.muted() : accent ? Theme.accent() : Theme.ink());
         paint.clearShadowLayer();
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
@@ -217,6 +220,41 @@ final class MenuIcon extends View {
                 heart.cubicTo(3, 14, 2.5f, 8, 7, 5.5f); heart.cubicTo(9.5f, 4.3f, 12, 6, 12, 8.5f);
                 heart.cubicTo(12, 6, 14.5f, 4.3f, 17, 5.5f); heart.cubicTo(21.5f, 8, 21, 14, 12, 20.5f); heart.close();
                 canvas.drawPath(heart, paint);
+                break;
+            }
+            case SEARCH: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2f);
+                canvas.drawCircle(10.5f, 10.5f, 6.2f, paint); canvas.drawLine(15.2f, 15.2f, 20, 20, paint);
+                break;
+            }
+            case LAYERS: {
+                // Two stacked sheets.
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                Path sheet = new Path(); sheet.moveTo(12, 4); sheet.lineTo(20.5f, 9); sheet.lineTo(12, 14); sheet.lineTo(3.5f, 9); sheet.close();
+                canvas.drawPath(sheet, paint);
+                Path lower = new Path(); lower.moveTo(3.5f, 14); lower.lineTo(12, 19); lower.lineTo(20.5f, 14);
+                canvas.drawPath(lower, paint);
+                break;
+            }
+            case LOCATE: {
+                // Crosshair around the player's dot.
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                canvas.drawCircle(12, 12, 6.5f, paint);
+                canvas.drawLine(12, 2.5f, 12, 5.5f, paint); canvas.drawLine(12, 18.5f, 12, 21.5f, paint);
+                canvas.drawLine(2.5f, 12, 5.5f, 12, paint); canvas.drawLine(18.5f, 12, 21.5f, 12, paint);
+                paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 12, 2.4f, paint);
+                break;
+            }
+            case CLOSE: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2f);
+                canvas.drawLine(6, 6, 18, 18, paint); canvas.drawLine(18, 6, 6, 18, paint);
+                break;
+            }
+            case COPY: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                canvas.drawRoundRect(9, 9, 20, 20, 2, 2, paint);
+                Path back = new Path(); back.moveTo(5.5f, 15); back.lineTo(4, 15); back.lineTo(4, 4); back.lineTo(15, 4); back.lineTo(15, 5.5f);
+                canvas.drawPath(back, paint);
                 break;
             }
             case RESEARCH: {

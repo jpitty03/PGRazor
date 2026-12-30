@@ -1,4 +1,4 @@
-"""Run the owned-Pokemon export formatter against Android's org.json implementation, offline.
+"""Run the owned-Pokemon formatter and export controller with Android's org.json, offline.
 
 Uses the installed SDK sources; only Android annotation imports/annotations are
 removed in a temporary copy so the same JSON implementation runs on the JVM.
@@ -13,6 +13,23 @@ import unittest
 from test_control_java import java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
+
+STUBS = {
+    'android.content.Context': 'public class Context { public Context getApplicationContext(){return this;} }',
+    'android.app.Activity': 'public class Activity extends android.content.Context {}',
+    'android.net.Uri': 'public class Uri {}',
+    'android.os.Looper': 'public class Looper { public static Looper getMainLooper(){return null;} }',
+    'android.os.Handler': 'public class Handler { public Handler(Looper l){} public void post(Runnable r){r.run();} }',
+    'android.widget.Toast': '''public class Toast {
+        public static final int LENGTH_LONG = 1;
+        public static final java.util.concurrent.BlockingQueue<String> messages = new java.util.concurrent.LinkedBlockingQueue<>();
+        public static Toast makeText(android.content.Context c, String message, int duration){
+            messages.add(message);
+            return new Toast();
+        }
+        public void show(){}
+    }''',
+}
 
 
 class PokemonDumpJavaTests(unittest.TestCase):
@@ -32,7 +49,14 @@ class PokemonDumpJavaTests(unittest.TestCase):
                 target = work / original.name
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
-            sources += [ROOT / 'src/dev/pgrazor/PokemonDump.java', ROOT / 'test/PokemonDumpTest.java']
+            for name, body in STUBS.items():
+                package, cls = name.rsplit('.', 1)
+                target = work / (cls + '.java')
+                target.write_text(f'package {package}; {body}', encoding='utf-8')
+                sources.append(target)
+            sources += [ROOT / 'src/dev/pgrazor' / name for name in
+                        ('PokemonDump.java', 'PokemonDumpSettings.java', 'VerifiedExport.java')]
+            sources += [ROOT / 'test/PokemonDumpTest.java', ROOT / 'test/PokemonDumpSettingsTest.java']
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -40,6 +64,9 @@ class PokemonDumpJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('PokemonDump tests passed', result.stdout)
+            result = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.PokemonDumpSettingsTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

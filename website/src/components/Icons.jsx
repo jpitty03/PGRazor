@@ -47,6 +47,15 @@ export function ArrowIcon(props) {
   );
 }
 
+export function CopyIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="8" y="8" width="12" height="13" rx="2" />
+      <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1" />
+    </svg>
+  );
+}
+
 export function MenuIcon(props) {
   return (
     <svg {...base} {...props}>

@@ -173,6 +173,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Row button** | Flat inside a card, raised + bordered outside. Supports `Label: value` accent formatting, 2-line ellipsis, and a 52–56 dp minimum that grows with the font scale. |
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
+| **Map rail and card** | The world map runs edge to edge. A 68 dp rail (56 dp with icons only) floats at the left, one card at the bottom. `AcrylicPanel` blurs the map below them, since window blur only reaches other windows. In a wide window the card moves to the bottom right. Full-screen pages opened from the map (Search, Hotspots) use the `surface` tint in Acrylic instead of `bg`, because the map is much lighter than the game. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
 | **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |

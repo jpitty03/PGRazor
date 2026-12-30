@@ -275,6 +275,10 @@ public final class S2CellGrid {
     private static List<double[]> longitudeIntervals(double west, double east) {
         List<double[]> out = new ArrayList<>(2);
         double span = east - west;
+        if (Math.abs(span) >= 360.0 - 1e-9) {
+            out.add(new double[] {-180, 180});
+            return out;
+        }
         span -= Math.floor(span / 360.0) * 360.0;
         if (span < 1e-9) {
             out.add(new double[] {west, west});

@@ -61,6 +61,16 @@ final class AccountsDialog {
             more.setOnClickListener(v->{
                 java.util.ArrayList<String> options=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
                 options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));editor(activity,Theme.builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).create());});
+                if(PtcImport.imported(profile.id)){
+                    options.add("Update saved PTC password");
+                    actions.add(()->editPtcPassword(activity,profile.id));
+                    boolean browser=PtcImport.browserSignIn(activity,profile.id);
+                    options.add(browser?"Use saved PTC login next time":"Use browser for PTC sign-in");
+                    actions.add(()->{
+                        PtcImport.setBrowserSignIn(activity,profile.id,!browser);
+                        Toast.makeText(activity,browser?"Next sign-in uses the saved login":"Next sign-in opens in your browser",Toast.LENGTH_SHORT).show();
+                    });
+                }
                 if(!profile.id.equals(AccountProfiles.mainId())&&AccountProfiles.canSwitch()){
                     options.add("Make main\nShares its settings and location");
                     actions.add(()->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
@@ -134,6 +144,27 @@ final class AccountsDialog {
             Control.event("dialog-restored","ACCOUNTS");
         });
         dialog.show();
+    }
+
+    private static void editPtcPassword(Activity activity,String profileId){
+        String username=PtcLogins.username(profileId);
+        if(username==null)return;
+        android.content.Context ui=Theme.wrap(activity);
+        EditText password=new EditText(ui);
+        password.setSingleLine(true);
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setHint("PTC password");
+        password.setSaveEnabled(false);
+        AlertDialog dialog=Theme.builder(ui).setTitle("Update saved PTC password")
+            .setMessage("Enter the password for "+username+". It will be used the next time sign-in opens.")
+            .setView(password).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=password.getText().toString();
+            if(!PtcLogins.valid(username,value)){password.setError("Enter a password of 1 to 256 characters");return;}
+            PtcImport.updatePassword(activity,profileId,username,value);
+            dialog.dismiss();
+        }));
+        editor(activity,dialog);
     }
 
     private static void editor(Activity activity,AlertDialog dialog){
