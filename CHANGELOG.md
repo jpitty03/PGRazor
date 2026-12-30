@@ -4,6 +4,8 @@
 
 ### New features
 
+- **My gym defenders** shows time in each gym and estimated coins on return.
+
 - **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
 - **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.
 - **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.

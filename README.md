@@ -21,6 +21,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
+**Unreleased:** Open **Battles → Gyms → My gym defenders** to check time in each gym and estimated coins on return. Tap **Refresh** to check for returns.
+
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.

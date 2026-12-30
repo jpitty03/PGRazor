@@ -78,6 +78,12 @@ int main(){
  map_flag=false;p=permission();assert(p.valid&&p.automatic&&!p.allowed);
  map_fixture::masked=true;map_fixture::clear_ms=400;assert(permission().allowed);
  map_fixture::clear_ms=0;assert(!permission().allowed);map_fixture::masked=false;map_flag=true;
+ config="1|124|2|0|0|0|0|0";p=permission();assert(!p.automatic&&p.command.mode==2&&p.command.token==124);
+ session.command=p.command;inventory_event("\"count\":0");assert(last_event==R"({"token":"124","count":0})");
+ finish("done","Defenders updated");assert(!hold&&finished_token==124&&last_event.find("berries,")==std::string::npos);
+ unsigned completed=events,attempts=bootstraps;
+ pgr_remote_gym_tick(gettid(),&metadata);
+ assert(!session.active&&!hold&&events==completed&&bootstraps==attempts);
  config="1|125|1|10|20|1|30|0";p=permission();assert(!p.automatic&&p.command.token==125); // a manual batch goes first
  map_flag=false;assert(permission().allowed);map_flag=true; // and does not need the map
  config="X1|something else";assert(permission().automatic);

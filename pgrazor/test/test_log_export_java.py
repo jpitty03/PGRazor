@@ -31,8 +31,10 @@ class LogExportJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(str(target))
             cp = str(work) + os.pathsep + str(android)
-            result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-cp', cp, '-d', str(work), *sources, str(ROOT / 'test/LogExportTest.java')], capture_output=True, text=True, timeout=30)
+            result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-cp', cp, '-d', str(work), *sources, str(ROOT / 'test/LogExportTest.java'), str(ROOT / 'test/DefenderStoreTest.java')], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            defender = subprocess.run([str(runtime), '-ea', '-cp', cp, 'dev.pgrazor.DefenderStoreTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(defender.returncode, 0, defender.stdout + defender.stderr)
             result = subprocess.run([str(runtime), '-cp', cp, 'dev.pgrazor.LogExportTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

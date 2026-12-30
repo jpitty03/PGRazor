@@ -22,9 +22,11 @@ public final class AccountProfileDataTest {
         File shared=new File(files,"unrelated-game-file"),feed=new File(prefs,"pgrazor-livefeed-session.xml");put(shared);put(feed);
         File defaultPrefs=new File(prefs,"pgrazor-map.xml");put(defaultPrefs);
         File personal=new File(prefs,"gym-itinerary-v1.xml");put(personal);
+        File defenders=new File(files,"gym-defenders.json");put(defenders);
         File defaultRoutes=new File(new File(files,"pgrazor-gpx-routes-v1"),"route.gpx");put(defaultRoutes);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
         check(!personal.exists(),"gym-itinerary-v1 removed with default account");
+        check(!defenders.exists(),"gym-defenders.json removed with default account");
         AccountProfileStore reloaded=new AccountProfileStore(files);
         check(reloaded.get(a)==null&&reloaded.selected().id.equals(b),"original default can be deleted without reappearing");
         check(!live.exists()&&!defaultPrefs.exists()&&!defaultRoutes.exists(),"original profile data removed");
