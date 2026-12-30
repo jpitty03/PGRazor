@@ -17,6 +17,7 @@ export default function Footer({ onGuide = false }) {
             <a href={links.releasesLatest}>Releases</a>
             <a href={links.discord}>Discord</a>
             <a href={links.kofi}>Ko-fi</a>
+            <a href={onGuide ? `${homeHref}#donate` : '#donate'}>Donate</a>
             <a href={`${links.github}/blob/main/THIRD_PARTY.md`}>Credits</a>
           </nav>
         </div>
