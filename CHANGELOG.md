@@ -13,7 +13,8 @@
 - **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
-- **World map** now fills the whole screen. Search, Favorites, Hotspots, Route and Layers sit in a menu on the left, and a small card at the bottom holds the selected place or the route. Both follow Acrylic UI and the icons-only setting of Quick Access. Pinching out zooms half as fast, so you no longer land on the whole world after a few pinches.
+- **World map** now fills the screen, with tools on the left and your pin or route at the bottom. Tap the star to save a pin to Favorites. Search results and hotspots fill in the name for you.
+- Swipe to glide across the map. Zooming out is more gradual, cached tiles stay visible as you zoom, and marker icons load in the background.
 
 ## v0.3.33
 

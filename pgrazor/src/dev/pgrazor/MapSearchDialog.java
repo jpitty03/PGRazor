@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * A place lookup dialog for the world map. The user types a place name or coordinates and taps Search
@@ -43,10 +44,11 @@ public final class MapSearchDialog {
     private static final int QUERY_LIMIT = 200;
 
     public static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback) {
-        return open(activity,biasLat,biasLon,callback,null).dialog;
+        if (callback == null) throw new IllegalArgumentException("callback required");
+        return open(activity, biasLat, biasLon, place -> callback.select(place.latitude, place.longitude), null).dialog;
     }
 
-    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
+    static Controller open(Activity activity, double biasLat, double biasLon, Consumer<Place> callback, SearchDraft draft) {
         if (callback == null) throw new IllegalArgumentException("callback required");
         // The bias only ranks results, so an out-of-range value falls back to the prime meridian
         // rather than refusing to open the search dialog.
@@ -127,7 +129,7 @@ public final class MapSearchDialog {
         final Button searchButton;
         final TextView status;
         final LinearLayout resultList;
-        final Selection callback;
+        final Consumer<Place> callback;
         final Handler main = new Handler(Looper.getMainLooper());
         final ThreadPoolExecutor executor =
             new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>());
@@ -138,7 +140,7 @@ public final class MapSearchDialog {
         boolean closed;
 
         Controller(Activity activity, double biasLat, double biasLon, EditText input, Button searchButton,
-                   TextView status, LinearLayout resultList, Selection callback) {
+                   TextView status, LinearLayout resultList, Consumer<Place> callback) {
             this.activity = activity; this.ui = Theme.wrap(activity);
             this.biasLat = biasLat; this.biasLon = biasLon;
             this.input = input; this.searchButton = searchButton; this.status = status;
@@ -217,10 +219,12 @@ public final class MapSearchDialog {
                 TextView detail = label(ui, place.detail, 12);
                 detail.setTextColor(Theme.muted()); row.addView(detail);
             }
-            final double lat = place.latitude, lon = place.longitude;
             row.setContentDescription("Show " + (place.name == null ? "place" : place.name) + " on the map");
-            // Selecting only reports coordinates; the world-map integration decides to centre the map.
-            row.setOnClickListener(w -> { if(closed)return; callback.select(lat, lon); if (dialog != null) dialog.dismiss(); });
+            row.setOnClickListener(w -> {
+                if (closed) return;
+                callback.accept(place);
+                if (dialog != null) dialog.dismiss();
+            });
             return row;
         }
 

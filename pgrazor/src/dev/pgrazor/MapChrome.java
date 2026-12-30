@@ -66,7 +66,7 @@ final class MapChrome extends ViewGroup {
     final TextView coverage, worldView, copyMine;
     /** Card: what the card is about, the pin's coordinates, and the actions of the current mode. */
     final TextView caption, coordinates;
-    final View copyPin;
+    final View copyPin, savePin;
     final CheckBox loop;
     final Button walk, teleport, undo, stops, gpx, addStop, start;
     private final View placeActions, routeTools, routeActions;
@@ -130,13 +130,8 @@ final class MapChrome extends ViewGroup {
         selection.setMinimumHeight(dp(48));
         selection.setPadding(dp(3), 0, 0, 0);
         place.addView(selection, new LinearLayout.LayoutParams(0, -2, 1));
-        MenuIcon copy = new MenuIcon(context, MenuIcon.COPY);
-        copy.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        copy.setContentDescription("Copy the pin's coordinates");
-        copy.setPadding(dp(13), dp(13), dp(13), dp(13));
-        copy.setBackground(Theme.rowRipple(context));
-        copyPin = copy;
-        place.addView(copy, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        savePin = pinButton(place, MenuIcon.FAVORITES, "Save pin to Favorites");
+        copyPin = pinButton(place, MenuIcon.COPY, "Copy the pin's coordinates");
 
         undo = new Button(context); stops = new Button(context); gpx = new Button(context);
         loop = new CheckBox(context);
@@ -179,6 +174,7 @@ final class MapChrome extends ViewGroup {
     void setRouteMode(boolean editing) {
         route.setSelected(editing);
         copyPin.setVisibility(editing ? GONE : VISIBLE);
+        savePin.setVisibility(editing ? GONE : VISIBLE);
         loop.setVisibility(editing ? VISIBLE : GONE);
         placeActions.setVisibility(editing ? GONE : VISIBLE);
         routeTools.setVisibility(editing ? VISIBLE : GONE);
@@ -250,6 +246,17 @@ final class MapChrome extends ViewGroup {
         LinearLayout column = new LinearLayout(getContext());
         column.setOrientation(LinearLayout.VERTICAL);
         return column;
+    }
+    private MenuIcon pinButton(LinearLayout owner, int glyph, String description) {
+        MenuIcon icon = new MenuIcon(getContext(), glyph);
+        icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        icon.setContentDescription(description);
+        icon.setTooltipText(description);
+        icon.setFocusable(true);
+        icon.setPadding(dp(13), dp(13), dp(13), dp(13));
+        icon.setBackground(Theme.rowRipple(getContext()));
+        owner.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        return icon;
     }
     private RailButton entry(LinearLayout owner, int glyph, String name, String description) {
         RailButton button = new RailButton(getContext(), glyph, name, description);
