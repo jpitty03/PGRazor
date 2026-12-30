@@ -1,0 +1,8 @@
+[
+  {"pokemon_id": 25, "form": 0, "base_attack": 192, "base_defense": 174, "base_stamina": 155},
+  {"pokemon_id": 25, "form": 1, "base_attack": 200, "base_defense": 180, "base_stamina": 160},
+  {"pokemon_id": "16", "form": 0, "base_attack": 85, "base_defense": 95, "base_stamina": 120},
+  {"pokemon_id": 2001, "form": 0, "base_attack": 99, "base_defense": 99, "base_stamina": 99},
+  {"form": 0, "base_attack": 10, "base_defense": 10, "base_stamina": 10},
+  {"pokemon_id": 1, "form": 0, "base_attack": 0, "base_defense": 0, "base_stamina": 0}
+]
