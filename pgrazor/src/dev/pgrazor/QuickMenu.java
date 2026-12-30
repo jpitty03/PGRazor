@@ -86,8 +86,12 @@ public final class QuickMenu {
     private final FrameLayout root;
     private final ImageView backdrop;
     private final View tint;
+    private final LinearLayout column;
     private final LinearLayout card;
     private final ScrollView viewport;
+    private final View settingsRow, separator;
+    private final SettingsUi.Chevron moreAbove, moreBelow;
+    private float requestedScale=1f;
     private final Dialog popup;
     private final Handler backdropHandler=new Handler(Looper.getMainLooper());
     private final Runnable nextBackdrop=this::captureBackdrop;
@@ -119,7 +123,6 @@ public final class QuickMenu {
         root.addView(tint,new FrameLayout.LayoutParams(-1,-1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6));
         card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         card.setDividerPadding(dp(12));
@@ -158,11 +161,29 @@ public final class QuickMenu {
         autoTransferLabel = (TextView) transferRow.getChildAt(1);
         // The game in Android's picture-in-picture window; its expand button brings it back.
         row(PIP_BIT, () -> { hide(); PipMode.enter(activity); });
-        row(0, listener::onSettings);
+        settingsRow=row(0, listener::onSettings);
         arrange();
+        // Scale the list and pinned footer as one surface. Only shortcuts scroll.
+        column=new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPivotX(0);column.setPivotY(0);
+        root.addView(column,new FrameLayout.LayoutParams(-1,-1));
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
+        viewport.setVerticalScrollBarEnabled(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(-1,-1));
+        moreAbove=scrollHint(-1);
+        moreBelow=scrollHint(1);
+        column.addView(moreAbove,new LinearLayout.LayoutParams(-1,dp(14)));
+        column.addView(viewport,new LinearLayout.LayoutParams(-1,0,1f));
+        column.addView(moreBelow,new LinearLayout.LayoutParams(-1,dp(14)));
+        separator=new View(activity);
+        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
+        line.setMargins(dp(12),0,dp(12),0);
+        column.addView(separator,line);
+        column.addView(settingsRow,new LinearLayout.LayoutParams(-1,-2));
+        viewport.setOnScrollChangeListener((v,x,y,oldX,oldY)->updateIndicators());
+        viewport.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateIndicators());
+        card.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateIndicators());
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
         parent.addOnLayoutChangeListener(parentLayoutListener);
@@ -183,6 +204,17 @@ public final class QuickMenu {
             configureWindow(popupWindow);
         }
         applyTheme();
+    }
+
+    private SettingsUi.Chevron scrollHint(int direction){
+        SettingsUi.Chevron hint=new SettingsUi.Chevron(activity);
+        hint.open=true;
+        if(direction<0)hint.setRotation(180);
+        // The ScrollView provides the accessibility actions. The hints also accept
+        // a tap for users who would otherwise have to discover the swipe gesture.
+        hint.setOnClickListener(v->viewport.smoothScrollBy(0,direction*viewport.getHeight()));
+        hint.setFocusable(false);
+        return hint;
     }
 
     private LinearLayout row(int visibilityBit, Runnable action) {
@@ -278,14 +310,13 @@ public final class QuickMenu {
         if(changed && isShowing())card.post(this::position);
     }
 
-    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
+    /** Place only the customizable shortcuts in the saved order. */
     private boolean arrange() {
         int[] order=Control.quickMenuOrder();
         if(java.util.Arrays.equals(order,appliedOrder))return false;
         appliedOrder=order;
         card.removeAllViews();
         for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
-        card.addView(rows.get(CUSTOMIZABLE.length));
         return true;
     }
 
@@ -297,7 +328,11 @@ public final class QuickMenu {
         if(isShowing())card.post(this::position);
     }
     public void onRefresh() { updateIconMode(); if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
-    public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
+    public void applyScale(float scale){
+        if(requestedScale==scale)return;
+        requestedScale=scale;
+        if(isShowing())column.post(this::position);
+    }
     public boolean isShowing() { return popup.isShowing(); }
     public void toggle() { if (isShowing()) hide(); else show(); }
     public void hide() { if(popup.isShowing())popup.dismiss(); }
@@ -321,9 +356,6 @@ public final class QuickMenu {
         if(appliedIconMode==mode&&appliedRowLimit==limit)return;
         appliedIconMode=mode;
         appliedRowLimit=limit;
-        int width=dp(compact?ICON_CARD_WIDTH:CARD_WIDTH);
-        ViewGroup.LayoutParams params=viewport.getLayoutParams();
-        if(params.width!=width){params.width=width;viewport.setLayoutParams(params);}
         for(int i=0;i<rows.size();i++){
             LinearLayout row=(LinearLayout)rows.get(i); boolean speed=i==1;
             row.setOrientation(compact&&speed?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
@@ -346,56 +378,48 @@ public final class QuickMenu {
         android.graphics.Rect safe=UiViewport.bounds(parent);
         if(safe.width()<=0||safe.height()<=0)return;
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
-        float scale=Math.max(.01f,viewport.getScaleX());
         int[] anchorPos=new int[2],parentPos=new int[2];anchor.getLocationOnScreen(anchorPos);parent.getLocationOnScreen(parentPos);
         int ax=anchorPos[0]-parentPos[0],ay=anchorPos[1]-parentPos[1];
         android.graphics.Rect anchorRect=new android.graphics.Rect(ax,ay,ax+OverlayDrag.visualWidth(anchor),ay+OverlayDrag.visualHeight(anchor));
-        int gap=dp(8),desiredWidth=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH);
-        // Measure the enabled shortcuts in their saved order. Wrapped labels can take
-        // more than one line, so a fixed pixel cap cannot reliably fit the requested rows.
-        measureCard(desiredWidth);
-        int desiredHeight=fullRowHeight(card.getMeasuredHeight());
-        android.graphics.Rect[] spaces={
-            new android.graphics.Rect(safe.left,Math.min(safe.bottom,anchorRect.bottom+gap),safe.right,safe.bottom),
-            new android.graphics.Rect(safe.left,safe.top,safe.right,Math.max(safe.top,anchorRect.top-gap)),
-            new android.graphics.Rect(Math.min(safe.right,anchorRect.right+gap),safe.top,safe.right,safe.bottom),
-            new android.graphics.Rect(safe.left,safe.top,Math.max(safe.left,anchorRect.left-gap),safe.bottom)
-        };
-        int chosen=-1;long bestArea=-1;
-        for(int i=0;i<spaces.length;i++){
-            android.graphics.Rect space=spaces[i];int availW=Math.max(0,space.width()),availH=Math.max(0,space.height());long area=(long)availW*availH;
-            if(availW>=Math.round(desiredWidth*scale)&&availH>=Math.round(desiredHeight*scale)){chosen=i;break;}
-            if(availW>=Math.round(dp(ICON_CARD_WIDTH)*scale)&&availH>=Math.round(dp(120)*scale)&&area>bestArea){chosen=i;bestArea=area;}
+        int gap=dp(8),width=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH);
+        int exact=View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY);
+        int natural=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED);
+        card.measure(exact,natural);
+        settingsRow.measure(exact,natural);
+        int[] heights=new int[card.getChildCount()];
+        int count=0;
+        for(int i=0;i<card.getChildCount();i++){
+            View row=card.getChildAt(i);
+            if(row.getVisibility()!=View.GONE)heights[count++]=row.getMeasuredHeight();
         }
-        if(chosen<0)for(int i=0;i<spaces.length;i++){long area=(long)Math.max(0,spaces[i].width())*Math.max(0,spaces[i].height());if(area>bestArea){chosen=i;bestArea=area;}}
-        if(chosen<0)return;
-        android.graphics.Rect space=spaces[chosen];
-        int width=Math.max(1,Math.min(desiredWidth,UiViewportPolicy.menuExtent(desiredWidth,space.width(),scale)));
-        if(width!=desiredWidth)measureCard(width);
-        int wantedHeight=card.getMeasuredHeight();
-        int maxHeight=UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale);
-        int height=fullRowHeight(maxHeight);
-        if(chosen==0||chosen==1){
-            int expandedMax=UiViewportPolicy.menuExtent(wantedHeight,safe.height(),scale);
-            int expandedHeight=fullRowHeight(expandedMax);
-            // When the launcher takes just enough space to hide another whole row,
-            // use the full safe height and let the open menu cover the launcher.
-            if(expandedHeight-height>=dp(48)){
-                space=new android.graphics.Rect(space.left,safe.top,space.right,safe.bottom);
-                height=expandedHeight;
-            }
+        int padding=dp(6),divider=separator.getLayoutParams().height;
+        int indicator=moreAbove.getLayoutParams().height;
+        float scale=UiViewportPolicy.fit(requestedScale,width,0,safe.width(),safe.height());
+        int available=UiViewportPolicy.menuExtent(Integer.MAX_VALUE,safe.height(),scale);
+        UiViewportPolicy.QuickMenuSize size=new UiViewportPolicy.QuickMenuSize(heights,count,
+                appliedRowLimit,settingsRow.getMeasuredHeight(),divider,padding,indicator,available);
+        // In a very small window fit the footer and at least one shortcut together.
+        scale=UiViewportPolicy.fit(scale,width,size.height,safe.width(),safe.height());
+        column.setScaleX(scale);column.setScaleY(scale);
+        column.setPadding(0,size.scroll?0:padding,0,padding);
+        viewport.setVisibility(count==0?View.GONE:View.VISIBLE);
+        separator.setVisibility(count==0?View.GONE:View.VISIBLE);
+        updateIndicators(size.scroll);
+        ViewGroup.LayoutParams lp=column.getLayoutParams();
+        if(lp.width!=width||lp.height!=size.height){
+            lp.width=width;lp.height=size.height;column.setLayoutParams(lp);
         }
-        int viewportHeight=height;
-        ViewGroup.LayoutParams vlp=viewport.getLayoutParams();
-        if(vlp.width!=width||vlp.height!=viewportHeight){vlp.width=width;vlp.height=viewportHeight;viewport.setLayoutParams(vlp);}
-        int cardWidth=Math.round(width*scale),cardHeight=Math.round(height*scale);float centerX=(anchorRect.left+anchorRect.right)/2f,centerY=(anchorRect.top+anchorRect.bottom)/2f;
-        float rawX,rawY;
-        if(chosen==0){rawX=centerX-cardWidth/2f;rawY=space.top;}
-        else if(chosen==1){rawX=centerX-cardWidth/2f;rawY=space.bottom-cardHeight;}
-        else if(chosen==2){rawX=space.left;rawY=centerY-cardHeight/2f;}
-        else {rawX=space.right-cardWidth;rawY=centerY-cardHeight/2f;}
-        int x=Math.round(Math.max(space.left,Math.min(Math.max(space.left,space.right-cardWidth),rawX)));
-        int y=Math.round(Math.max(space.top,Math.min(Math.max(space.top,space.bottom-cardHeight),rawY)));
+        int cardWidth=Math.round(width*scale),cardHeight=Math.round(size.height*scale);
+        // Prefer opening next to R. If no side can hold the whole menu, cover R
+        // rather than clipping a row or narrowing the labels to a few characters.
+        float rawX=anchorRect.exactCenterX()-cardWidth/2f;
+        float rawY=anchorRect.exactCenterY()-cardHeight/2f;
+        if(anchorRect.bottom+gap+cardHeight<=safe.bottom)rawY=anchorRect.bottom+gap;
+        else if(anchorRect.top-gap-cardHeight>=safe.top)rawY=anchorRect.top-gap-cardHeight;
+        else if(anchorRect.right+gap+cardWidth<=safe.right)rawX=anchorRect.right+gap;
+        else if(anchorRect.left-gap-cardWidth>=safe.left)rawX=anchorRect.left-gap-cardWidth;
+        int x=Math.round(UiViewportPolicy.clamp(rawX,safe.left,safe.right,cardWidth));
+        int y=Math.round(UiViewportPolicy.clamp(rawY,safe.top,safe.bottom,cardHeight));
         Window w=popup.getWindow();
         int screenX=parentPos[0]+x,screenY=parentPos[1]+y;
         if(w!=null&&(screenX!=shownX||screenY!=shownY||cardWidth!=shownWidth||cardHeight!=shownHeight)){
@@ -404,25 +428,13 @@ public final class QuickMenu {
         }
         shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
-    private void measureCard(int width){
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+    private void updateIndicators(){
+        updateIndicators(moreAbove.getVisibility()!=View.GONE);
     }
-    private int fullRowHeight(int maxHeight){
-        int used=card.getPaddingTop(),visible=0,total=0;
-        int divider=card.getDividerDrawable()==null?0:Math.max(0,card.getDividerDrawable().getIntrinsicHeight());
-        for(int i=0;i<card.getChildCount();i++){
-            View row=card.getChildAt(i);
-            if(row.getVisibility()==View.GONE)continue;
-            total++;
-            if(visible==appliedRowLimit)break;
-            int next=used+row.getMeasuredHeight()+(visible>0?divider:0);
-            if(next>maxHeight)break;
-            used=next;visible++;
-        }
-        // End at the last complete row. Bottom padding would reveal the divider
-        // belonging to the next row through the scroll viewport.
-        return visible>0?Math.max(1,Math.min(maxHeight,used+(visible==total?card.getPaddingBottom():0))):maxHeight;
+    private void updateIndicators(boolean scroll){
+        // Reserve both ends until every shortcut fits so scrolling never shifts Settings.
+        moreAbove.setVisibility(!scroll?View.GONE:viewport.canScrollVertically(-1)?View.VISIBLE:View.INVISIBLE);
+        moreBelow.setVisibility(!scroll?View.GONE:viewport.canScrollVertically(1)?View.VISIBLE:View.INVISIBLE);
     }
     public void destroy() {
         hide();
@@ -437,6 +449,8 @@ public final class QuickMenu {
         root.setForeground(SettingsUi.shape(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD,Theme.border()));
         configureWindow(window);
         card.setDividerDrawable(SettingsUi.hairline(activity));
+        separator.setBackground(SettingsUi.hairline(activity));
+        moreAbove.invalidate();moreBelow.invalidate();
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(Theme.ink());
             rowIcons.get(i).invalidate();

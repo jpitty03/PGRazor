@@ -13,13 +13,14 @@ struct Settings {
     int reserve = 50;
     bool gifts = false;
     int berries[5] = {703, 701, 705, 0, 0};
+    bool battle = false;
 };
 
-enum Action { None = -1, Snapshot = 0, Pet = 1, Feed = 2, Gift = 3 };
+enum Action { None = -1, Snapshot = 0, Pet = 1, Feed = 2, Gift = 3, Battle = 4 };
 
 struct History {
     uint64_t buddy = 0;
-    uint64_t action[4]{};
+    uint64_t action[5]{};
     uint64_t interaction = 0;
 };
 
@@ -58,7 +59,7 @@ inline bool due(uint64_t now, uint64_t last, uint64_t interval) {
 
 inline bool parse(const char* text, size_t size, Settings& out) {
     if (!text || size < 2 || size > 64 || text[1] != ';') return false;
-    uint64_t f[9]{};
+    uint64_t f[10]{};
     Settings parsed;
     for (int& berry : parsed.berries) berry = 0;
     if (text[0] == '1') {
@@ -69,9 +70,10 @@ inline bool parse(const char* text, size_t size, Settings& out) {
         parsed.berries[0] = static_cast<int>(f[2]);
         parsed.reserve = static_cast<int>(f[3]);
         parsed.gifts = f[4] != 0;
-    } else if (text[0] == '2') {
-        if (!detail::fields(text, size, f, 9) ||
-            f[1] > 1 || f[7] > 1000 || f[8] > 1) return false;
+    } else if (text[0] == '2' || text[0] == '3') {
+        const size_t expected = text[0] == '3' ? 10 : 9;
+        if (!detail::fields(text, size, f, expected) ||
+            f[1] > 1 || f[7] > 1000 || f[8] > 1 || (expected == 10 && f[9] > 1)) return false;
         bool ended = false;
         for (size_t i = 0; i < 5; ++i) {
             const uint64_t berry = f[i + 2];
@@ -85,6 +87,7 @@ inline bool parse(const char* text, size_t size, Settings& out) {
         parsed.enabled = f[1] != 0;
         parsed.reserve = static_cast<int>(f[7]);
         parsed.gifts = f[8] != 0;
+        parsed.battle = expected == 10 && f[9] != 0;
     } else return false;
     parsed.berry = parsed.berries[0];
     out = parsed;
@@ -103,22 +106,26 @@ inline int select_berry(const Settings& s, const int counts[5]) {
 inline std::string encode(const History& h) {
     return std::to_string(h.buddy) + ";" + std::to_string(h.action[Snapshot]) + ";" +
         std::to_string(h.action[Pet]) + ";" + std::to_string(h.action[Feed]) + ";" +
-        std::to_string(h.action[Gift]) + ";" + std::to_string(h.interaction);
+        std::to_string(h.action[Gift]) + ";" + std::to_string(h.interaction) + ";" +
+        std::to_string(h.action[Battle]);
 }
 
 inline bool parse_history(const std::string& text, History& out) {
-    uint64_t f[6]{};
-    if (text.size() > 256 || !detail::fields(text.data(), text.size(), f, 6)) return false;
+    uint64_t f[7]{};
+    if (text.size() > 256) return false;
+    const bool has_battle = detail::fields(text.data(), text.size(), f, 7);
+    if (!has_battle && !detail::fields(text.data(), text.size(), f, 6)) return false;
     History h;
     h.buddy = f[0];
     for (size_t i = 0; i < 4; ++i) h.action[i] = f[i + 1];
     h.interaction = f[5];
+    h.action[Battle] = has_battle ? f[6] : 0;
     out = h;
     return true;
 }
 
 inline Action choose(const Settings& s, const History& h, uint64_t now,
-                     bool hungry, int stock, bool has_gift) {
+                     bool hungry, int stock, bool has_gift, bool can_battle = false) {
     constexpr uint64_t cooldown = 30 * 60 * 1000;
     constexpr uint64_t maintenance = 20 * 60 * 1000;
     if (!s.enabled) return None;
@@ -131,6 +138,7 @@ inline Action choose(const Settings& s, const History& h, uint64_t now,
     if (detail::due(now, h.action[Pet], cooldown)) return Pet;
     if (s.berry != 0 && hungry && stock > s.reserve &&
         detail::due(now, h.action[Feed], cooldown)) return Feed;
+    if (s.battle && can_battle && detail::due(now, h.action[Battle], cooldown)) return Battle;
     return None;
 }
 
@@ -149,8 +157,25 @@ inline bool resume_feed_burst(const Settings& s, int& burst, bool hungry, int st
     return false;
 }
 
+// How many battles to run in this cycle to fill open daily battle hearts (up to 3), or 1 for EP
+// maintenance once all hearts are already earned. open_hearts < 0 means heart counts were unread.
+inline int battle_burst_count(int open_hearts, bool first_battle) {
+    if (open_hearts > 0) return open_hearts < 3 ? open_hearts : 3;
+    if (open_hearts < 0 && first_battle) return 3;
+    return 1;
+}
+
+// Resolve a pending battle burst (armed when a battle cycle starts) against the live state.
+// Returns true when another Battle should be issued this tick. Cleared when disabled, battles
+// are turned off, all battle hearts are already filled, or the buddy cannot battle.
+inline bool resume_battle_burst(const Settings& s, int& burst, bool can_battle, bool hearts_open = true) {
+    if (burst <= 0) return false;
+    if (!s.enabled || !s.battle || !can_battle || !hearts_open) { burst = 0; return false; }
+    return true;
+}
+
 inline void mark_attempt(History& h, Action action, uint64_t now) {
-    if (action >= Snapshot && action <= Gift) h.action[static_cast<int>(action)] = now;
+    if (action >= Snapshot && action <= Battle) h.action[static_cast<int>(action)] = now;
 }
 
 inline void mark_success(History& h, uint64_t now) { h.interaction = now; }

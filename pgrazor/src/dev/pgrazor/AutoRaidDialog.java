@@ -39,7 +39,7 @@ public final class AutoRaidDialog {
 
         TextView description = new TextView(ui);
         description.setText("Finds the nearest matching raid the game has loaded, travels there, waits for enough players, "
-            + "then battles using your raid auto-attack settings and catches the boss. Stops at the raid limit (or when every boss limit is met), after a shiny "
+            + "then uses quick and charged attacks automatically and catches the boss. Stops at the raid limit (or when every boss limit is met), after a shiny "
             + "is caught if selected, or after two consecutive losses. Stop ends the session after its current raid.");
         body.addView(description);
 

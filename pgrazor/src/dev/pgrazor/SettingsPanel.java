@@ -529,7 +529,7 @@ final class SettingsPanel {
         LinearLayout.LayoutParams taskParams=new LinearLayout.LayoutParams(-1,-2);taskParams.topMargin=dp(10);
         card.addView(activeTasks,taskParams);
         home.addView(card);
-        statsCard=new SessionStatsCard(ui);
+        statsCard=new SessionStatsCard(activity, ui);
         LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
         home.addView(statsCard.view(),statsParams);
     }
@@ -1062,6 +1062,7 @@ final class SettingsPanel {
         LinearLayout tasks = group(page, "One-shot tasks");
         caption(tasks, "Each task runs when you start it.");
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
+        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
@@ -1146,7 +1147,7 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off. Settings always stays at the bottom.");
+        caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off.");
         iconsOnlySwitch = switchRow(menu, "Icons only"); iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
         iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
         addMenuRowLimit(menu);
@@ -1181,12 +1182,12 @@ final class SettingsPanel {
         label.setPadding(dp(10),dp(10),dp(10),0);
         row.addView(label);
         menuRowLimit=new SeekBar(ui);
-        menuRowLimit.setMin(1);
+        menuRowLimit.setMin(2);
         menuRowLimit.setMax(Control.QUICK_MENU_MAX_ROWS);
         menuRowLimit.setProgress(Control.quickMenuRows());
         menuRowLimit.setContentDescription("Maximum visible quick menu rows");
         row.addView(menuRowLimit,new LinearLayout.LayoutParams(-1,dp(48)));
-        caption(row,"Includes Settings. Scroll for any shortcuts that don’t fit on screen.");
+        caption(row,"Settings stays pinned at the bottom and counts as one row.");
         menu.addView(row);
         menuRowLimit.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
@@ -1202,7 +1203,8 @@ final class SettingsPanel {
     }
 
     private static String menuRowLimitLabel(int value){
-        return "Maximum visible rows: "+value+(value==Control.QUICK_MENU_DEFAULT_ROWS?" (default)":"");
+        if(value==Control.QUICK_MENU_MAX_ROWS)return "Maximum visible rows: Auto (fit screen)";
+        return "Maximum visible rows: "+Math.max(2,value)+(value==Control.QUICK_MENU_DEFAULT_ROWS?" (default)":"");
     }
 
     private void arrangeQuickMenuList(){
