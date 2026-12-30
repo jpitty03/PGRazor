@@ -317,8 +317,9 @@ export const featureGuides = [
       'Start one timed walk and watch loaded spawns for Galarian birds, with a manual catch handoff.',
     where: 'Settings > Automation > One-shot tasks > Daily Incense Session, or Quick Menu > Automation.',
     steps: [
-      'Open Automation, choose Daily Incense Session, and enter a heading from 0 to 359 degrees.',
-      'Press Start. It uses today\'s Daily Adventure Incense, or picks up the one already running, and walks that way at 10.5 km/h for the time the incense has left. Stop ends the session.',
+      'Open Automation and choose Daily Incense Session. In EZ Button Dailies, check Daily Incense walk to use the same heading picker.',
+      'Tap Heading and pick a compass direction or enter 0–359° clockwise from north. Auto uses your direction when the incense walk begins. Tap Save to keep the choice for both modes.',
+      'Press Start session or start your dailies. The walk uses today\'s Daily Adventure Incense, or picks up the one already running, and continues at 10.5 km/h until it ends.',
       'If a Galarian bird is detected, walking and Autopilot stop. The task attempts the normal encounter tap once and requests sound and vibration; catch it manually when the game presents it.',
       'Move the joystick to release the idle-walking hold after the session completes or stops for a bird.',
     ],

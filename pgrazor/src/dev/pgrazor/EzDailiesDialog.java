@@ -51,6 +51,7 @@ public final class EzDailiesDialog {
         int saved = EzDailies.steps();
         CheckBox cycle = new CheckBox(ui), buddyBattle = new CheckBox(ui), leaderFast = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
         Button pass = new Button(ui);
+        Button heading = IncenseHeadingPicker.button(activity, ui);
         CheckBox maxMegas = new CheckBox(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
@@ -99,9 +100,11 @@ public final class EzDailiesDialog {
                 body.addView(pass, indent);
             }
             if (step == EzDailies.Step.INCENSE) {
-                // Off: pause for a manual catch, then resume the remaining walk.
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 indent.leftMargin = Theme.dp(ui, 32);
+                body.addView(heading, new LinearLayout.LayoutParams(indent));
+                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(heading, on && !EzDailies.running()));
+                // Off: pause for a manual catch, then resume the remaining walk.
                 bird.setText("Auto-catch Galarian birds with Auto Throw"); bird.setChecked(Control.incenseBirdAuto());
                 bird.setOnCheckedChangeListener((b, on) -> Control.setIncenseBirdAuto(on));
                 body.addView(bird, indent);
@@ -130,12 +133,14 @@ public final class EzDailiesDialog {
             SettingsUi.enabled(buddyBattle, !busy && boxes[EzDailies.Step.BUDDY.ordinal()].isChecked());
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
             SettingsUi.enabled(leaderFast, !busy && boxes[EzDailies.Step.LEADER.ordinal()].isChecked());
+            IncenseHeadingPicker.refresh(heading, !busy && boxes[EzDailies.Step.INCENSE.ordinal()].isChecked());
             SettingsUi.enabled(bird, !busy);
             SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());
-            start.setEnabled(!busy); stop.setEnabled(busy);
+            boolean standalone = EzDailies.standaloneIncenseRunning();
+            start.setEnabled(!busy); stop.setEnabled(busy && !standalone);
             reset.setEnabled(!busy && EzDailies.canResetProgress());
-            status.setText(multi.status(EzDailies.status()));
+            status.setText(standalone ? "Daily Incense Session is running." : multi.status(EzDailies.status()));
         };
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } }
