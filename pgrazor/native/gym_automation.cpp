@@ -27,9 +27,14 @@ double distance(double a,double b,double c,double d){
  constexpr double r=0.017453292519943295;double x=sin((c-a)*r/2),y=sin((d-b)*r/2);
  double h=x*x+cos(a*r)*cos(c*r)*y*y;return 12742000*asin(sqrt(std::max(0.,std::min(1.,h))));
 }
+bool Defender::can_place(bool fallback) const{
+ if(!id||!eligible||cp<1||species<1)return false;
+ // The defender tag explicitly includes a favorite. A low CP alone never does.
+ return tagged||(fallback&&!favorite&&!protected_fallback);
+}
 uint64_t choose(const std::vector<Defender>& candidates,const std::vector<int>& species,bool fallback){
  const Defender *best=nullptr;
- for(const auto &p:candidates){if(!p.id||!p.eligible||p.cp<1||p.species<1||(!p.tagged&&(!fallback||p.protected_fallback))||std::find(species.begin(),species.end(),p.species)!=species.end())continue;
+ for(const auto &p:candidates){if(!p.can_place(fallback)||std::find(species.begin(),species.end(),p.species)!=species.end())continue;
   if(!best||(p.tagged&&!best->tagged)||(p.tagged==best->tagged&&(p.cp<best->cp||(p.cp==best->cp&&p.id<best->id))))best=&p;
  }return best?best->id:0;
 }
