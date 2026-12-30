@@ -105,7 +105,7 @@ public final class MapSearchDialog {
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> {
-            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
+            Theme.fullScreenOverMap(dialog); Theme.style(layout); Theme.chrome(dialog);
             if (controller.client == null) {
                 searchButton.setEnabled(false);
                 status.setText("Place search is unavailable right now.");
@@ -211,10 +211,11 @@ public final class MapSearchDialog {
             int v = dp(activity, 10), h = dp(activity, 6);
             row.setPadding(h, v, h, v);
             row.setClickable(true); row.setFocusable(true);
-            row.addView(label(ui, place.name == null ? "" : place.name, 15));
+            TextView name = label(ui, place.name == null ? "" : place.name, 15);
+            name.setTextColor(Theme.ink()); row.addView(name);
             if (place.detail != null && !place.detail.isEmpty()) {
                 TextView detail = label(ui, place.detail, 12);
-                row.addView(detail);
+                detail.setTextColor(Theme.muted()); row.addView(detail);
             }
             final double lat = place.latitude, lon = place.longitude;
             row.setContentDescription("Show " + (place.name == null ? "place" : place.name) + " on the map");
