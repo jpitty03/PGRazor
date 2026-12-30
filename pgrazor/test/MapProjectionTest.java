@@ -27,6 +27,26 @@ public final class MapProjectionTest {
         near(1000, MapProjection.pinchedWorld(1000, 1, 100, 1e6), "returning to the first span restores the zoom");
         near(900, MapProjection.pinchedWorld(1000, .01, 900, 1e6), "whole world is the smallest view");
         near(2000, MapProjection.pinchedWorld(1000, 4, 100, 2000), "deepest zoom is the largest view");
-        System.out.println("PASS: map projection round trips, dateline, poles, taps, pan, zoom");
+        // MuMu, 1080 x 1920 at 480 dpi. Both contacts arrive together and move in eight short steps.
+        if (!MapProjection.wheelPinch(0, 99.91, -99.95) || !MapProjection.wheelPinch(0, 340.68, -340.82)
+                || MapProjection.wheelPinch(18, 100, -100) || MapProjection.wheelPinch(0, 50, 0)
+                || MapProjection.wheelPinch(0, 120, -100)) throw new AssertionError("wheel vs finger pinch");
+        near(.125, MapProjection.wheelSteps(155.6 - 141.4, 1080, false), "first wheel move is visible");
+        near(1, MapProjection.wheelSteps(260.9 - 141.4, 1080, true), "one notch in");
+        near(-1, MapProjection.wheelSteps(362.0 - 482.2, 1080, true), "one notch out");
+        near(2, MapProjection.wheelSteps(240, 1080, false), "batched wheel moves");
+        near(-1, MapProjection.wheelSteps(-80, 720, true), "smaller display");
+        near(-3, MapProjection.wheelSteps(149.9 - 482.2, 1080, true), "truncated zoom-out burst");
+        near(0, MapProjection.clippedWheelOffset(500, 800, 5, -5, 1080, 1920), "ordinary diagonal pan");
+        near(0, MapProjection.clippedWheelOffset(810, 800, 0, 10, 1080, 1920), "ordinary edge swipe");
+        if (MapProjection.clippedWheelOffset(813, 1130, 5, -5, 1080, 1920) <= 0)
+            throw new AssertionError("wheel pinch crossing the right edge");
+        double closer = MapProjection.wheelWorld(world, 1, 256, 8192);
+        near(world * Math.sqrt(2), closer, "two notches per level");
+        near(world, MapProjection.wheelWorld(closer, -1, 256, 8192), "equal wheel steps undo one another");
+        near(256, MapProjection.wheelWorld(world, -50, 256, 8192), "wheel minimum");
+        near(8192, MapProjection.wheelWorld(world, 50, 256, 8192), "wheel maximum");
+        near(world, MapProjection.wheelWorld(world, Double.NaN, 256, 8192), "ignore invalid wheel value");
+        System.out.println("PASS: map projection round trips, dateline, poles, taps, pan, pinch and wheel zoom");
     }
 }

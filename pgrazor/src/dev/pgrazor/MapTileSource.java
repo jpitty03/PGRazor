@@ -63,13 +63,25 @@ final class MapTileSource {
     private volatile int generation;
     private Future<?> pending;
 
-    MapTileSource(Host host, File cacheDirectory) {
-        this.host = host; this.cache = new MapTileCache(cacheDirectory);
+    MapTileSource(Host host, File appCache) {
+        this.host = host;
+        this.cache = new MapTileCache(new File(appCache, "pgrazor-map-tiles-v1"));
     }
 
-    /** Latest viewport wins: record the placed tiles, bump the generation and debounce a load. */
-    void setViewport(List<Tile> tiles) {
-        if (closed) return;
+    /** Place only visible tiles around a normalized map center. Wrap longitude, clip at the poles. */
+    void setViewport(double centerX, double centerY, int zoom, double pixels, int width, int height) {
+        if (closed || width <= 0 || height <= 0) return;
+        int count = 1 << zoom;
+        double originX = centerX * (pixels * count) - width / 2.0;
+        double originY = centerY * (pixels * count) - height / 2.0;
+        int left = zoom == 0 ? 0 : (int)Math.floor(originX / pixels), top = (int)Math.floor(originY / pixels);
+        int right = zoom == 0 ? 0 : (int)Math.floor((originX + width - 1) / pixels), bottom = (int)Math.floor((originY + height - 1) / pixels);
+        List<Tile> tiles = new ArrayList<>();
+        for (int y = Math.max(0, top); y <= Math.min(count - 1, bottom); y++) {
+            for (int x = left; x <= right && tiles.size() < 60; x++) {
+                tiles.add(new Tile(zoom, Math.floorMod(x, count), y, (float)(x * pixels - originX), (float)(y * pixels - originY)));
+            }
+        }
         visible = tiles;
         Set<String> keys = new HashSet<>(); for (Tile tile : tiles) keys.add(tile.key); visibleKeys = keys;
         generation++;
