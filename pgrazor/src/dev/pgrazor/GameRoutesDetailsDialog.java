@@ -115,8 +115,9 @@ public final class GameRoutesDetailsDialog {
                     double meters = o.optDouble("distanceMeters", 0);
                     if (meters > 0) sb.append(String.format(Locale.US, "  •  %.0f m", meters));
                 }
-                sb.append("\nCompleted ").append(o.optInt("completions"))
-                  .append(" of ").append(o.optInt("maxCompletions"));
+                sb.append("\nCompleted ").append(o.optInt("completions"));
+                if (o.has("maxCompletions")) sb.append(" of ").append(o.optInt("maxCompletions"));
+                else sb.append(" during Daily Incense");
                 sb.append('\n').append(o.optString("status", ""));
                 String reward=o.optString("lastReward", "");
                 if(!reward.isEmpty())sb.append("\nLast rewards received: ").append(reward);

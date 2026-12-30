@@ -11,6 +11,22 @@ from test_control_java import java_tools
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def android_json_sources(work):
+    sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
+    candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
+    if not candidates:
+        raise unittest.SkipTest('Android SDK JSON sources unavailable')
+    sources = []
+    for original in candidates[0].glob('*.java'):
+        text = original.read_text(encoding='utf-8')
+        text = re.sub(r'^import (?:static )?(?:android\.|libcore\.).*;\s*$', '', text, flags=re.M)
+        text = re.sub(r'@(?:UnsupportedAppUsage|SystemApi|NonNull|Nullable)(?:\([^)]*\))?\s*', '', text)
+        target = work / original.name
+        target.write_text(text, encoding='utf-8')
+        sources.append(target)
+    return sources
+
+
 class GameRoutesJavaTests(unittest.TestCase):
     def test_free_pass_walk(self):
         compiler, runtime = java_tools()
@@ -24,21 +40,10 @@ class GameRoutesJavaTests(unittest.TestCase):
                            check=True, timeout=15)
 
     def test_controller(self):
-        sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
-        candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
-        if not candidates:
-            self.skipTest('Android SDK JSON sources unavailable')
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-game-routes-') as directory:
             work = Path(directory)
-            sources = []
-            for original in candidates[0].glob('*.java'):
-                text = original.read_text(encoding='utf-8')
-                text = re.sub(r'^import (?:static )?(?:android\.|libcore\.).*;\s*$', '', text, flags=re.M)
-                text = re.sub(r'@(?:UnsupportedAppUsage|SystemApi|NonNull|Nullable)(?:\([^)]*\))?\s*', '', text)
-                target = work / original.name
-                target.write_text(text, encoding='utf-8')
-                sources.append(target)
+            sources = android_json_sources(work)
             sources += [ROOT / 'src/dev/pgrazor/MotionEngine.java',
                         ROOT / 'src/dev/pgrazor/GameRoutesController.java',
                         ROOT / 'test/GameRoutesTest.java', ROOT / 'test/GameRoutesBridgeTest.java']
