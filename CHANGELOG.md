@@ -4,11 +4,13 @@
 
 ### New features
 
+- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
 - **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
 
 ### Improvements & fixes
 
+- **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
 
