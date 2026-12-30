@@ -304,7 +304,7 @@
       "gym deploy",
       "deploy pokemon"
     ],
-    "answer": "Open **Auto Gym**, enable deployment and choose your defender tag. Check **No tagged Pokémon: place lowest CP** before starting. The radius filters gyms the game has loaded. For a skipped gym, include its state, the tag and your deployment settings."
+    "answer": "Open **Auto Gym**, enable deployment and choose your defender tag. Auto Gym and Gym Slotter automatically include favorites with that tag. The optional lowest-CP fallback skips untagged favorites. The radius filters gyms the game has loaded. For a skipped gym, include its state, the tag and your deployment settings."
   },
   {
     "id": "discord",
@@ -584,12 +584,15 @@
       "defender tag",
       "tagged pokemon",
       "tagged defender",
+      "tagged favorites",
+      "favorite defender",
+      "gym slotter",
       "gym tag",
       "place defenders",
       "not placing pokemon",
       "gym not placing"
     ],
-    "answer": "Stop Auto Gym to edit it. Enable **Place defenders (also fills open gyms)** and match **Defender tag** to the tag in Pokémon GO. Your buddy and favorites are excluded. Check that the gym has room and no active raid boss. Leave **No tagged Pokémon: place lowest CP** off if you only want tagged defenders."
+    "answer": "Stop Auto Gym to edit it. Enable **Place defenders (also fills open gyms)** and match **Defender tag** to the tag in Pokémon GO. Tagged favorites qualify automatically. Your buddy, injured Pokémon and Pokémon already defending elsewhere are always skipped. Check that the gym has room, no active raid boss and no defender of the same species."
   },
   {
     "id": "raid-passes",

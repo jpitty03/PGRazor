@@ -22,6 +22,16 @@ int main(){
  for(int slots:{-1,0,7})assert(!deploy_first(d,slots,true));assert(!deploy_first(d,3,false));d.deploy=false;assert(!deploy_first(d,3,true));
  std::vector<Defender> c={{1,1,10,true,false,false},{2,2,20,true,true,false},{3,3,5,false,true,false},{4,4,1,true,false,true}};
  assert(choose(c,{},true)==2);assert(!choose(c,{2},false));assert(choose(c,{2},true)==1);assert(!choose(c,{1,2},true));
+ // Tagged favorites use normal CP ordering. Untagged favorites never join the fallback pool.
+ Defender favorite{5,5,8,true,true,false,true},untagged{6,6,1,true,false,false,true};
+ c.push_back(favorite);c.push_back(untagged);
+ assert(choose(c,{},false)==5&&choose(c,{},true)==5);
+ assert(choose(c,{5},false)==2&&choose(c,{2,5},true)==1);
+ assert(!choose({untagged},{},true)&&!choose({favorite},{5},true));
+ favorite.cp=30;assert(choose({favorite,c[1]},{},true)==2);
+ favorite.eligible=false;assert(!choose({favorite},{},true));
+ // The last inventory read must reject a favorite whose defender tag was just removed.
+ favorite.eligible=true;favorite.tagged=false;assert(!favorite.can_place(true));
  assert(distance(0,0,0,0)==0&&distance(0,0,0,.001)>40&&distance(91,0,0,0)>40);
  for(double meters:{0.,40.,40.01,60.,79.99,80.})assert(within_interaction_range(meters));
  for(double meters:{-1.,80.01,100.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()})assert(!within_interaction_range(meters));
@@ -36,5 +46,5 @@ int main(){
  assert(h.feed_attempt(42,1803700));h.refuse(42,1803701);assert(!h.feed_allowed(42,1804000));
  History caps;for(int i=1;i<=10;i++)assert(caps.feed_attempt(i,100));assert(!caps.feed_attempt(11,101));
  for(int i=0;i<512;i++)assert(caps.deploy_attempt(std::to_string(i),100));assert(!caps.deploy_attempt("overflow",101));
- puts("PASS gym policy: deploy before feeding, strict config, tag/fallback exclusions, species collisions, reserves, distance, TTLs and bounded attempt budgets");
+ puts("PASS gym policy: deploy before feeding, strict config, tagged favorites, fallback exclusions, species collisions, reserves, distance, TTLs and bounded attempt budgets");
 }
