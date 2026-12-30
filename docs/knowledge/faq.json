@@ -748,6 +748,6 @@
       "galarian walk direction",
       "incense settings direction"
     ],
-    "answer": "In **EZ Dailies**, the incense walk keeps going in the direction you were last moving, so walk a few steps the way you want before you start. The **Daily Incense Session** window has a **Heading** box, but it only opens while a session is running or just after one."
+    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Choose a compass direction, enter 0–359°, or leave **Auto** selected to use your direction when the walk starts. Tap **Save** to use that choice in both modes."
   }
 ]
