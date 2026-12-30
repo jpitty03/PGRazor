@@ -15,6 +15,31 @@ export const nav = [
   { href: '?guide=all', label: 'Feature guides' },
   { href: '#cooldown', label: 'Cooldown' },
   { href: '#get-started', label: 'Get started' },
+  { href: '#donate', label: 'Donate' },
+];
+
+// Each entry is a specific asset and network pair. USDC and ETH have separate recipients.
+export const donationWallets = [
+  {
+    asset: 'SOL',
+    network: 'Solana',
+    address: 'F5jdMrTQ7T4tXFPmtPz7AEyViLkS1LCbgN3qwD19bTCn',
+  },
+  {
+    asset: 'USDC',
+    network: 'Ethereum (ERC-20)',
+    address: '0xE283B98985c91225d58Db38132992487Fb345745',
+  },
+  {
+    asset: 'BTC',
+    network: 'Bitcoin',
+    address: '34gZvGSrV3quVkbKUFEcLvnenV2A22JQ85',
+  },
+  {
+    asset: 'ETH',
+    network: 'Ethereum',
+    address: '0xbaA23ED9Fcf458b0686fDdAA57A9c9d7dd4e1eC3',
+  },
 ];
 
 export const heroFacts = [

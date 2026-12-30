@@ -4,7 +4,6 @@ import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.widget.TextView;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,14 +40,14 @@ final class MapTileSource {
         }
     }
 
-    /** Callbacks into the owning view: the current zoom (for status text) and a redraw request. */
+    /** Callbacks into the owning view: a redraw request, and why tiles are missing (null once none are). */
     interface Host {
-        int zoom();
         void onTilesChanged();
+        void onProblem(String message);
     }
 
     private final Host host;
-    private final TextView status;
+    private static final String MISSING = "Map unavailable in some areas. Tap to retry.";
     private final MapTileCache cache;
     private final Handler main = new Handler(Looper.getMainLooper());
     // A single worker and a single replaceable viewport task bound queued work. The worker and one helper
@@ -64,8 +63,8 @@ final class MapTileSource {
     private volatile int generation;
     private Future<?> pending;
 
-    MapTileSource(Host host, TextView status, File cacheDirectory) {
-        this.host = host; this.status = status; this.cache = new MapTileCache(cacheDirectory);
+    MapTileSource(Host host, File cacheDirectory) {
+        this.host = host; this.cache = new MapTileCache(cacheDirectory);
     }
 
     /** Latest viewport wins: record the placed tiles, bump the generation and debounce a load. */
@@ -99,8 +98,7 @@ final class MapTileSource {
             if (failedAt != null && now - failedAt < 60000) { blocked++; continue; }
             wanted.add(tile);
         }
-        status.setText(wanted.isEmpty() ? (blocked > 0 ? "Map unavailable in some areas. Check internet, then Retry." : "Zoom " + host.zoom() + " · Tap map to select") : "Loading map…");
-        if (wanted.isEmpty()) return;
+        if (wanted.isEmpty()) { host.onProblem(blocked > 0 ? MISSING : null); return; }
         // Middle of the screen first: tiles nearest the centre of the placed ones load before the edges.
         float cx = 0, cy = 0; for (Tile tile : visible) { cx += tile.left; cy += tile.top; }
         final float midX = cx / visible.size(), midY = cy / visible.size();
@@ -142,9 +140,9 @@ final class MapTileSource {
                 if (closed || Thread.currentThread().isInterrupted()) return;
                 cache.trim();
                 final int finalErrors = errors.get() + blockedTiles;
-                main.post(() -> { if (!closed && revision == generation) status.setText(finalErrors == 0 ? "Zoom " + host.zoom() + " · Tap map to select" : "Map unavailable in some areas. Check internet, then Retry."); });
+                main.post(() -> { if (!closed && revision == generation) host.onProblem(finalErrors == 0 ? null : MISSING); });
             } catch (IOException | RuntimeException e) {
-                main.post(() -> { if (!closed && revision == generation) status.setText("Map cache unavailable. Close map and retry."); });
+                main.post(() -> { if (!closed && revision == generation) host.onProblem("Map cache unavailable. Tap to retry."); });
             } finally { main.post(() -> { if (!closed) { pending = null; if (revision != generation) loadVisible(); } }); }
         });
     }

@@ -18,7 +18,54 @@ public final class OneShotAutomationTest {
     private static void event(String kind,String id,String phase,String message){
         OneShotAutomation.publish(kind,"{\"token\":\""+id+"\",\"phase\":\""+phase+"\",\"message\":\""+message+"\"}");
     }
+    private static void incenseWalk(boolean standalone,int saved,double atWalk,int expected){
+        clean();
+        Control.engine.latitude=Control.engine.longitude=0;
+        Control.engine.bearing=41;
+        EzDailies.setIncenseHeading(saved);
+        int checklist=EzDailies.steps();
+        if(standalone)EzDailies.startIncense();
+        else EzDailies.start(EzDailies.Step.INCENSE.bit());
+        require(EzDailies.standaloneIncenseRunning()==standalone,"distinguish standalone from an incense-only checklist");
+        if(standalone)require(EzDailies.steps()==checklist,"standalone preserves the checklist");
+        EzDailies.tick(false);
+        String id=EzDailies.config().split("\\|")[1];
+        // Simulate confirmation from the game. The direction can change before the walk starts.
+        Control.engine.bearing=atWalk;
+        EzDailies.publish("{\"token\":\""+id+"\",\"step\":\"7\",\"phase\":\"done\",\"message\":\"900 s\"}");
+        EzDailies.tick(false);
+        require(OneShotAutomation.incenseRunning()&&Control.walks==1,"confirmed incense starts exactly one walk");
+        require(EzDailies.overlayStatus().startsWith(standalone?"Incense ":"Dailies | "),"overlay identifies the selected mode");
+        double angle=Math.toDegrees(Math.atan2(Control.engine.targetLongitude,Control.engine.targetLatitude));
+        require(Math.abs(Math.IEEEremainder(angle-expected,360))<0.001,"wrong destination for heading "+expected);
+        require(EzDailies.displayedHeading()==expected&&EzDailies.incenseHeading()==saved,"resolved heading leaves preference intact");
+        EzDailies.stop();
+        require(!Control.engine.walking&&!EzDailies.standaloneIncenseRunning()&&EzDailies.displayedHeading()==saved,"restore saved heading after stop");
+    }
+    private static void incenseHeadings(){
+        java.util.Properties p=new java.util.Properties();
+        EzDailies.read(p);
+        require(EzDailies.incenseHeading()==-1,"old settings default to current direction");
+        for(String bad:new String[]{"-2","360","bad","1.5"}){
+            p.setProperty("incenseHeading",bad);
+            require(EzDailies.readHeading(p)==-1,"ignore invalid stored heading");
+        }
+        rejects(IllegalArgumentException.class,()->EzDailies.setIncenseHeading(-2));
+        rejects(IllegalArgumentException.class,()->EzDailies.setIncenseHeading(360));
+        for(int h:new int[]{-1,0,45,90,135,180,225,270,315,137,359}){
+            EzDailies.setIncenseHeading(h);
+            EzDailies.write(p);
+            EzDailies.read(new java.util.Properties());
+            EzDailies.read(p);
+            require(EzDailies.incenseHeading()==h,"heading survives settings reload");
+            for(boolean standalone:new boolean[]{true,false})
+                incenseWalk(standalone,h,-89.7,h==-1?270:h);
+        }
+        incenseWalk(false,-1,359.8,0);
+        incenseWalk(true,-1,Double.NaN,0);
+    }
     public static void main(String[] args){
+        incenseHeadings();
         clean();
         for(double h:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-1,360})
             rejects(IllegalArgumentException.class,()->OneShotAutomation.startIncense(h));

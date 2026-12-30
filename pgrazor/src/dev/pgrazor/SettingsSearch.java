@@ -219,6 +219,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
         put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
+        put(DESCRIPTIONS, "Daily Incense Session", "Choose a heading and walk while Daily Adventure Incense is active.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
@@ -282,7 +283,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
         put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
-        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure heading direction");
+        put(SYNONYMS, "Daily Incense Session", "adventure walk heading direction compass bearing galarian birds");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Autoball", "ball by catch chance pokeball great ultra catch rate");

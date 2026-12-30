@@ -496,7 +496,9 @@ public final class MultiAccount {
             case MAX: { AutoMaxPreferences v = new AutoMaxPreferences(); v.read(p); AutoMax.start(v, false); break; }
             default: EzDailies.start(Integer.parseInt(p.getProperty("steps", "0")),
                 Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false")), EzDailies.readPassMeters(p),
-                Boolean.parseBoolean(p.getProperty("ezIncludeMaxMegas", "false"))); break;
+                Boolean.parseBoolean(p.getProperty("ezIncludeMaxMegas", "false")),
+                Boolean.parseBoolean(p.getProperty("ezBuddyBattle", "false")),
+                Boolean.parseBoolean(p.getProperty("ezLeaderFast", "false")), EzDailies.readHeading(p)); break;
         }
     }
 
@@ -515,8 +517,11 @@ public final class MultiAccount {
         Properties p = new Properties();
         p.setProperty("steps", Integer.toString(mask));
         p.setProperty("incenseBirdAuto", Boolean.toString(Control.incenseBirdAuto()));
+        p.setProperty("incenseHeading", Integer.toString(EzDailies.incenseHeading()));
         p.setProperty("ezPassMeters", Integer.toString(EzDailies.passMeters()));
         p.setProperty("ezIncludeMaxMegas", Boolean.toString(EzDailies.includeMaxMegas()));
+        p.setProperty("ezBuddyBattle", Boolean.toString(EzDailies.buddyBattle()));
+        p.setProperty("ezLeaderFast", Boolean.toString(EzDailies.leaderFast()));
         return p;
     }
 

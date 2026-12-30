@@ -3,8 +3,9 @@ package dev.pgrazor;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
-import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 import android.view.GestureDetector;
@@ -13,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,13 +22,12 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * The Session stats card under the coordinates on the Settings home page. Collapsed it shows the last
- * hour's XP and catches; tapped open it shows cards for the last hour, 24 hours and 7 days, switched by
- * a swipe or a tap with a sliding transition. The history keeps 7 days (see SessionStatsHistory).
+ * The Settings card shows this run and three rolling views. Only the first page can be reset.
  */
 final class SessionStatsCard {
-    private static final long[] WINDOWS = {SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS, SessionStatsHistory.WEEK_MS};
-    private static final String[] TITLES = {"Last hour", "Last 24 hours", "Last 7 days"};
+    private static final long[] WINDOWS = {0, SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS, SessionStatsHistory.WEEK_MS};
+    private static final String[] TITLES = {"This session", "Last hour", "Last 24 hours", "Last 7 days"};
+    private static final String[] TABS = {"Session", "Hour", "Day", "Week"};
     private static final int PAGES = WINDOWS.length;
     private static final int[] TILES = {SessionStatsHistory.XP, SessionStatsHistory.DUST, SessionStatsHistory.CAUGHT,
         SessionStatsHistory.SEEN, SessionStatsHistory.STOPS, SessionStatsHistory.KM, SessionStatsHistory.HATCHED};
@@ -35,21 +36,24 @@ final class SessionStatsCard {
     private static boolean expanded;
     private static int page;
 
+    private final Activity activity;
     private final Context context;
     private final LinearLayout root, body;
     private final TextView title, summary;
     private final View chevron;
     private final FrameLayout pager;
     private final Page[] pages = new Page[PAGES];
-    private final View[] dots = new View[PAGES];
-    private long refreshedAt;
+    private final TextView[] tabs = new TextView[PAGES];
+    private final Button reset;
+    private long refreshedSecond = -1;
     private boolean animating;
 
     private final class Page {
         final LinearLayout view;
         final TextView heading, note;
         final TextView[] values = new TextView[TILES.length], labels = new TextView[TILES.length];
-        Page(String name) {
+        Page(int index) {
+            String name = TITLES[index];
             view = new LinearLayout(context); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(context); top.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
@@ -57,13 +61,17 @@ final class SessionStatsCard {
             heading.setLetterSpacing(0.08f);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
             note = text("", (int)Theme.TYPE_MICRO, Theme.faint()); top.addView(note);
+            if (index == 0) note.setTypeface(Theme.mono());
             view.addView(top);
             for (int row = 0; row < (TILES.length + 1) / 2; row++) {
                 LinearLayout line = new LinearLayout(context);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(row == 0 ? 10 : 12);
                 for (int col = 0; col < 2; col++) {
                     int i = row * 2 + col;
-                    if (i >= TILES.length) { line.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f)); continue; }
+                    if (i >= TILES.length) {
+                        line.addView(index == 0 ? reset : new View(context), new LinearLayout.LayoutParams(0, -2, 1f));
+                        continue;
+                    }
                     LinearLayout tile = new LinearLayout(context); tile.setOrientation(LinearLayout.VERTICAL);
                     values[i] = text("–", (int)Theme.TYPE_READOUT, Theme.ink()); values[i].setTypeface(Theme.medium()); values[i].setSingleLine(true);
                     labels[i] = text(LABELS[i], (int)Theme.TYPE_MICRO, Theme.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
@@ -75,7 +83,8 @@ final class SessionStatsCard {
         }
     }
 
-    SessionStatsCard(Context context) {
+    SessionStatsCard(Activity activity, Context context) {
+        this.activity = activity;
         this.context = context;
         root = new LinearLayout(context); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(SettingsUi.cardBackground(context)); root.setTag(SettingsUi.TAG_CARD, Boolean.TRUE);
@@ -102,23 +111,31 @@ final class SessionStatsCard {
 
         body = new LinearLayout(context); body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), 0, dp(14), dp(12));
+        reset = new Button(context);
+        reset.setText("Reset session");
+        reset.setTextSize(Theme.TYPE_META);
+        reset.setAllCaps(false);
+        reset.setOnClickListener(v -> confirmReset());
         pager = new FrameLayout(context); pager.setClipChildren(true);
         for (int i = 0; i < PAGES; i++) {
-            pages[i] = new Page(TITLES[i]);
+            pages[i] = new Page(i);
             pager.addView(pages[i].view, new FrameLayout.LayoutParams(-1, -2));
             pages[i].view.setVisibility(i == page ? View.VISIBLE : View.INVISIBLE);
         }
         body.addView(pager);
-        LinearLayout dotRow = new LinearLayout(context); dotRow.setGravity(Gravity.CENTER);
+        LinearLayout tabRow = new LinearLayout(context);
         for (int i = 0; i < PAGES; i++) {
             final int target = i;
-            dots[i] = new View(context);
-            LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(dp(6), dp(6)); dp.leftMargin = dp(4); dp.rightMargin = dp(4);
-            dotRow.addView(dots[i], dp);
-            dots[i].setOnClickListener(v -> show(target));
+            TextView tab = tabs[i] = text(TABS[i], (int)Theme.TYPE_META, Theme.ink());
+            tab.setContentDescription(TITLES[i]);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinHeight(dp(44));
+            tab.setFocusable(true);
+            tab.setOnClickListener(v -> show(target));
+            tabRow.addView(tab, new LinearLayout.LayoutParams(0, -2, i == 0 ? 1.3f : 1f));
         }
-        LinearLayout.LayoutParams dr = new LinearLayout.LayoutParams(-1, dp(22)); dr.topMargin = dp(8);
-        body.addView(dotRow, dr);
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, -2); row.topMargin = dp(8);
+        body.addView(tabRow, row);
         GestureDetector swipe = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { show((page + 1) % PAGES); return true; }
@@ -173,7 +190,7 @@ final class SessionStatsCard {
         View out = pages[page].view, in = pages[target].view;
         float shift = pager.getWidth() > 0 ? pager.getWidth() : dp(300);
         int dir = target > page ? 1 : -1;
-        page = target; refresh(true); updateDots();
+        page = target; refresh(true); updateTabs();
         animating = true;
         in.setTranslationX(dir * shift); in.setAlpha(0f); in.setVisibility(View.VISIBLE);
         out.animate().translationX(-dir * shift * 0.35f).alpha(0f).setDuration(220).setInterpolator(new DecelerateInterpolator())
@@ -181,26 +198,44 @@ final class SessionStatsCard {
         in.animate().translationX(0).alpha(1f).setDuration(280).setInterpolator(new DecelerateInterpolator(1.8f))
             .withEndAction(() -> animating = false).start();
     }
-    private void updateDots() {
+    private void updateTabs() {
         for (int i = 0; i < PAGES; i++) {
-            dots[i].setBackground(SettingsUi.rounded(context, i == page ? Theme.accent() : Theme.border(), 3));
+            tabs[i].setSelected(i == page);
+            tabs[i].setTextColor(i == page ? Theme.accent() : Theme.muted());
+            tabs[i].setBackground(i == page ? SettingsUi.accentPill(context) : SettingsUi.pressable(context));
         }
     }
 
-    /** Updates the numbers; called from the Settings refresh, at most once a second. */
+    private void confirmReset() {
+        if (animating || page != 0) return;
+        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Reset this session?")
+                .setMessage("The timer and this session’s stats will start over. Your hourly, daily and weekly totals will stay the same.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset", (d, which) -> {
+                    if (!root.isAttachedToWindow()) return;
+                    SessionStats.resetSession();
+                    refresh(true);
+                }).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(d -> Theme.chrome(dialog));
+        dialog.show();
+    }
+
+    /** Use the session clock so periodic refreshes never accumulate timer drift. */
     void refresh(boolean now) {
-        long elapsed = SystemClock.elapsedRealtime();
-        if (!now && elapsed - refreshedAt < 1000) return;
-        refreshedAt = elapsed;
-        SessionStatsHistory.Change hour = SessionStats.change(SessionStatsHistory.HOUR_MS);
-        if (hour == null) {
-            summary.setText("Collecting…");
-        } else {
-            summary.setText(String.format(Locale.US, "+%,d XP · +%,d dust · last hour",
-                (long) hour.get(SessionStatsHistory.XP), (long) hour.get(SessionStatsHistory.DUST)));
+        long seconds = SessionStats.sessionSeconds();
+        if (!now && seconds == refreshedSecond) return;
+        refreshedSecond = seconds;
+        String clock = String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        SessionStatsHistory.Change selected = page == 0 ? SessionStats.session() : SessionStats.change(WINDOWS[page]);
+        String period = page == 0 && !expanded ? clock : TITLES[page].toLowerCase(Locale.US);
+        summary.setText(selected == null ? "Collecting… · " + period :
+                String.format(Locale.US, "+%,d XP · +%,d dust · %s", (long) selected.get(SessionStatsHistory.XP),
+                        (long) selected.get(SessionStatsHistory.DUST), period));
+        if (expanded || now) {
+            fill(pages[page], selected, WINDOWS[page]);
+            if (page == 0) pages[0].note.setText(clock);
         }
-        if (!expanded && !now) return;
-        for (int p = 0; p < PAGES; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p]);
     }
     private void fill(Page p, SessionStatsHistory.Change c, long window) {
         if (c == null) {
@@ -217,6 +252,7 @@ final class SessionStatsCard {
         p.values[4].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.STOPS)));
         p.values[5].setText(String.format(Locale.US, "%.1f km", c.get(SessionStatsHistory.KM)));
         p.values[6].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.HATCHED)));
+        if (window == 0) return;
         // A history shorter than the window says since when it counts: the time today, else the day.
         if (c.coveredMs + 120_000 < window) {
             long since = c.updatedAt - c.coveredMs;
@@ -235,6 +271,7 @@ final class SessionStatsCard {
     /** Re-applies the palette after the Settings tree was restyled for a theme switch. */
     void applyTheme() {
         root.setBackground(SettingsUi.cardBackground(context));
+        Theme.selected(reset, false);
         title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());
@@ -242,6 +279,6 @@ final class SessionStatsCard {
             for (TextView l : p.labels) l.setTextColor(Theme.muted());
             p.values[0].setTextColor(Theme.accent()); p.values[1].setTextColor(Theme.accent());
         }
-        updateDots();
+        updateTabs();
     }
 }
