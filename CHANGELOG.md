@@ -6,6 +6,22 @@
 
 - **Record a walk** in Auto-walk captures your path and numbered stops. Preview, reverse, save or export the walk as GPX.
 
+- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Pick a compass direction, enter 0–359°, or leave it on Auto to follow your direction when the walk starts.
+- **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
+- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
+- **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
+- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
+
+### Improvements & fixes
+
+- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
+- **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
+- **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
+- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
+- **World map** now fills the screen, with tools on the left and your pin or route at the bottom. Tap the star to save a pin to Favorites. Search results and hotspots fill in the name for you.
+- Swipe to glide across the map. Zooming out is more gradual, cached tiles stay visible as you zoom, and marker icons load in the background.
+
 ## v0.3.33
 
 [Full release notes](docs/releases/v0.3.33.md)

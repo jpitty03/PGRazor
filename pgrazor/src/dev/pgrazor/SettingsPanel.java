@@ -520,7 +520,7 @@ final class SettingsPanel {
         coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),(int)Theme.TYPE_META,ink());coords.setTypeface(Theme.mono());coords.setLineSpacing(0,1.15f);coords.setMaxLines(2);coords.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
         home.addView(card);
-        statsCard=new SessionStatsCard(ui);
+        statsCard=new SessionStatsCard(activity, ui);
         LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
         home.addView(statsCard.view(),statsParams);
     }
@@ -1053,6 +1053,7 @@ final class SettingsPanel {
         LinearLayout tasks = group(page, "One-shot tasks");
         caption(tasks, "Each task runs when you start it.");
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
+        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
@@ -1280,7 +1281,7 @@ final class SettingsPanel {
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
+        summary(6,EzDailies.standaloneIncenseRunning()?"Daily Incense Session running":EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"Overlays "+Control.uiScalePercent()+"% / Settings "+scalePercent+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");

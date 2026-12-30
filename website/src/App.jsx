@@ -4,6 +4,7 @@ import Hero from './components/Hero.jsx';
 import Features from './components/Features.jsx';
 import Cooldown from './components/Cooldown.jsx';
 import GetStarted from './components/GetStarted.jsx';
+import Donations from './components/Donations.jsx';
 import Footer from './components/Footer.jsx';
 import GuideIndex from './components/GuideIndex.jsx';
 import GuideDetail from './components/GuideDetail.jsx';
@@ -39,6 +40,13 @@ export default function App() {
   const guide =
     route.view === 'detail' ? featureGuides.find((item) => item.id === route.id) : null;
   const onGuide = route.view !== 'home';
+
+  // A shared link can load before React has mounted its destination.
+  useEffect(() => {
+    if (route.view === 'home' && window.location.hash) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+    }
+  }, [route]);
 
   // Keep the document title and meta description in step with the view so a
   // shared or bookmarked guide link describes the guide, not just the homepage.
@@ -85,6 +93,7 @@ export default function App() {
             <Features />
             <Cooldown />
             <GetStarted />
+            <Donations />
           </>
         )}
         {route.view === 'index' && <GuideIndex />}

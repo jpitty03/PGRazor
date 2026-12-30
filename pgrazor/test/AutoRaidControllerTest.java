@@ -17,7 +17,7 @@ import android.os.SystemClock;
  * events, VGP state, and the engine itself).
  */
 public final class AutoRaidControllerTest {
-    private static int checks;
+    private static int checks, setups;
 
     /** A deferred assertion body that may throw the controller's checked exceptions. */
     private interface Action { void run() throws Exception; }
@@ -48,6 +48,9 @@ public final class AutoRaidControllerTest {
     /** Clean controller + shell state for an independent scenario. */
     private static void setup() {
         AutoRaid.reset();
+        // Raid logs tell runs apart by their start millisecond, and two cases can start within the same one.
+        Control.logDirectory = new java.io.File("case-" + ++setups);
+        if (!Control.logDirectory.mkdir()) throw new AssertionError("log directory not created");
         Control.engine = new MotionEngine();
         Control.ready = true;
         Control.battle = 1;
@@ -478,7 +481,7 @@ public final class AutoRaidControllerTest {
         MultiAccount.setSwitchedOn(raid,true);
         java.util.Properties p=new java.util.Properties();
         prefs().write(p);
-        for(String outcome:new String[]{"unresolved","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
+        for(String outcome:new String[]{"unresolved","gym-return","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
             setup();
             AccountSwitcher.switches=0;
             MultiAccount.start(raid,p);
@@ -487,8 +490,12 @@ public final class AutoRaidControllerTest {
             TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
             require(AutoRaid.running(),"first account started");
             long id=token();
-            AutoRaid.publish(phaseEvent(id,"catching"));
-            if(outcome.equals("reset")){
+            boolean gymReturn=outcome.equals("gym-return");
+            AutoRaid.publish(phaseEvent(id,gymReturn?"battle":"catching"));
+            if(gymReturn){
+                AutoRaid.publish("{\"token\":"+id+",\"phase\":\"error\",\"outcome\":\"unresolved\",\"message\":\"Back at the raid gym without a result. No retry sent.\"}");
+                require(!AutoRaid.running()&&!AutoRaid.rotationSafe(),"gym return needs review");
+            } else if(outcome.equals("reset")){
                 AutoRaid.reset();
             } else if(outcome.equals("watchdog")){
                 SystemClock.now+=45001;
@@ -515,7 +522,8 @@ public final class AutoRaidControllerTest {
                 try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))){
                     require(zip.getNextEntry().getName().equals("multi-raid/account-1.txt"),"history for first account");
                     String history=new String(zip.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
-                    require(history.contains("catching") && history.contains("manual review"),"history survives a restart");
+                    require(history.contains(gymReturn?"battle":"catching") && history.contains("manual review"),"history survives a restart");
+                    if(gymReturn) require(history.contains("Back at the raid gym"),"gym return reason retained");
                     require(zip.getNextEntry()==null,"no entries for unvisited accounts");
                 }
                 Control.encounter=true;
@@ -546,16 +554,28 @@ public final class AutoRaidControllerTest {
         AccountSwitcher.switches=0;
         Control.birdAuto=true;
         EzDailies.selectedMeters=250;
+        require("-1".equals(MultiAccount.dailies(256).getProperty("incenseHeading")),"default follows current heading");
+        EzDailies.selectedHeading=137;
         require("false".equals(MultiAccount.dailies(8).getProperty("ezIncludeMaxMegas")),"default excludes Max Level Megas");
+        require("false".equals(MultiAccount.dailies(8).getProperty("ezBuddyBattle")),"default excludes background buddy battle");
+        require("false".equals(MultiAccount.dailies(8).getProperty("ezLeaderFast")),"default excludes fast leader training");
         EzDailies.selectedMax=true;
+        EzDailies.selectedBattle=true;
+        EzDailies.selectedLeaderFast=true;
         MultiAccount.start(daily,MultiAccount.dailies(256 | 16 | 8));
         EzDailies.selectedMax=false;
+        EzDailies.selectedBattle=false;
+        EzDailies.selectedLeaderFast=false;
         EzDailies.selectedMeters=0;
+        EzDailies.selectedHeading=270;
         Control.birdAuto=false;
         pollRun();
         require(EzDailies.active&&EzDailies.birds,"bird setting belongs to the run");
         require(EzDailies.runMeters==250,"pass walking limit belongs to the run");
+        require(EzDailies.runHeading==137,"incense heading belongs to the run");
         require(EzDailies.runMax,"Max Level Megas option belongs to the run");
+        require(EzDailies.runBattle,"background buddy battle option belongs to the run");
+        require(EzDailies.runLeaderFast,"fast leader training option belongs to the run");
         pollRun();
         require(AccountSwitcher.switches==0,"no account switch while Auto Throw owns the walk");
         EzDailies.active=false;OneShotAutomation.bird=true;
@@ -563,11 +583,15 @@ public final class AutoRaidControllerTest {
         require(AccountSwitcher.switches==0,"manual bird blocks rotation");
         OneShotAutomation.bird=false;pollRun();pollRun();
         require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
-        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;EzDailies.runMax=false;
+        EzDailies.runHeading=-1;
+        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;EzDailies.runMax=false;EzDailies.runBattle=false;EzDailies.runLeaderFast=false;
         pollRun();pollRun();
         require(EzDailies.active&&EzDailies.birds&&!Control.birdAuto,"second account inherits run choice only");
         require(EzDailies.runMeters==250&&EzDailies.selectedMeters==0,"same walking limit without changing account settings");
+        require(EzDailies.runHeading==137&&EzDailies.incenseHeading()==270,"same heading without changing account settings");
         require(EzDailies.runMax&&!EzDailies.selectedMax,"second account keeps its own Mega preference");
+        require(EzDailies.runBattle&&!EzDailies.selectedBattle,"second account keeps its own buddy battle preference");
+        require(EzDailies.runLeaderFast&&!EzDailies.selectedLeaderFast,"second account keeps its own leader training preference");
         MultiAccount.stop(daily);
     }
 

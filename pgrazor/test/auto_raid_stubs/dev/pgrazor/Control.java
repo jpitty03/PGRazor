@@ -24,7 +24,8 @@ public class Control {
     static boolean automationMapReady() { return map; }
     static boolean catchScreenVisible() { return encounter; }
     static Object accountActivity() { return null; }
-    static java.io.File currentLog() { return new java.io.File("test.txt").getAbsoluteFile(); }
+    static java.io.File logDirectory = new java.io.File(".");
+    static java.io.File currentLog() { return new java.io.File(logDirectory, "test.txt").getAbsoluteFile(); }
     public static boolean desiredEnabled() { return true; }
     public static final String NEEDS_SPOOFING = "Turn on Location spoofing to use this.";
     public static int battleOptions() { return battle; }

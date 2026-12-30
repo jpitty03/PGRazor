@@ -1,4 +1,5 @@
 import dev.pgrazor.SettingsBackupRules;
+import dev.pgrazor.SavedPlaces;
 import dev.pgrazor.AutoRocketPreferences;
 import dev.pgrazor.BerryPriority;
 import dev.pgrazor.MapTapSequence;
@@ -17,6 +18,34 @@ public class SettingsBackupRulesTest {
     }
     private static void rejects(JSONObject value)throws Exception{
         try{SettingsBackupRules.validate(value);}catch(JSONException expected){return;}throw new AssertionError("Accepted invalid backup");
+    }
+    private static void favoriteCapacity() throws Exception {
+        android.content.Context context = new android.content.Context(null);
+        SavedPlaces library = new SavedPlaces(context);
+        List<SavedPlaces.Entry> rows = new ArrayList<>();
+        for (int i = 0; i <= 200; i++)
+            rows.add(new SavedPlaces.Entry(String.format(Locale.US, "%03d", i) + "\"".repeat(37),
+                    89.12345678901234, -179.12345678901234, "\\".repeat(40)));
+        if (library.addAll(rows.subList(0, 50)).added != 50) throw new AssertionError("old library");
+        SavedPlaces.Added result = library.addAll(rows);
+        if (result.added != 150 || result.duplicates != 50 || result.full != 1) throw new AssertionError("import counts");
+        SavedPlaces.Snapshot snapshot = new SavedPlaces(context).read();
+        if (snapshot.damaged || snapshot.entries.size() != 200 || !snapshot.entries.get(199).name.equals(rows.get(199).name))
+            throw new AssertionError("full Favorites library did not reload");
+        try { library.add(rows.get(200)); throw new AssertionError("accepted 201st favorite"); }
+        catch (IllegalArgumentException expected) { if (!expected.getMessage().contains("200")) throw expected; }
+        String encoded = context.places.getString("places", "");
+        JSONObject backup = valid();
+        JSONObject group = new JSONObject().put("places", encoded);
+        backup.getJSONObject("preferences").put("pgrazor-saved-places-v1", group);
+        SettingsBackupRules.validate(new JSONObject(backup.toString()));
+        JSONArray extra = new JSONArray(encoded);
+        extra.put(new JSONObject().put("id", "extra").put("name", "extra").put("latitude", 0).put("longitude", 0));
+        group.put("places", extra.toString());
+        rejects(backup);
+        if (!library.remove(rows.get(199).id)) throw new AssertionError("remove at capacity");
+        library.add(rows.get(200));
+        if (library.read().entries.size() != 200) throw new AssertionError("refill");
     }
     private static void rocketCatchFilter()throws Exception{
         StringJoiner ids=new StringJoiner(",");
@@ -344,8 +373,12 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","true").put("gymAutomationTag","g; \u00e9\ud83d\udee1");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","1");rejects(v);
         for(String tag:new String[]{"","#Gym"," Gym","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("gymAutomationTag",tag);rejects(v);}
-        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyTag","buddy");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyBattle","true").put("ezLeaderFast","true").put("ezBuddyTag","buddy").put("buddyEmotionBattle","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyBattle","false").put("ezLeaderFast","false").put("buddyEmotionBattle","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyBattle","1");rejects(v);
+        v=valid();v.getJSONObject("settings").put("ezLeaderFast","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("buddyEmotionBattle","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas","1");rejects(v);
         for(String tag:new String[]{"","#buddy","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("ezBuddyTag",tag);rejects(v);}
@@ -442,6 +475,7 @@ public class SettingsBackupRulesTest {
         }
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyShow",1.5));rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("nearby.fx",0.5).put("nearby.fy",0.25));SettingsBackupRules.validate(v);
+        favoriteCapacity();
         String places="[{\"id\":\"a\",\"name\":\"Home\",\"latitude\":40,\"longitude\":-70}]";
         v=valid();v.getJSONObject("preferences").put("pgrazor-saved-places-v1",new JSONObject().put("places",places));SettingsBackupRules.validate(v);
         v.getJSONObject("preferences").getJSONObject("pgrazor-saved-places-v1").put("places",places.replace("40","400"));rejects(v);
@@ -457,6 +491,8 @@ public class SettingsBackupRulesTest {
         for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
+        for(String angle:new String[]{"-1","0","137","359"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);SettingsBackupRules.validate(v);}
+        for(String angle:new String[]{"-2","360","1.5","north"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);rejects(v);}
         for(String meters:new String[]{"0","250","5000"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);SettingsBackupRules.validate(v);}
         for(String meters:new String[]{"-1","5001","1.5"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);

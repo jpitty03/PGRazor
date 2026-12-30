@@ -4,10 +4,29 @@ import java.util.Properties;
 
 /** Pure Java account configuration and native wire serialization for the Buddy Emotion Engine. */
 public final class BuddyEmotionPreferences {
-    private boolean enabled, gifts;
+    private boolean enabled, gifts, battle;
     private boolean overlay=true;
     private int reserve=50;
     private String berries="703,701,705";
+
+    static String readHistory(Properties p){
+        String base=p.getProperty("buddyEmotionHistory","");
+        if(base.length()>256)return "";
+        String extended=p.getProperty("buddyEmotionExtendedHistory","");
+        return extended.length()<=256 && !base.isEmpty() && extended.startsWith(base+";")
+            && extended.substring(base.length()+1).matches("[0-9]+") ? extended : base;
+    }
+
+    static void writeHistory(Properties p,String history){
+        int payload=history.lastIndexOf('|')+1;
+        if(payload>0 && history.substring(payload).matches("[0-9]+(;[0-9]+){6}")){
+            p.setProperty("buddyEmotionHistory",history.substring(0,history.lastIndexOf(';')));
+            p.setProperty("buddyEmotionExtendedHistory",history);
+        }else{
+            p.setProperty("buddyEmotionHistory",history);
+            p.remove("buddyEmotionExtendedHistory");
+        }
+    }
 
     public static boolean validBerries(String value){
         if(value==null||value.length()>19)return false;
@@ -32,6 +51,7 @@ public final class BuddyEmotionPreferences {
         String old=p.getProperty(legacy?"buddyBerry":"buddyEmotionBerry", "703");
         if(legacy&&old.equals("707"))old="708";
         enabled=flag(p,"Enabled",legacy&&!old.isEmpty()&&!old.equals("0")&&validBerries(old));gifts=flag(p,"Gifts",false);
+        battle=flag(p,"Battle",false);
         overlay=flag(p,"Overlay",true);
         String fallback=(legacy||p.containsKey("buddyEmotionBerry"))?(old.equals("0")?"":validBerries(old)?old:"703"):"703,701,705";
         String saved=p.getProperty("buddyEmotionBerries",fallback);
@@ -39,15 +59,16 @@ public final class BuddyEmotionPreferences {
     }
     public synchronized void write(Properties p){
         p.setProperty("buddyEmotionEnabled",String.valueOf(enabled));p.setProperty("buddyEmotionGifts",String.valueOf(gifts));
+        p.setProperty("buddyEmotionBattle",String.valueOf(battle));
         p.setProperty("buddyEmotionOverlay",String.valueOf(overlay));
         p.setProperty("buddyEmotionBerries",berries);p.setProperty("buddyEmotionReserve",String.valueOf(reserve));
         p.remove("buddyEmotionBerry");
     }
     public synchronized String config(){
         String[] ids=berries.isEmpty()?new String[0]:berries.split(",");
-        StringBuilder wire=new StringBuilder("2;").append(enabled?1:0);
+        StringBuilder wire=new StringBuilder("3;").append(enabled?1:0);
         for(int i=0;i<5;i++)wire.append(';').append(i<ids.length?ids[i]:"0");
-        return wire.append(';').append(reserve).append(';').append(gifts?1:0).toString();
+        return wire.append(';').append(reserve).append(';').append(gifts?1:0).append(';').append(battle?1:0).toString();
     }
     public synchronized boolean enabled(){return enabled;}
     public synchronized boolean overlay(){return overlay;}
@@ -55,6 +76,7 @@ public final class BuddyEmotionPreferences {
     public synchronized String berries(){return berries;}
     public synchronized int reserve(){return reserve;}
     public synchronized boolean gifts(){return gifts;}
+    public synchronized boolean battle(){return battle;}
     /** Validates a complete prospective snapshot before replacing any state. */
     public synchronized void set(String suffix,String value){
         if(suffix==null||value==null)throw new IllegalArgumentException("Setting key and value are required.");
