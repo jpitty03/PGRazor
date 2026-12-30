@@ -24,7 +24,6 @@ import android.widget.Button;
 import android.widget.OverScroller;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -476,7 +475,7 @@ public final class WorldMapDialog {
             tiles = new MapTileSource(new MapTileSource.Host() {
                 public void onTilesChanged() { invalidate(); }
                 public void onProblem(String message) { chrome.showProblem(message); }
-            }, new File(activity.getCacheDir(), "pgrazor-map-tiles-v1"));
+            }, activity.getCacheDir());
             poiLayer = new MapPoiLayer(activity, Theme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
@@ -569,19 +568,7 @@ public final class WorldMapDialog {
         private void viewportChanged() {
             if (closed || getWidth() <= 0 || getHeight() <= 0) return;
             if (zoom == 0 && zoomScale<=1) { centerX = .5; centerY = .5; }
-            int count = 1 << zoom;
-            double pixels = displayedTileSize();
-            double originX = centerX * world() - getWidth() / 2.0;
-            double originY = centerY * world() - getHeight() / 2.0;
-            int left = zoom == 0 ? 0 : (int)Math.floor(originX / pixels), top = (int)Math.floor(originY / pixels);
-            int right = zoom == 0 ? 0 : (int)Math.floor((originX + getWidth() - 1) / pixels), bottom = (int)Math.floor((originY + getHeight() - 1) / pixels);
-            List<MapTileSource.Tile> placed = new ArrayList<>();
-            for (int y = Math.max(0, top); y <= Math.min(count - 1, bottom); y++) {
-                for (int x = left; x <= right && placed.size() < 60; x++) {
-                    placed.add(new MapTileSource.Tile(zoom, Math.floorMod(x, count), y, (float)(x * pixels - originX), (float)(y * pixels - originY)));
-                }
-            }
-            tiles.setViewport(placed);
+            tiles.setViewport(centerX, centerY, zoom, displayedTileSize(), getWidth(), getHeight());
             invalidate();
         }
 

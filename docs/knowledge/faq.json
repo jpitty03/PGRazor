@@ -744,10 +744,11 @@
       "incense direction",
       "incense walk direction",
       "incense heading",
+      "incense compass",
       "direction of the incense walk",
       "galarian walk direction",
       "incense settings direction"
     ],
-    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Choose a compass direction, enter 0–359°, or leave **Auto** selected to use your direction when the walk starts. Tap **Save** to use that choice in both modes."
+    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Drag the arrow, tap a compass direction, or enter 0–359°. Use **+** and **−** to zoom around your in-game position without changing the heading. **Auto** uses your direction when the walk starts. Tap **Save** to keep the choice for both modes."
   }
 ]
