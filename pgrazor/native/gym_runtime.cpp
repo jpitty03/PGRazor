@@ -215,7 +215,7 @@ Root send(Root &request,const char *out_name,const char *rpc_name,Root &reflecti
  // Deployment and disc spin retain their typed RPC paths. Feeding uses the item-bag service.
  if(!strcmp(rpc_name,"GymDeploy")){
   uint64_t id=field<uint64_t>(request.get(),"PokemonId","System.UInt64");void *a[]={&id};Root pokemon(call(pending.bag.get(),"GetPokemon",1,a));require(bool(pokemon),"defender inventory changed");
-  auto c=candidate(pokemon);require(c.eligible&&(c.tagged||(p.settings.fallback&&!c.protected_fallback)),"defender eligibility changed");
+  auto c=candidate(pokemon);require_unsent(c.id==id&&c.can_place(p.settings.fallback),"defender eligibility changed");
   pending.defender_tagged=c.tagged;pending.defender_species=c.species;
  }
  if(!strcmp(rpc_name,"FortSearch"))require(p.settings.spin&&spin_bag_room(),"spin bag full or disabled");
@@ -304,7 +304,9 @@ Defender candidate(Root &pokemon){
  Defender d;require(klass(pokemon.get())==cls("Holoholo.Rpc","PokemonProto"),"Pokemon identity");
  d.id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");d.species=field<int>(pokemon.get(),"pokemonId_","System.Int32");d.cp=field<int>(pokemon.get(),"cp_","System.Int32");
  auto held=reserved.find(d.id);if(held!=reserved.end()){if(held->second>clock_ms())return d;reserved.erase(held);}
- if(!d.id||field<bool>(pokemon.get(),"isEgg_","System.Boolean")||field<bool>(pokemon.get(),"favorite_","System.Boolean")||field<bool>(pokemon.get(),"isBad_","System.Boolean")||field<bool>(pokemon.get(),"isComponent_","System.Boolean")||field<bool>(pokemon.get(),"isFusion_","System.Boolean")||field<bool>(pokemon.get(),"isActivelyTraining_","System.Boolean"))return d;
+ if(!d.id||field<bool>(pokemon.get(),"isEgg_","System.Boolean")||field<bool>(pokemon.get(),"isBad_","System.Boolean")||field<bool>(pokemon.get(),"isComponent_","System.Boolean")||field<bool>(pokemon.get(),"isFusion_","System.Boolean")||field<bool>(pokemon.get(),"isActivelyTraining_","System.Boolean"))return d;
+ d.favorite=field<bool>(pokemon.get(),"favorite_","System.Boolean");
+ if(d.favorite&&pending.tags.empty())return d;
  if(field<int>(pokemon.get(),"stamina_","System.Int32")<=0||field<int>(pokemon.get(),"stamina_","System.Int32")!=field<int>(pokemon.get(),"maxStamina_","System.Int32")||!string(field<void*>(pokemon.get(),"deployedFortId_","System.String")).empty()||!string(field<void*>(pokemon.get(),"deployedStationId_","System.String")).empty())return d;
  void *buddy_args[]={&d.id};if(boxed<bool>(call(pending.buddy.get(),"GetIsBuddy",1,buddy_args),"System.Boolean"))return d;
  void *gm_args[]={pending.gm.get()};if(!boxed<bool>(call(pokemon.get(),"IsMarkedAsDeployable",1,gm_args),"System.Boolean"))return d;

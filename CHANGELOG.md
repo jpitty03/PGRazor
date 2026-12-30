@@ -6,7 +6,8 @@
 
 - **My gym defenders** shows time in each gym and estimated coins on return.
 
-- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Pick a compass direction, enter 0–359°, or leave it on Auto to follow your direction when the walk starts.
+- **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
+- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.
 - **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
 - **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
@@ -20,6 +21,7 @@
 - **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **World map** now fills the screen, with tools on the left and your pin or route at the bottom. Tap the star to save a pin to Favorites. Search results and hotspots fill in the name for you.
+- **World map** responds to single Ctrl+wheel steps on MuMu. Scroll over a spot to zoom in or out around it without moving your pin.
 - Swipe to glide across the map. Zooming out is more gradual, cached tiles stay visible as you zoom, and marker icons load in the background.
 
 ## v0.3.33

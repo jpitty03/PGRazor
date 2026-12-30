@@ -122,7 +122,7 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                         ROOT / 'src/dev/pgrazor/MotionEngine.java', ROOT / 'src/dev/pgrazor/EzDailies.java',
                         ROOT / 'src/dev/pgrazor/FreePassWalk.java', ROOT / 'src/dev/pgrazor/AutoWalkPlanner.java',
                         ROOT / 'src/dev/pgrazor/DailyProgress.java', ROOT / 'src/dev/pgrazor/TimeZoneLookup.java',
-                        ROOT / 'src/dev/pgrazor/LocalTimeClock.java',
+                        ROOT / 'src/dev/pgrazor/LocalTimeClock.java', ROOT / 'src/dev/pgrazor/CompassHeading.java',
                         ROOT / 'test/OneShotAutomationTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work),
                                        *map(str, sources)], capture_output=True, text=True, timeout=45)

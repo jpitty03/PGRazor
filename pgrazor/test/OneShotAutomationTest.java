@@ -42,6 +42,25 @@ public final class OneShotAutomationTest {
         EzDailies.stop();
         require(!Control.engine.walking&&!EzDailies.standaloneIncenseRunning()&&EzDailies.displayedHeading()==saved,"restore saved heading after stop");
     }
+    private static void compass(){
+        String[] points={"N","NE","E","SE","S","SW","W","NW"};
+        for(int angle=0;angle<360;angle++){
+            double radians=Math.toRadians(angle);
+            double dx=90*Math.sin(radians),dy=-90*Math.cos(radians);
+            require(CompassHeading.fromTouch(dx,dy,100,false)==angle,"drag to "+angle);
+            require(CompassHeading.fromTouch(dx/2,dy/2,100,true)==angle,"map tap at "+angle);
+            if(angle%45==0){
+                require(CompassHeading.point(angle).equals(points[angle/45]),"compass label "+angle);
+                for(int offset:new int[]{-8,8}){
+                    double tap=Math.toRadians(angle+offset);
+                    require(CompassHeading.fromTouch(90*Math.sin(tap),-90*Math.cos(tap),100,true)==angle,"label tap near "+angle);
+                }
+            }
+        }
+        require(CompassHeading.fromTouch(-.1,-100,100,false)==0,"round through north");
+        require(CompassHeading.fromTouch(0,0,100,true)==-1&&CompassHeading.fromTouch(4,5,100,false)==-1,"center ignores jitter");
+        require(CompassHeading.point(359).equals("N")&&CompassHeading.point(22).equals("N")&&CompassHeading.point(23).equals("NE"),"nearest point");
+    }
     private static void incenseHeadings(){
         java.util.Properties p=new java.util.Properties();
         EzDailies.read(p);
@@ -65,6 +84,7 @@ public final class OneShotAutomationTest {
         incenseWalk(true,-1,Double.NaN,0);
     }
     public static void main(String[] args){
+        compass();
         incenseHeadings();
         clean();
         for(double h:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-1,360})

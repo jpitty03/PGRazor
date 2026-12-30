@@ -282,7 +282,8 @@ final class SettingsSearch {
         put(SYNONYMS, "World map", "map place search pin route");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
-        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
+        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins tagged favorites");
+        put(SYNONYMS, "Gym Slotter & Berry Feeder", "defender tag tagged favorites deploy");
         put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure heading direction");
         put(SYNONYMS, "Daily Incense Session", "adventure walk heading direction compass bearing galarian birds");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");

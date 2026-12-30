@@ -34,7 +34,7 @@ public final class AutoGymDialog {
 
         TextView description = new TextView(ui);
         description.setText("Battles enemy gyms around where you press Start, then places a defender. "
-            + "Skips gyms with a raid boss. Uses your gym team and healing settings. Places Pokémon with your defender tag.");
+            + "Skips gyms with a raid boss. Uses your gym team and healing settings. Places Pokémon with your defender tag, including favorites.");
         body.addView(description);
         TextView status = new TextView(ui); body.addView(status);
 

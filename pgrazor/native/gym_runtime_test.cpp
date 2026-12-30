@@ -233,15 +233,17 @@ int main() {
  };
  check_miss(false,false,{},"Defender tag not found");
  check_miss(true,false,{},"No eligible defender in storage for this gym");
+ check_miss(true,true,{{42,242,100,true,false,false,true}},"No eligible defender in storage for this gym");
  const char *blocked="No eligible defender: matching species already in this gym";
  check_miss(true,false,{{42,242,100,true,true,false}},blocked);
+ check_miss(true,false,{{42,242,100,true,true,false,true}},blocked);
  check_miss(false,true,{{43,242,10,true,false,false}},blocked);
  inspected.clear();
  pending.defender_tagged=true;pending.defender_species=143;
  assert(placement_source()==" (tagged) #143");
  clear_pending();assert(placement_source()==" (lowest CP fallback)");
  // A revoked pre-send gate after deployment must not latch the entire engine.
- for(const char *reason:{"map readiness changed","settings changed","gym eligibility changed"}){
+ for(const char *reason:{"map readiness changed","settings changed","gym eligibility changed","defender eligibility changed"}){
   test_setup(3);pending.promise.reset();
   const auto before=clock_ms();
   try{require_unsent(false,reason);assert(false);}catch(const UnsentRequest &e){recover_unsent(e.where);}

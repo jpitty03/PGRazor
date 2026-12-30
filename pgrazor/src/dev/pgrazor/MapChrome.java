@@ -164,11 +164,15 @@ final class MapChrome extends ViewGroup {
         problem = chip(); problem.setVisibility(GONE);
         problem.setTextColor(Theme.warn()); problem.setMinHeight(dp(48));
         attribution = chip();
-        attribution.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a>", Html.FROM_HTML_MODE_LEGACY));
-        attribution.setMovementMethod(LinkMovementMethod.getInstance());
-        attribution.setLinkTextColor(Theme.accent());
+        setAttribution(attribution);
         addView(attribution); addView(problem); addView(card); addView(rail); addView(menu);
         setRouteMode(false);
+    }
+
+    static void setAttribution(TextView view) {
+        view.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a>", Html.FROM_HTML_MODE_LEGACY));
+        view.setMovementMethod(LinkMovementMethod.getInstance());
+        view.setLinkTextColor(Theme.accent());
     }
 
     void setRouteMode(boolean editing) {
