@@ -39,6 +39,11 @@ final class BackupReview {
     }
 
     BackupReview(JSONObject current,JSONObject document)throws JSONException{
+        // Match the legacy shiny-protection migration applied by Control.importSettings.
+        // Keep the source document untouched so the same selected bytes can be reviewed again.
+        document=new JSONObject(document.toString());
+        JSONObject settings=document.getJSONObject(SETTINGS);
+        if(settings.has("transferProtect")&&!settings.has("transferShinyMinIv"))settings.put("transferShinyMinIv","0");
         before=current;backup=document;
         List<GpxRoute> routes=SettingsBackupRules.routes(document);
         if(!routes.isEmpty())changes.put(SettingsBackupRules.ROUTES,routes.size());

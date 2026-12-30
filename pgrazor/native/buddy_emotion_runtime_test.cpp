@@ -131,6 +131,7 @@ Permission setup(int phase) {
     status.clear();
     next_action = next_poll = 0;
     feed_burst = 3;
+    battle_burst = 3;
     pending.promise = Root(&test_objects[0]);
     pending.reflection = Root(&test_objects[1]);
     pending.phase = phase;
@@ -143,7 +144,7 @@ Permission setup(int phase) {
 void cleared(unsigned polls, unsigned events, unsigned allocations) {
     assert(!pending.phase && !pending.promise.h && !pending.reflection.h);
     assert(test_roots.empty() && test_allocations == allocations && test_frees == allocations);
-    assert(test_polls == polls && test_events == events && feed_burst == 0);
+    assert(test_polls == polls && test_events == events && feed_burst == 0 && battle_burst == 0);
     assert(history.interaction == 0);
 }
 }
@@ -186,7 +187,19 @@ int main() {
     test_fresh = false; assert(!permission().valid); test_fresh = true;
     test_sequence_change = true; assert(!permission().valid); test_sequence_change = false;
 
-    for (int phase : {1, 2, 3, 4, 5, 6}) {
+    {
+        setup(2);
+        clear(); // Between actions, with both bursts still queued.
+        test_config="1;0;703;50;0";
+        pgr_buddy_emotion_tick(owner,nullptr);
+        assert(status=="Off" && feed_burst==0 && battle_burst==0);
+        test_config="1;1;703;50;0";
+        next_poll=clock_ms()+60000;
+        pgr_buddy_emotion_tick(owner,nullptr);
+        assert(!pending.phase && !feed_burst && !battle_burst);
+    }
+
+    for (int phase : {1, 2, 3, 4, 5, 6, 7}) {
         for (int reason = 0; reason < 5; ++reason) {
             auto p = setup(phase);
             switch (reason) {
@@ -237,13 +250,13 @@ int main() {
     for(bool timeout:{false,true}){
         auto p=setup(4);paused=true;next_action=999999;last_stats=999999;
         adopt_buddy(account,43,"");
-        assert(!paused&&pending.canceled&&history.buddy==43&&last_stats==0&&next_action==0&&feed_burst==0);
+        assert(!paused&&pending.canceled&&history.buddy==43&&last_stats==0&&next_action==0&&feed_burst==0&&battle_burst==0);
         if(timeout)pending.since=clock_ms()-15001;else test_result=PGR_VR_REJECTED;
         poll(p);cleared(timeout?0:1,1,2);assert(!paused);
     }
     {
         auto p=setup(3);clear();paused=true;
-        History saved{43,{10,20,30,40},50};adopt_buddy("another-account",43,"another-account|"+encode(saved));
+        History saved{43,{10,20,30,40,45},50};adopt_buddy("another-account",43,"another-account|"+encode(saved));
         assert(!paused&&encode(history)==encode(saved));
         paused=true;adopt_buddy("another-account",43,"");assert(paused); // Same buddy cannot erase an unresolved pause.
     }
@@ -255,9 +268,9 @@ int main() {
         assert(test_allocations==allocations&&test_roots.empty()&&test_samples>samples&&!paused);
         assert(resolution_scope==nullptr);
     }
-    // Map visibility never cancels any of the six phases; loss of host/item
+    // Map visibility never cancels any of the seven phases; loss of host/item
     // readiness does, even if the idle deadline is far in the future.
-    for(int phase:{1,2,3,4,5,6}){
+    for(int phase:{1,2,3,4,5,6,7}){
         setup(phase);test_result=PGR_VR_PENDING;test_map=false;
         poll(permission());assert(!pending.canceled&&pending.phase==phase);
         next_poll=clock_ms()+60000;test_live=false;

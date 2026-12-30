@@ -27,6 +27,23 @@ public class BackupReviewTest {
         return BackupReview.read(new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
     }
     public static void main(String[] args)throws Exception{
+        JSONObject oldBackup=doc(),current=doc();
+        oldBackup.getJSONObject("settings").put("transferProtect","63");
+        current.getJSONObject("settings").put("transferProtect","63").put("transferShinyMinIv","90");
+        BackupReview legacy=new BackupReview(current,oldBackup);
+        check(legacy.changes.get(BackupReview.SETTINGS)==1,"legacy protection change offered");
+        check(!oldBackup.getJSONObject("settings").has("transferShinyMinIv"),"preview leaves selected bytes unchanged");
+        JSONObject restored=legacy.selected(current,Collections.singleton(BackupReview.SETTINGS),BackupReview.Places.KEEP);
+        check(restored.getJSONObject("settings").getString("transferShinyMinIv").equals("0"),"restore legacy keep-every-shiny default");
+        check(legacy.selected(current,Collections.emptySet(),BackupReview.Places.KEEP).getJSONObject("settings").length()==0,"unchecked legacy feature remains unchanged");
+        current.getJSONObject("settings").put("transferShinyMinIv","0");
+        check(!new BackupReview(current,oldBackup).changes.containsKey(BackupReview.SETTINGS),"legacy default already applied");
+        oldBackup.getJSONObject("settings").put("transferShinyMinIv","75");
+        check(new BackupReview(current,oldBackup).selected(current,Collections.singleton(BackupReview.SETTINGS),BackupReview.Places.KEEP)
+            .getJSONObject("settings").getString("transferShinyMinIv").equals("75"),"explicit cutoff retained");
+        oldBackup.getJSONObject("settings").remove("transferProtect");
+        oldBackup.getJSONObject("settings").remove("transferShinyMinIv");
+        check(!new BackupReview(current,oldBackup).backup.getJSONObject("settings").has("transferShinyMinIv"),"unrelated backup leaves cutoff alone");
         JSONObject local=doc(),incoming=doc();
         JSONObject withRoute=doc();
         SettingsBackupRules.putRoutes(withRoute,Collections.singletonList(new GpxRoute("Walk",new double[][]{{1,2}})));
@@ -63,7 +80,7 @@ public class BackupReviewTest {
         check(empty.hasFavorites()&&empty.added==0,"explicit empty list");
         check(group(empty.selected(local,Collections.emptySet(),BackupReview.Places.REPLACE),BackupReview.FAVORITES).getString("places").equals("[]"),"clear");
         JSONArray full=new JSONArray();
-        for(int i=0;i<49;i++)full.put(place("local"+i,"l"+i));
+        for(int i=0;i<SavedPlaces.LIMIT-1;i++)full.put(place("local"+i,"l"+i));
         places(local,full);
         BackupReview capped=new BackupReview(local,read(payload));
         check(capped.added==1&&capped.overflow==2,"capacity");

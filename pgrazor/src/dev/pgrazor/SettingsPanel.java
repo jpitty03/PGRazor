@@ -520,7 +520,7 @@ final class SettingsPanel {
         coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),(int)Theme.TYPE_META,ink());coords.setTypeface(Theme.mono());coords.setLineSpacing(0,1.15f);coords.setMaxLines(2);coords.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
         home.addView(card);
-        statsCard=new SessionStatsCard(ui);
+        statsCard=new SessionStatsCard(activity, ui);
         LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
         home.addView(statsCard.view(),statsParams);
     }
@@ -1053,6 +1053,7 @@ final class SettingsPanel {
         LinearLayout tasks = group(page, "One-shot tasks");
         caption(tasks, "Each task runs when you start it.");
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
+        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
@@ -1137,7 +1138,7 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off. Settings always stays at the bottom.");
+        caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off.");
         iconsOnlySwitch = switchRow(menu, "Icons only"); iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
         iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
         addMenuRowLimit(menu);
@@ -1172,12 +1173,12 @@ final class SettingsPanel {
         label.setPadding(dp(10),dp(10),dp(10),0);
         row.addView(label);
         menuRowLimit=new SeekBar(ui);
-        menuRowLimit.setMin(1);
+        menuRowLimit.setMin(2);
         menuRowLimit.setMax(Control.QUICK_MENU_MAX_ROWS);
         menuRowLimit.setProgress(Control.quickMenuRows());
         menuRowLimit.setContentDescription("Maximum visible quick menu rows");
         row.addView(menuRowLimit,new LinearLayout.LayoutParams(-1,dp(48)));
-        caption(row,"Includes Settings. Scroll for any shortcuts that don’t fit on screen.");
+        caption(row,"Settings stays pinned at the bottom and counts as one row.");
         menu.addView(row);
         menuRowLimit.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
@@ -1193,7 +1194,8 @@ final class SettingsPanel {
     }
 
     private static String menuRowLimitLabel(int value){
-        return "Maximum visible rows: "+value+(value==Control.QUICK_MENU_DEFAULT_ROWS?" (default)":"");
+        if(value==Control.QUICK_MENU_MAX_ROWS)return "Maximum visible rows: Auto (fit screen)";
+        return "Maximum visible rows: "+Math.max(2,value)+(value==Control.QUICK_MENU_DEFAULT_ROWS?" (default)":"");
     }
 
     private void arrangeQuickMenuList(){
@@ -1279,7 +1281,7 @@ final class SettingsPanel {
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
+        summary(6,EzDailies.standaloneIncenseRunning()?"Daily Incense Session running":EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"Overlays "+Control.uiScalePercent()+"% / Settings "+scalePercent+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");

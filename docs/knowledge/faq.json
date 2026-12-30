@@ -388,7 +388,7 @@
   },
   {
     "id": "raid-error",
-    "question": "Why does a raid show error 36 or stop after a pass?",
+    "question": "Why does a raid show error 36 or 46, or stop after a pass?",
     "keywords": [
       "error 36",
       "cannot join raid",
@@ -397,9 +397,14 @@
       "raid pass lost",
       "stuck after raid",
       "used my pass",
-      "lost a pass"
+      "lost a pass",
+      "error 46",
+      "error 36 or 46",
+      "cant join a raid",
+      "unable to join a raid",
+      "unable to join raid"
     ],
-    "answer": "Record the exact error, whether a pass was consumed and the last screen reached. If you may have spent a pass, stop retrying and export the diagnostic ZIP for review. Error 36 alone doesn’t identify the cause."
+    "answer": "Note the exact error number, whether a pass was used and the last screen you reached. If a pass may have been spent, stop retrying and export the diagnostic ZIP for review. The error number alone doesn’t identify the cause."
   },
   {
     "id": "logs",
@@ -660,15 +665,89 @@
   },
   {
     "id": "bird-catch",
-    "question": "Can I catch a Galarian bird manually during a Daily Incense walk?",
+    "question": "Can Auto Throw catch the Galarian bird during a Daily Incense walk?",
     "keywords": [
       "galarian bird",
       "galarian birds",
       "incense bird",
       "incense birds",
       "bird auto catch",
-      "auto catch birds"
+      "auto catch birds",
+      "galarian bird autopilot",
+      "catch the galarian bird"
     ],
-    "answer": "Yes. In **EZ Dailies**, leave **Auto-catch Galarian birds with Auto Throw** off. In the Daily Incense walk settings, the same switch is called **Auto-catch Galarian birds**. The walk pauses for a manual catch attempt. Turn the option on if you want Auto Throw to try instead. Either way, the bird can flee."
+    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself: the walk pauses and resumes afterwards. The bird can still flee."
+  },
+  {
+    "id": "open-settings",
+    "question": "How do I open PGRazor settings?",
+    "keywords": [
+      "open settings",
+      "find settings",
+      "where is settings",
+      "settings menu",
+      "open the settings",
+      "way to open settings",
+      "cant find settings"
+    ],
+    "answer": "Tap the **R** button on the map, then **Settings**. If the R button is gone after **Hide overlay**, tap the screen once with three fingers at the same time to bring it back."
+  },
+  {
+    "id": "reset-settings",
+    "question": "How do I reset all PGRazor settings?",
+    "keywords": [
+      "reset all settings",
+      "reset settings",
+      "reset my settings",
+      "default settings",
+      "factory settings",
+      "reset everything",
+      "settings to default"
+    ],
+    "answer": "There’s no single button that resets every setting. To return to an earlier setup, use **Import settings** in **Accounts & Backup** with a backup you exported before. Otherwise change the settings back one by one."
+  },
+  {
+    "id": "ultra-cp",
+    "question": "Does Autopilot use an Ultra Ball above 1500 CP?",
+    "keywords": [
+      "1500 cp",
+      "above 1500",
+      "over 1500",
+      "ultra ball by cp",
+      "ultra ball by level",
+      "uses ultra",
+      "use ultra balls",
+      "level 30 ultra"
+    ],
+    "answer": "Only with **Autoball** off. Then **Use Ultra Ball at CP ≥ 1500** and **Use Ultra Ball at level ≥ 30** apply, and either one is enough to pick an Ultra Ball. Set a value to 0 to turn that rule off. With Autoball on, the ball is picked by catch chance instead."
+  },
+  {
+    "id": "multi-account-raid",
+    "question": "How do I run Auto-Raid on several accounts until I get a shiny?",
+    "keywords": [
+      "many accounts",
+      "multiple accounts",
+      "several accounts",
+      "all my accounts",
+      "multi account",
+      "multi-account",
+      "raid on many accounts",
+      "until i get shiny",
+      "until shiny"
+    ],
+    "answer": "Turn on **Sync location across accounts** in Accounts. In Auto-Raid, open **Multi-account**, pick the accounts and choose whether to wait for cooldowns or skip. Check **Stop after catching a shiny** to end the run once one is caught. Each account needs a raid pass for the run."
+  },
+  {
+    "id": "incense-direction",
+    "question": "Can I choose the direction of the Daily Incense walk?",
+    "keywords": [
+      "incense direction",
+      "incense walk direction",
+      "incense heading",
+      "direction of the incense walk",
+      "galarian walk direction",
+      "incense settings direction"
+    ],
+    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Choose a compass direction, enter 0–359°, or leave **Auto** selected to use your direction when the walk starts. Tap **Save** to use that choice in both modes."
   }
 ]

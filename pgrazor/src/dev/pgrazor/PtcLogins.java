@@ -73,6 +73,20 @@ final class PtcLogins {
         return username != null && password != null && !username.isEmpty() && !password.isEmpty()
             && username.length() <= MAX_TEXT && password.length() <= MAX_TEXT;
     }
+    static String username(String profileId) {
+        synchronized (LOCK) {
+            String[] entry = cache == null ? null : cache.get(profileId);
+            return entry == null ? null : entry[0];
+        }
+    }
+
+    static void updatePassword(String profileId, String username, String password) throws IOException {
+        synchronized (LOCK) {
+            String[] existing = load().get(profileId);
+            if (existing == null || !existing[0].equals(username)) throw new IOException("Saved login changed");
+            put(profileId, username, password, existing[2]);
+        }
+    }
     static void put(String profileId, String username, String password, String trainer) throws IOException {
         if (!valid(username, password)) throw new IOException("Invalid PTC login");
         synchronized (LOCK) {
