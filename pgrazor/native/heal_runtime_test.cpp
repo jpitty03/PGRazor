@@ -10,6 +10,7 @@ extern "C" int heal_fixture_clock(clockid_t,struct timespec *);
 #define dlsym heal_fixture_symbol
 #define clock_gettime heal_fixture_clock
 #include "heal.cpp"
+#include "automation_map_fixture.h"
 #undef dlsym
 #undef clock_gettime
 
@@ -95,6 +96,9 @@ void reset(){
  boot_api.snapshot=boot_snapshot;meta_api.resolve_class=resolve_class;transport_api.sample=sample;transport_api.get_bool=get_bool;transport_api.get_string=get_string;transport_api.emit=emit;results_api.poll=poll;
 }
 void tests(){
+ reset();on_map=false;map_fixture::masked=true;map_fixture::clear_ms=400;
+ bool usable=false;configured(usable);assert(usable);
+ map_fixture::clear_ms=0;configured(usable);assert(!usable);map_fixture::masked=false;
  reset();auto *a=mon(1,100);baseline();put(a,24,20);pgr_heal_tick(tid(),&metadata);assert(sends==0);assert(tick()==1&&sends==1);assert(tick()==1&&sends==1);
  answer(100);assert(tick()==1);now+=4000;assert(tick()==0&&sends==1);int count=scans;assert(tick()==0&&scans==count);
  // A second round with less damage must compare against HEALED HP, not old damaged HP.

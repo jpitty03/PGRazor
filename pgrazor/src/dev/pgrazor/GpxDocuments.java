@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.widget.Toast;
 
 /**
  * Headless {@link Fragment} that drives the Android Storage Access Framework picker and routes its
@@ -58,6 +60,14 @@ public final class GpxDocuments extends Fragment {
         launch(activity, intent, callback);
     }
 
+    /** Opens the system picker to choose a folder that files can be created in. */
+    static void openFolder(Activity activity, Callback callback) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        // Android 11+ refuses the Downloads folder itself as a tree, so start in Documents.
+        DocumentExport.startIn(intent, Environment.DIRECTORY_DOCUMENTS);
+        launch(activity, intent, callback);
+    }
+
     private static void launch(Activity activity, Intent intent, Callback callback) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             if (callback != null) callback.onCancelled();
@@ -79,7 +89,10 @@ public final class GpxDocuments extends Fragment {
         setRetainInstance(true); // keep the live callback across a configuration change while the picker is open
         if (state == null && intent != null) {
             try { startActivityForResult(intent, REQUEST); }
-            catch (ActivityNotFoundException e) { deliver(null); }
+            catch (ActivityNotFoundException | SecurityException e) {
+                Toast.makeText(getActivity(), "Cannot open the file picker.", Toast.LENGTH_LONG).show();
+                deliver(null);
+            }
         } else if (callback == null) {
             // Recreated without a live callback (e.g. after process death); there is nothing left to deliver.
             detach();

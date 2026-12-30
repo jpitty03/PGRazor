@@ -16,6 +16,7 @@ Normal production packaging includes no Frida runtime or PGRazor JavaScript asse
 - Native fields, methods, byte signatures, and enums are version-specific. Missing contracts disable features rather than authorizing unknown writes.
 - Preserve the 1,500 ms native startup grace and runtime exception propagation behavior. Earlier native failures require further device investigation; neither policy is proof of universal crash safety.
 - Auto-transfer uses the exact caught ID and existing inventory entry. Unknown classification, favorites, eggs, and protected categories are kept. Size protection uses `PokemonCharacterSize(IGameMasterData)` and validated `Xxs`/`Xxl` enum constants.
+- Pokédex reads (`pokedex.cpp`) call only `IPokedex.HasCaptured(Int32)` on the game's own `PokedexImpl`, matched by its full signature. They send no request. A missing contract, a closed map or a Pokédex that lacks the player's own catch is unknown, never "not registered".
 - VGP issues one request at a time under foreground/backend leases, including while other game screens are open. It excludes the active manual encounter. It does not forge catch/spin responses. Unknown outcomes pause work instead of blindly retrying.
 - Item cleanup uses configured inventory caps and pauses failed item requests. VGP waits for cleanup before selecting another target, with a bounded wait.
 - UI markers are normalized projections of the active world target, not game-owned render objects. Camera/layout differences need device checks.
@@ -35,7 +36,7 @@ Paths below are relative to `pgrazor/`.
 | Accounts | `AccountProfileStore.java`: identity index and storage namespaces; `AccountProfiles.java`: identity verification and switching; `AccountsDialog.java`: chooser; `AccountRestartActivity.java`: process restart; `AccountSessionTransaction.java`: replay journal; `AccountSessionVault.java`: Android Keystore vault; native `account_host.cpp`: game identity/flush bridge |
 | Runtime policy and outcomes | `VgpController.java`, `CatchOutcomeController.java`: VGP guards/markers/notifications and queued catch toasts |
 | Menu and overlays | `Pad.java`: attachment, lifecycle, launcher, joystick and overlays; `SettingsPanel.java`: named settings section builders/binders and dialogs; `SettingsUi.java`: shared palette/styling |
-| Map UI and movement | `WorldMapDialog.java`, `MapProjection.java`, `AutoWalkPlanner.java`, `MotionEngine.java`: viewport, gestures, selection, routes and movement |
+| Map UI and movement | `WorldMapDialog.java`, `MapChrome.java` (controls over the map), `AcrylicPanel.java`, `MapProjection.java`, `AutoWalkPlanner.java`, `MotionEngine.java`: viewport, gestures, selection, routes and movement |
 | Map tiles and nearby points | `MapTileSource.java`, `MapTileCache.java`, `MapPoiLayer.java`: bounded tile fetching/cache, POI drawing, hit testing and details |
 | Live feed | `LiveFeedClient.java`, `LiveFeedData.java`, `LiveFeedFilters.java`, `LiveFeedDialog.java`: service, data, filtering, UI |
 | Bootstrap | `BootstrapProvider.java`, `NativeRuntimeBootstrap.java`, native `runtime_bootstrap.cpp` and `runtime_host.cpp`: compiled startup, Unity scheduling and revocation |
@@ -80,7 +81,7 @@ Settings setters capture a snapshot under `Control`'s state lock and submit it t
 
 On pause, `Control` saves the open quick menu, Settings page, World map and Shiny Sniper window as plain data before closing the panel. The same activity can restore that screen once on resume. Sniper can be the only open window because the quick menu and Automation hub close when launching it. Its scroll position and optional species draft belong to `Pad.Screen` independently of Settings.
 
-For species editors in Settings, Shiny Sniper and Shiny Scanner, `SpeciesPickerDraft` captures the editor key, unsaved selection, filter, search, list position and nested category chooser. The new parent window binds its own Save handler. Resuming never applies the draft. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
+For species editors in Settings, Shiny Sniper and Shiny Scanner, `SpeciesPickerDraft` captures the editor key, unsaved selection, filter, search, list position and nested category chooser. The new parent window binds its own Save handler. The draft also keeps the list the picker first opened with: a Sniper catch can extend **Exclude species** meanwhile, so its Save (`Session.bindEdits`) applies only the difference. Resuming never applies the draft. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
 
 `DialogNavigation.bind` opts a browsing window into resume. Register a page and a side-effect-free opener in `DialogNavigation.restore`. Attach the scroll view, draft input or species picker session to the current panel. The old dialog still dismisses on pause and its cleanup stops any polling. Leave confirmations, account flows and operations that start work on `DialogLifecycle.bind` alone.
 
@@ -107,6 +108,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
+| Shiny Sniper species filter and family exclusion | `build.py --test-only` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |

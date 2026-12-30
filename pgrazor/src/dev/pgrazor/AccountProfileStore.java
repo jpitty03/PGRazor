@@ -55,12 +55,17 @@ import java.util.regex.Pattern;
 public final class AccountProfileStore {
     /** Id of the legacy, in-place profile that owns the existing single-account files. */
     public static final String DEFAULT_ID = "default";
-    /** Largest number of profiles the index will hold. */
-    public static final int MAX_PROFILES = 64;
+    /** Total saved profiles, including the default and those awaiting sign-in. */
+    public static final int MAX_PROFILES = 500;
     /** Longest trainer name kept, and the highest trainer level accepted. */
     static final int MAX_TRAINER = 128, MAX_LEVEL = 100;
-    /** Largest index file the loader will accept, as a corruption/foreign-file guard. */
-    public static final int MAX_INDEX_BYTES = 128 * 1024;
+    // Properties can escape each character in a 200-character label and 128-character trainer
+    // name to six bytes. Allow room for 500 such profiles plus IDs, hashes and metadata.
+    public static final int MAX_INDEX_BYTES = 2 * 1024 * 1024;
+
+    static final class ProfileLimitException extends IOException {
+        ProfileLimitException() { super("Account limit reached (" + MAX_PROFILES + ")."); }
+    }
 
     private static final String DIR = "pgrazor-accounts-v1";
     private static final String PROFILES_DIR = "profiles";
@@ -230,8 +235,7 @@ public final class AccountProfileStore {
     /** Creates a new, unbound profile with a random UUID and the given label. */
     public synchronized Profile add(String label) throws IOException {
         String clean = requireLabel(label);
-        if (profiles.size() >= MAX_PROFILES)
-            throw new IOException("The profile index is full (" + MAX_PROFILES + ").");
+        if (profiles.size() >= MAX_PROFILES) throw new ProfileLimitException();
         String id;
         do { id = UUID.randomUUID().toString(); } while (profiles.containsKey(id));
         LinkedHashMap<String, Profile> next = copyProfiles();
@@ -373,8 +377,7 @@ public final class AccountProfileStore {
             return bound.copy();
         }
 
-        if (profiles.size() >= MAX_PROFILES)
-            throw new IOException("The profile index is full (" + MAX_PROFILES + ").");
+        if (profiles.size() >= MAX_PROFILES) throw new ProfileLimitException();
         String id;
         do { id = UUID.randomUUID().toString(); } while (profiles.containsKey(id));
         LinkedHashMap<String, Profile> next = copyProfiles();

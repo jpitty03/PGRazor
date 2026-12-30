@@ -20,9 +20,10 @@ public final class PokemonDump {
     static final List<String> DETAIL_FIELDS = Arrays.asList(
         "id", "shiny", "lucky", "purified", "form", "costume", "gender", "size",
         "caughtAt", "tradedAt", "favorite", "deployed",
-        "max", "background", "tags", "originEvents", "inContest", "strong");
+        "max", "background", "tags", "originEvents", "inContest", "strong",
+        "candyCount", "candyXlCount");
     private static final List<String> TEXT_FIELDS = Arrays.asList("id", "form", "costume", "gender", "size", "max", "background");
-    private static final List<String> NUMBER_FIELDS = Arrays.asList("caughtAt", "tradedAt");
+    private static final List<String> NUMBER_FIELDS = Arrays.asList("caughtAt", "tradedAt", "candyCount", "candyXlCount");
     /** Lists of text; a missing or null list is written as []. */
     private static final List<String> LIST_FIELDS = Arrays.asList("tags", "originEvents");
 

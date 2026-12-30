@@ -56,17 +56,20 @@ public final class LiveFeedDialog {
     private static final long MIN_BACKOFF_MS = 30_000L;
 
     /** Entry point wired by the coordinator from the quick menu / {@link Pad}. */
-    public static void show(Activity activity) {
+    public static void show(Activity activity) { show(activity, "LivePokeMap", null); }
+
+    /** The same screen for another Pokémon-only source ({@code other}), named {@code name}; it keeps its own filters and presets. */
+    static void show(Activity activity, String name, LiveFeedClient other) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = Theme.builder(ui)
-            .setTitle("LivePokeMap")
+            .setTitle(name)
             .setView(root)
             .setNegativeButton("Close", null)
             .create();
-        Controller controller = new Controller(activity, ui, dialog, root);
+        Controller controller = new Controller(activity, ui, dialog, root, name, other);
         DialogLifecycle.bind(activity, dialog, controller::close, ()->controller.showingLogin,
             controller::pauseLogin,controller::resumeLogin);
         dialog.setOnShowListener(d -> controller.attach());
@@ -85,6 +88,8 @@ public final class LiveFeedDialog {
             Thread t = new Thread(task, "pgrazor-livefeed"); t.setDaemon(true); return t;
         });
         private final LiveFeedClient client;
+        private final String name;            // the service, as its messages call it
+        private final boolean pokemonOnly;    // another source than LivePokeMap: no stops, gyms or raids
         private final LiveFeedIcons icons;
         private volatile org.json.JSONObject speciesNames;
         private final List<AlertDialog> children = new ArrayList<>();
@@ -111,15 +116,16 @@ public final class LiveFeedDialog {
         private Button[] catButtons, radiusButtons;
         private TextView feedStatus;
 
-        Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
+        Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root, String name, LiveFeedClient other) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            prefs = AccountProfiles.preferences(activity,"pgrazor-livefeed");
+            this.name = name; pokemonOnly = other != null;
+            prefs = AccountProfiles.preferences(activity, pokemonOnly ? "pgrazor-pogomap-feed" : "pgrazor-livefeed");
             categoryIndex = clamp(prefs.getInt("category", 0), 0, CATEGORIES.length - 1);
             radiusIndex = clamp(prefs.getInt("radius", 1), 0, RADII.length - 1);
             filters = loadFilters();
             // The session constructor must not touch the keystore on the main thread; token use is
             // confined to login()/fetch() which run on the network worker.
-            client = new LiveFeedClient(new LiveFeedSession(activity));
+            client = pokemonOnly ? other : new LiveFeedClient(new LiveFeedSession(activity));
             icons = new LiveFeedIcons(activity);
             showingLogin = !client.signedIn();
             net.execute(() -> {
@@ -174,7 +180,7 @@ public final class LiveFeedDialog {
             form.setFocusableInTouchMode(true);
             scroll.addView(form, new android.widget.ScrollView.LayoutParams(-1, -2));
             root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-            TextView intro = label("Sign in with your LivePokeMap account.", 14);
+            TextView intro = label("Sign in with your " + name + " account.", 14);
             intro.setPadding(0, 0, 0, dp(20));
             form.addView(intro);
             final EditText username = new EditText(ui);
@@ -268,7 +274,7 @@ public final class LiveFeedDialog {
                         loginInFlight = false;
                         if (closed || g != generation) { return; }
                         login.setEnabled(true);
-                        status.setText("Couldn't reach LivePokeMap. Check your connection and try again.");
+                        status.setText("Couldn't reach " + name + ". Check your connection and try again.");
                     });
                 }
             });
@@ -308,7 +314,7 @@ public final class LiveFeedDialog {
                     catButtons[i] = b;
                 }
                 catScroll.addView(catRow);
-                root.addView(catScroll);
+                if (!pokemonOnly) root.addView(catScroll);
 
                 LinearLayout radiusRow = new LinearLayout(ui);
                 radiusRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -375,7 +381,7 @@ public final class LiveFeedDialog {
                 working = filters.toStoredJson(); // a fresh, mutable copy the modal edits in place
             } catch (org.json.JSONException e) { toast("Couldn't open the filters."); return; }
             LiveFeedFilterDialog.show(activity, ui, working, speciesNames, prefs,
-                this::trackOwn, this::applyFilters);
+                this::trackOwn, this::applyFilters, !pokemonOnly);
         }
 
         /** Called by the modal on Apply. Validates the edited JSON through the immutable model; a bad
@@ -470,7 +476,7 @@ public final class LiveFeedDialog {
                     final String msg = safeMessage(fe, "Couldn't load live results right now.");
                     main.post(() -> onFetchError(g, status, retry, msg));
                 } catch (Exception e) {
-                    main.post(() -> onFetchError(g, 0, 0, "Couldn't reach LivePokeMap. Check your connection."));
+                    main.post(() -> onFetchError(g, 0, 0, "Couldn't reach " + name + ". Check your connection."));
                 }
             });
         }
@@ -483,7 +489,7 @@ public final class LiveFeedDialog {
             entries.addAll(snap.entries);
             refreshSeconds = snap.refreshSeconds;
             effectiveKm = snap.effectiveKm;
-            note = snap.note;
+            note = snap.note.replace("LivePokeMap", name);  // the parser's notes name the service
             if (snap.requestedKm == 5 && !filters.requestsPerfectOnly() && (effectiveKm < 5 || snap.restricted()))
                 note = "Searching " + snap.radiusLabel() + (note.isEmpty() ? "" : "\n" + note);
             lastUpdated = snap.fetchedAt;
@@ -505,7 +511,7 @@ public final class LiveFeedDialog {
                 // The client clears the session on a 401; drop back to the login form.
                 showingLogin = true; lastError = null; entries.clear(); visible.clear();
                 render();
-                toast("Your LivePokeMap session ended. Please sign in again.");
+                toast("Your " + name + " session ended. Please sign in again.");
                 return;
             }
             lastError = message;
@@ -539,7 +545,7 @@ public final class LiveFeedDialog {
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) {
                 long s = (backoffUntilElapsed - nowE + 999) / 1000;
-                feedStatus.setText("Rate limited by LivePokeMap. " + (isGlobalRadius() ? "Try again in " : "Retrying in ") + s + "s.");
+                feedStatus.setText("Rate limited by " + name + ". " + (isGlobalRadius() ? "Try again in " : "Retrying in ") + s + "s.");
                 return;
             }
             StringBuilder sb = new StringBuilder();

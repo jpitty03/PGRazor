@@ -5,6 +5,7 @@ PGRazor's MIT license applies to its original code, not the following components
 - The opt-in native pilot statically links [Dobby](https://github.com/jmpews/Dobby/tree/0932d69c320e786672361ab53825ba8f4245e9d3), under Apache-2.0. Its pinned source is downloaded only on request, verified by SHA-256, and its LICENSE is included in pilot APKs under `assets/pgrazor/native-notices/`. Normal packages do not include this optional component.
 
 - The GitHub Pages website bundles **React, React DOM, and Scheduler**, copyright Meta Platforms, Inc. and affiliates, under the [MIT license](website/public/licenses/react.md). The notice ships with the static website. Development tools and their versions are recorded in `website/package-lock.json`.
+- The website renders donation addresses with **qrcode.react** and Project Nayuki’s QR Code generator. The [ISC and MIT notices](website/public/licenses/qrcode-react.md) ship with the website.
 - The website's world-map screenshot contains map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), with attribution retained in the capture.
 
 - **Frida Gadget 17.24.2** is fetched from the [official Frida release](https://github.com/frida/frida/releases/tag/17.24.2) when explicitly requested, with GitHub-provided SHA-256 verification. It is not committed here. See [Frida's source and licenses](https://github.com/frida/frida).

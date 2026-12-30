@@ -26,6 +26,7 @@ int main(){
  // All tagged defenders have the same species. Only A already has it.
  std::vector<pgr_gym::Defender> candidates;
  for(int i=1;i<=25;++i)candidates.push_back({uint64_t(i),242,500+i,true,true,false});
+ candidates.front().favorite=true; // The tagged favorite can fill B, but cannot duplicate a species in A.
  assert(!pgr_gym::choose(candidates,{242},false));
  reported={"A",-2,now+4};step_deploy(Permission{},now+4);
  assert(session.stage==Stage::Settle&&deploy_possible()&&quarantine.size()==1);
