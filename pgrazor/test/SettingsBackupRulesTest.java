@@ -340,6 +340,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("pvpKeepLeagues","7").put("pvpGreatRank","100").put("pvpUltraRank","10").put("pvpMasterRank","25");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("pvpKeepLeagues","8");rejects(v);
         v=valid();v.getJSONObject("settings").put("pvpUltraRank","0");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","0");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","1");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","2");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","7");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","-1");rejects(v);
         v=valid();v.getJSONObject("settings").put("autoBall","yes");rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("vgp.fx",1.2));rejects(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationOverlay","false");SettingsBackupRules.validate(v);

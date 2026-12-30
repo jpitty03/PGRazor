@@ -484,6 +484,17 @@ public final class Control {
     public static void setRocketReady(boolean ready,String status){rocketReady=ready;rocketStatus=status;}
     public static void setRocketStatus(String status){rocketStatus=status;}
     public static boolean rocketAllowed(){return rocketReady&&quickSummaryReady()&&hostLive();}
+    private static volatile int pvpOptions;
+    private static volatile boolean pvpReady;
+    private static volatile String pvpStatus="Waiting for battle support";
+    public static int pvpOptions(){return pvpOptions;}
+    public static int pvpOptionsSetting(){return pvpOptions;}
+    public static String pvpStatus(){return pvpStatus;}
+    public static void setPvpOptions(int value){if(value!=0&&value!=1)return;pvpOptions=value;saveSettings();event("pvp-options",String.valueOf(value));}
+    public static void setPvpReady(boolean ready,String status){pvpReady=ready;pvpStatus=status==null?"":status;}
+    public static void setPvpStatus(String status){pvpStatus=status==null?"":status;}
+    public static boolean pvpAllowed(){return pvpReady&&quickSummaryReady()&&hostLive();}
+    public static String pvpConfig(){return "P1|"+pvpOptions;}
     private static volatile boolean itemTransferEnabled,itemTransferReady;
     private static volatile String itemRules="",itemLimits="",itemCatalog="",itemStatus="Waiting for item bag";
     public static boolean itemTransferEnabled(){return itemTransferEnabled;}
@@ -1717,6 +1728,8 @@ public final class Control {
                 raidPremiumCatch=Boolean.parseBoolean(p.getProperty("raidPremiumCatch","false"));
                 try{rocketOptions=Integer.parseInt(p.getProperty("rocketOptions","0"));}catch(NumberFormatException ignored){rocketOptions=0;}
                 if(rocketOptions<0||rocketOptions>7)rocketOptions=0;
+                try{pvpOptions=Integer.parseInt(p.getProperty("pvpOptions","0"));}catch(NumberFormatException ignored){pvpOptions=0;}
+                if(pvpOptions!=0&&pvpOptions!=1)pvpOptions=0;
                 itemTransferEnabled=Boolean.parseBoolean(p.getProperty("itemTransfer","false"));
                 itemRules=p.getProperty("itemRules","");itemLimits=p.getProperty("itemLimits","");itemCatalog=p.getProperty("itemCatalog","");
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
@@ -1896,6 +1909,7 @@ public final class Control {
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
         p.setProperty("raidPremiumCatch",String.valueOf(raidPremiumCatch));
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
+        p.setProperty("pvpOptions",String.valueOf(pvpOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
         p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));p.setProperty("transferShinyMinIv",String.valueOf(transferShinyMinIv));
