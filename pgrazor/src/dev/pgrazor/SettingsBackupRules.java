@@ -245,7 +245,19 @@ public final class SettingsBackupRules {
         for(String row:value.split(";")){if(row.isEmpty())continue;require(row.matches("[0-9]{1,7}:[0-9]{1,6}"),"Invalid item limit");String[] pair=row.split(":");int id=Integer.parseInt(pair[0]),cap=Integer.parseInt(pair[1]);require(id>0&&cap<=100000&&ids.add(id),"Invalid item limit");}
     }
     private static void places(String value)throws JSONException{
-        require(value.length()<=65536,"Too many favorites");JSONArray list=new JSONArray(value);require(list.length()<=50,"Too many favorites");Set<String> ids=new HashSet<>(),names=new HashSet<>();
-        for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String id=p.getString("id"),name=p.getString("name");require(!id.isEmpty()&&id.length()<=64&&ids.add(id),"Invalid favorite ID");require(!name.trim().isEmpty()&&name.length()<=40&&names.add(name.trim().toLowerCase(Locale.ROOT)),"Invalid favorite name");number(p.get("latitude"),-90,90,"favorite latitude");number(p.get("longitude"),-180,180,"favorite longitude");}
+        require(value.length() <= SavedPlaces.JSON_LIMIT, "Favorites data too large");
+        JSONArray list = new JSONArray(value);
+        require(list.length() <= SavedPlaces.LIMIT, "Too many favorites");
+        Set<String> ids = new HashSet<>(), names = new HashSet<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject p = list.getJSONObject(i);
+            String id = p.getString("id"), name = p.getString("name");
+            require(!id.isEmpty() && id.length() <= 64 && ids.add(id), "Invalid favorite ID");
+            require(!name.trim().isEmpty() && name.length() <= SavedPlaces.NAME_LIMIT
+                    && names.add(name.trim().toLowerCase(Locale.ROOT)), "Invalid favorite name");
+            require(p.optString("folder", "").length() <= SavedPlaces.NAME_LIMIT, "Invalid favorite folder");
+            number(p.get("latitude"), -90, 90, "favorite latitude");
+            number(p.get("longitude"), -180, 180, "favorite longitude");
+        }
     }
 }

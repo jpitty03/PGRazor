@@ -59,7 +59,7 @@ export const featureGuides = [
       'Jump to 14 curated hotspots or your own saved places, with a cooldown estimate before any teleport.',
     where: 'Quick Menu > Hotspots or Favorites, and the World Map. Hotspots offers 14 curated destinations.',
     steps: [
-      'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
+      'Unreleased — Tap the star on the World map to save a place. Favorites holds up to 200 places.',
       'Open Favorites or the hotspot list from the Quick Menu.',
       'Unreleased — When you switch apps, Favorites and Hotspots reopen where you left off. The World map also keeps unfinished names when you add or rename a favorite.',
       'Quick Menu > Teleport prefills valid coordinates copied to your clipboard. Check the destination, then choose Walk or Teleport.',
@@ -719,6 +719,22 @@ export const featureGuides = [
       'iPlateau uses the in-app browser session. Access depends on your iPlateau membership. If Discord shows a blank page, update Android System WebView.',
       'Refresh stops when the feed closes or the app leaves the foreground; in unreleased builds, automatic refresh also pauses on Global so Global refreshes only when you tap Refresh. Remote sightings can expire and are separate from locations the game loads.',
       'Each service controls its own access and can change its web interface.',
+    ],
+  },
+  {
+    id: 'session-stats',
+    title: 'Session stats',
+    category: 'Interface',
+    summary: 'Track time, XP, Stardust, catches and other gains while you play.',
+    where: 'Settings > Session stats, below your coordinates.',
+    steps: [
+      'Unreleased — Open Session to see how long the app has been running and what you’ve gained since the first reading.',
+      'Choose Hour, Day or Week to see the last hour, 24 hours or 7 days.',
+      'Choose Reset session and confirm to start a new timer and clear only the current session counters.',
+    ],
+    notes: [
+      'Restarting the app starts a fresh session. The rolling totals stay intact.',
+      'Stardust gained counts increases between balance readings. Spending between readings can affect the total.',
     ],
   },
   {
