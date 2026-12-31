@@ -40,6 +40,7 @@ typedef struct {
     int saved;
     int registers_dirty;
     int incomplete_call;
+    int call_timeout_ms;        /* per-call deadline; 0 uses the built-in default */
     int delivery_signal;
     int controlled_returns;
     int restored;
