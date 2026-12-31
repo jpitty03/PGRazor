@@ -115,33 +115,101 @@ int main() {
     assert(choose(s, h, now, true, 100, true) == None);
     mark_attempt(h, None, 1);
     assert(h.action[0] == now + 1);
-    // Feed-burst recovery (regression for the "Hungry; waiting for feeding retry cooldown"
-    // stall: a burst interrupted by running out of berries, then restocked from a stop).
+    // A new top-up needs two missing bars, an open treat heart and no game cooldown.
     {
-        Settings f = Settings{true, 703, 50, false};
-        int burst = 3;
-        assert(resume_feed_burst(f, burst, true, 100) && burst == 3);   // stocked + hungry: feed
-        assert(!resume_feed_burst(f, burst, true, 50) && burst == 3);   // at reserve: hold burst
-        assert(!resume_feed_burst(f, burst, true, 0) && burst == 3);    // out of stock: hold burst
-        assert(resume_feed_burst(f, burst, true, 100) && burst == 3);   // restocked: resume feed
-        assert(!resume_feed_burst(f, burst, false, 100) && burst == 0); // full/cooldown: clear
-        assert(!resume_feed_burst(f, burst, true, 100) && burst == 0);  // no burst pending
-        burst = 2;
-        Settings off = f;
-        off.berry = 0;
-        assert(!resume_feed_burst(off, burst, true, 100) && burst == 0);// feeding off: clear
-        // One accepted berry followed by depletion must preserve only two remaining feeds.
-        History cycle{};cycle.action[Snapshot]=cycle.action[Pet]=now;
-        burst=3;mark_attempt(cycle,Feed,now);--burst;mark_success(cycle,now);
-        assert(choose(f,cycle,now+5000,true,100,false)==None); // ordinary cooldown still enforced
-        assert(!resume_feed_burst(f,burst,true,0)&&burst==2);
-        for(int remaining:{2,1}){
-            assert(resume_feed_burst(f,burst,true,100)&&burst==remaining);
-            --burst; // confirmed response consumes the existing budget
+        assert(appetite(false, 1, 2.f / 3.f, 1).state == Appetite::Ready);
+        assert(appetite(false, 1, 0.667f, 1).state == Appetite::WaitForBars);
+        assert(appetite(false, 1, 0, 1).state == Appetite::Unknown);
+        assert(game_wait_seconds(3700000, 100000) == 3600);
+        assert(game_wait_seconds(100001, 100000) == 1);
+        assert(game_wait_seconds(100000, 100000) == 0);
+        assert(game_wait_seconds(100000, 0) == 0);
+        assert(game_wait_seconds(std::numeric_limits<int64_t>::max(), 1) == 0);
+        assert(appetite(false, 1, 0.5f, 0).state == Appetite::HeartsFull);
+        assert(appetite(true, 1, 0.4f, 1).state == Appetite::Cooldown);
+        assert(appetite(true, 0, 0, 0).state == Appetite::Cooldown);
+        assert(appetite(false, 0, 1, 0).state == Appetite::Full);
+        assert(appetite(false, 0, 0.5f, -1).state == Appetite::Ready);
+        assert(appetite(false, 1, 0.5f, -1).state == Appetite::Unknown);
+        assert(appetite(false, 1, 0.5f, 17).state == Appetite::Unknown);
+        for (float bad : {-0.01f, 1.01f, std::numeric_limits<float>::quiet_NaN(),
+                          std::numeric_limits<float>::infinity()})
+            assert(appetite(false, 1, bad, 1).state == Appetite::Unknown);
+        assert(appetite(false, std::numeric_limits<float>::quiet_NaN(), 0.5f, 1).state == Appetite::Unknown);
+    }
+    {
+        Settings f{true, 703, 50, false};
+        History cycle{};
+        cycle.buddy = 42;
+        cycle.action[Snapshot] = cycle.action[Pet] = now;
+        auto empty = appetite(false, 0, 0, 0);
+        auto third = appetite(false, 0, 1.f / 3.f, 0);
+        auto two_thirds = appetite(false, 0, 2.f / 3.f, 0);
+        assert(!check_feed(f, cycle, empty, now, 50).budget);
+        auto first = check_feed(f, cycle, empty, now, 51);
+        assert(first.budget == 3 && !first.retry_seconds);
+        reserve_feed(cycle, empty, first.budget);
+        mark_attempt(cycle, Feed, now);
+        assert(cycle.feeding.remaining == 2 && cycle.feeding.minimum == 1);
+        // A restart before the reply cannot resend a berry on unchanged data.
+        History saved{};
+        assert(parse_history(encode(cycle), saved));
+        assert(check_feed(f, saved, empty, now, 100).retry_seconds == 1800);
+        assert(check_feed(f, saved, empty, now + 2531, 100).retry_seconds == 1798);
+        assert(check_feed(f, saved, empty, now + 1534000, 100).retry_seconds == 266);
+        assert(check_feed(f, saved, empty, now + kActionCooldownMs - 1, 100).retry_seconds == 1);
+        assert(!check_feed(f, saved, {}, now + 5000, 100).budget && saved.feeding.remaining == 2);
+        assert(!check_feed(f, saved, third, now + 5000, 50).budget && saved.feeding.remaining == 2);
+        assert(!check_feed(f, saved, third, now + 5000, 0).budget && saved.feeding.remaining == 2);
+        assert(choose(f, saved, now + 5000, true, 100, false) == None);
+        auto second = check_feed(f, saved, third, now + 5000, 100);
+        assert(second.budget == 2 && !second.retry_seconds);
+        reserve_feed(saved, third, second.budget);
+        mark_attempt(saved, Feed, now + 5000);
+        assert(parse_history(encode(saved), saved));
+        assert(!check_feed(f, saved, third, now + 10000, 100).budget);
+        auto last = check_feed(f, saved, two_thirds, now + 10000, 100);
+        assert(last.budget == 1);
+        reserve_feed(saved, two_thirds, last.budget);
+        mark_attempt(saved, Feed, now + 10000);
+        assert(parse_history(encode(saved), saved) && saved.feeding.remaining == 0);
+        assert(!check_feed(f, saved, two_thirds, now + 15000, 100).budget);
+        assert(check_feed(f, cycle, third, now + kActionCooldownMs, 100).budget == 3);
+        assert(!cycle.feeding.remaining);
+        for (bool enabled : {false, true}) {
+            auto off = f;
+            off.enabled = enabled;
+            if (enabled) off.berry = 0;
+            cycle.feeding = {2, 1, 0};
+            assert(!check_feed(off, cycle, third, now + 5000, 100).budget && !cycle.feeding.remaining);
         }
-        assert(!resume_feed_burst(f,burst,true,100)); // restocks cannot start extra bursts
-        off=f;off.enabled=false;burst=2;
-        assert(!resume_feed_burst(off,burst,true,100)&&burst==0);
+    }
+    {
+        Settings f{true, 703, 50, false};
+        History h{42};
+        auto active = appetite(false, 3600, 0.2f, 2);
+        assert(check_feed(f, h, active, now, 51).budget == 3);
+        reserve_feed(h, active, 3);
+        mark_attempt(h, Feed, now);
+        History saved{};
+        assert(parse_history(encode(h), saved) && saved.feeding.open == 2);
+        assert(check_feed(f, saved, appetite(false, 7200, 0.5f, 2), now + 5000, 51).budget == 2);
+        auto one_bar = appetite(false, 9000, 5.f / 6.f, 2);
+        History fresh{};
+        assert(!check_feed(f, fresh, one_bar, now + 5000, 51).budget);
+        assert(check_feed(f, saved, one_bar, now + 5000, 51).budget == 2);
+        for (auto stop : {appetite(false, 7200, 0.5f, 1), appetite(false, 7200, 0.5f, 0),
+                          appetite(false, 0, 0.5f, 0), appetite(false, 9000, 0.9f, 1),
+                          appetite(true, 7200, 0.5f, 2), appetite(false, 7200, 1, 2)}) {
+            saved = h;
+            assert(!check_feed(f, saved, stop, now + 5000, 100).budget && !saved.feeding.remaining);
+        }
+        saved = h;
+        assert(!check_feed(f, saved, active, now - 1, 100).budget && !saved.feeding.remaining);
+        saved = h;
+        saved.feeding.open = 0;
+        assert(!check_feed(f, saved, appetite(false, 7200, 0.5f, 2), now + 1, 100).budget);
+        assert(!saved.feeding.remaining);
     }
     // Battle burst: 3 battles to fill open battle hearts (capped at 3), 1 for EP when full.
     {
@@ -175,7 +243,10 @@ int main() {
     assert(encode(restored) == encode(largest));
     for (const std::string bad : {"", "1;2;3;4;5", "1;2;3;4;5;6;", "1;2;3;4;5;6x",
          "1;2;3;4;5;-6", "1;2;3;4;5;18446744073709551616", "1;;3;4;5;6",
-         "1;2;3;4;5;6;7;8", "1;2;3;4;5;6;7;"}) {
+         "1;2;3;4;5;6;7;8", "1;2;3;4;5;6;7;", "1;2;3;4;5;6;7;1;2",
+         "0;2;3;4;5;6;7;1;2;0", "1;2;3;0;5;6;7;1;2;0", "1;2;3;4;5;6;7;0;2;0",
+         "1;2;3;4;5;6;7;3;2;0", "1;2;3;4;5;6;7;1;0;0", "1;2;3;4;5;6;7;1;1000;0",
+         "1;2;3;4;5;6;7;1;2;17", "1;2;3;4;5;6;7;1;2;18446744073709551616"}) {
         assert(!parse_history(bad, restored));
         assert(encode(restored) == encode(largest));
     }

@@ -9,23 +9,57 @@ public final class BuddyEmotionPreferences {
     private int reserve=50;
     private String berries="703,701,705";
 
+    // Older builds can update either shorter form. Only use a longer record
+    // while all of its saved timestamps still match the shorter one.
     static String readHistory(Properties p){
         String base=p.getProperty("buddyEmotionHistory","");
-        if(base.length()>256)return "";
+        int start=base.lastIndexOf('|')+1;
+        if(start<=1||base.length()>256)return "";
+        int fields=historyFields(base.substring(start));
+        if(fields==7)return base; // Early builds wrote seven fields to the base key.
+        if(fields!=6)return "";
         String extended=p.getProperty("buddyEmotionExtendedHistory","");
-        return extended.length()<=256 && !base.isEmpty() && extended.startsWith(base+";")
-            && extended.substring(base.length()+1).matches("[0-9]+") ? extended : base;
+        if(extended.length()>256||!extended.startsWith(base+";")||historyFields(extended.substring(start))!=7)return base;
+        String feeding=p.getProperty("buddyEmotionFeedingHistory","");
+        return feeding.length()<=256&&feeding.startsWith(extended+";")&&historyFields(feeding.substring(start))==10
+            ?feeding:extended;
     }
 
     static void writeHistory(Properties p,String history){
-        int payload=history.lastIndexOf('|')+1;
-        if(payload>0 && history.substring(payload).matches("[0-9]+(;[0-9]+){6}")){
-            p.setProperty("buddyEmotionHistory",history.substring(0,history.lastIndexOf(';')));
+        int start=history.lastIndexOf('|')+1;
+        int fields=start>1&&history.length()<=256?historyFields(history.substring(start)):0;
+        if(fields==10){
+            p.setProperty("buddyEmotionFeedingHistory",history);
+            for(int i=0;i<3;i++)history=history.substring(0,history.lastIndexOf(';'));
+        }else p.remove("buddyEmotionFeedingHistory");
+        if(fields>=7){
             p.setProperty("buddyEmotionExtendedHistory",history);
-        }else{
-            p.setProperty("buddyEmotionHistory",history);
-            p.remove("buddyEmotionExtendedHistory");
-        }
+            history=history.substring(0,history.lastIndexOf(';'));
+        }else p.remove("buddyEmotionExtendedHistory");
+        p.setProperty("buddyEmotionHistory",fields==0?"":history);
+    }
+
+    // Mirror native parse_history. A malformed continuation must not discard
+    // the previous retry time or create extra attempts.
+    static int historyFields(String h){
+        if(h==null||h.length()>256||!h.matches("[0-9;]+"))return 0;
+        String[] f=h.split(";",-1);
+        if(f.length!=6&&f.length!=7&&f.length!=10)return 0;
+        try{
+            for(int i=0;i<f.length;i++){
+                long n=Long.parseUnsignedLong(f[i]);
+                if(n==0&&(i==0||(i==3&&f.length==10)))return 0;
+                if((i==7&&(n<1||n>2))||(i==8&&(n<1||n>999))||(i==9&&(n<0||n>16)))return 0;
+            }
+            return f.length;
+        }catch(NumberFormatException ignored){return 0;}
+    }
+
+    /** Formats a short countdown like "4m 26s" or "26s"; empty for a nonpositive delay. */
+    static String formatDelay(int seconds){
+        if(seconds<=0)return "";
+        int m=seconds/60,s=seconds%60;
+        return m>0?m+"m "+s+"s":s+"s";
     }
 
     public static boolean validBerries(String value){

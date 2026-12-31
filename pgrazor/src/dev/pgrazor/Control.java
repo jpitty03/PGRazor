@@ -2066,7 +2066,7 @@ public final class Control {
         if("vgp-max-particles".equals(kind)){  // a line with no message is only logged
             try{String message=new org.json.JSONObject(detail).optString("message","");if(!message.isEmpty())setVgpStatus(message);}catch(Exception ignored){}
         }
-        if("buddy-emotion".equals(kind))BuddyEmotionSettings.publish(detail);
+        if("buddy-emotion".equals(kind))detail=BuddyEmotionSettings.publish(detail);
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);
         if("batch-evolution".equals(kind))BatchEvolutionSettings.publish(detail);
         if("gift-batch".equals(kind))GiftBatchSettings.publish(detail);

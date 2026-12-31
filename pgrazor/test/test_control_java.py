@@ -193,7 +193,7 @@ public final class OneShotAutomation {
 public final class BuddyEmotionSettings {
  private static final BuddyEmotionPreferences prefs=new BuddyEmotionPreferences();
  public static String config(){return prefs.config();} public static String history(){return "";}
- public static boolean enabled(){return prefs.enabled();} public static void publish(String detail){}
+ public static boolean enabled(){return prefs.enabled();} public static String publish(String detail){return "Buddy status";}
  public static void read(java.util.Properties p){prefs.read(p);} public static void write(java.util.Properties p){prefs.write(p);}
 }""",
     'dev/pgrazor/GymAutomationSettings.java': '''package dev.pgrazor;
