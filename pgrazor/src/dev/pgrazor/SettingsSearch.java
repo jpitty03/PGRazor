@@ -135,7 +135,7 @@ final class SettingsSearch {
         put(RENAMES, "Priority", "Incubator priority");
 
         put(DESCRIPTIONS, "Location spoofing", "Use the spoofed location instead of the device GPS.");
-        put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
+        put(DESCRIPTIONS, "Walking speed", "Adjust your speed in km/h or set it to zero to pause walking.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
         put(DESCRIPTIONS, "Joystick radius", "Follows overlay scale by default, or set a custom 32 to 96 dp radius.");
@@ -277,8 +277,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles, or new Pokémon with an unknown origin.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
-        put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");
-        put(SYNONYMS, "World map", "map place search pin route");
+        put(SYNONYMS, "Walking speed", "custom speed kmh slider manual entry pause resume");
+        put(SYNONYMS, "World map", "map place search pin route coordinates lat lon latitude longitude");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
         put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins tagged favorites");

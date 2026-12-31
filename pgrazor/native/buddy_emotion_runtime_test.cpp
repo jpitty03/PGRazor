@@ -28,6 +28,7 @@ bool test_live = true, test_map = true, test_ready = true, test_fresh = true;
 bool test_sequence_change = false;
 unsigned test_samples = 0;
 std::string test_config = "1;1;703;50;0";
+std::string last_event;
 
 int test_sample(PgrRuntimeTransportSample* out) {
     *out = {};
@@ -82,6 +83,7 @@ void* test_forbidden_field(void*, const char*) {
 int test_emit(uint32_t opcode, const int64_t* scalars, uint32_t scalar_count,
               const PgrRuntimeTransportString* strings, uint32_t string_count) {
     assert(opcode == 19 && !scalars && !scalar_count && strings && string_count == 2);
+    last_event.assign(strings[1].ptr, strings[1].len);
     ++test_events;
     return 0;
 }
@@ -130,7 +132,8 @@ Permission setup(int phase) {
     account = "fixture-account";
     status.clear();
     next_action = next_poll = 0;
-    feed_burst = 3;
+    last_stats = clock_ms();
+    resume_at = 0;
     battle_burst = 3;
     pending.promise = Root(&test_objects[0]);
     pending.reflection = Root(&test_objects[1]);
@@ -141,10 +144,10 @@ Permission setup(int phase) {
     pending.since = clock_ms();
     return permission();
 }
-void cleared(unsigned polls, unsigned events, unsigned allocations) {
+void cleared(unsigned polls, unsigned events, unsigned allocations, int remaining = 0) {
     assert(!pending.phase && !pending.promise.h && !pending.reflection.h);
     assert(test_roots.empty() && test_allocations == allocations && test_frees == allocations);
-    assert(test_polls == polls && test_events == events && feed_burst == 0 && battle_burst == 0);
+    assert(test_polls == polls && test_events == events && history.feeding.remaining == remaining && battle_burst == 0);
     assert(history.interaction == 0);
 }
 }
@@ -190,13 +193,15 @@ int main() {
     {
         setup(2);
         clear(); // Between actions, with both bursts still queued.
+        history.action[Feed] = clock_ms(CLOCK_REALTIME);
+        history.feeding = {2, 1, 0};
         test_config="1;0;703;50;0";
         pgr_buddy_emotion_tick(owner,nullptr);
-        assert(status=="Off" && feed_burst==0 && battle_burst==0);
+        assert(status=="Off" && history.feeding.remaining==0 && battle_burst==0);
         test_config="1;1;703;50;0";
         next_poll=clock_ms()+60000;
         pgr_buddy_emotion_tick(owner,nullptr);
-        assert(!pending.phase && !feed_burst && !battle_burst);
+        assert(!pending.phase && !history.feeding.remaining && !battle_burst);
     }
 
     for (int phase : {1, 2, 3, 4, 5, 6, 7}) {
@@ -228,6 +233,8 @@ int main() {
     }
     for (int result : {PGR_VR_REJECTED, PGR_VR_ERR_SHAPE}) {
         auto p = setup(3);
+        history.action[Feed] = clock_ms(CLOCK_REALTIME);
+        history.feeding = {2, 1, 0};
         test_result = result;
         poll(p);
         cleared(1, 1, 2);
@@ -235,30 +242,74 @@ int main() {
     }
     {
         auto p = setup(3);
+        history.action[Feed] = clock_ms(CLOCK_REALTIME);
+        history.feeding = {1, 334, 0};
+        p.allowed = false;
+        poll(p);
+        cleared(1, 0, 3, 1);
+        assert(!last_stats && !paused);
+        assert(!check_feed(p.settings, history, appetite(false, 0, 0.333f, 0), clock_ms(CLOCK_REALTIME), 51).budget);
+    }
+    {
+        auto p = setup(3);
+        history.action[Feed] = clock_ms(CLOCK_REALTIME);
+        history.feeding = {2, 1, 0};
         pending.since = clock_ms() - 15001;
         poll(p);
-        cleared(0, 1, 2);
+        cleared(0, 1, 2, 2);
+        assert(last_stats == 0 && !check_feed(p.settings, history, appetite(false, 0, 0, 0), clock_ms(CLOCK_REALTIME), 51).budget);
         assert(paused && status.find("timed out") != std::string::npos);
         // A later tick cannot recreate a promise while paused, even with the
         // enable switch retained. A stale transport avoids identity resolution.
         test_fresh = false;
         pgr_buddy_emotion_tick(owner, nullptr);
         pgr_buddy_emotion_tick(owner, nullptr);
-        cleared(0, 1, 2);
+        cleared(0, 1, 2, 2);
         assert(paused);
     }
     for(bool timeout:{false,true}){
         auto p=setup(4);paused=true;next_action=999999;last_stats=999999;
         adopt_buddy(account,43,"");
-        assert(!paused&&pending.canceled&&history.buddy==43&&last_stats==0&&next_action==0&&feed_burst==0&&battle_burst==0);
+        assert(!paused&&pending.canceled&&history.buddy==43&&last_stats==0&&next_action==0&&history.feeding.remaining==0&&battle_burst==0);
         if(timeout)pending.since=clock_ms()-15001;else test_result=PGR_VR_REJECTED;
         poll(p);cleared(timeout?0:1,1,2);assert(!paused);
     }
     {
-        auto p=setup(3);clear();paused=true;
+        setup(3);clear();paused=true;
         History saved{43,{10,20,30,40,45},50};adopt_buddy("another-account",43,"another-account|"+encode(saved));
         assert(!paused&&encode(history)==encode(saved));
         paused=true;adopt_buddy("another-account",43,"");assert(paused); // Same buddy cannot erase an unresolved pause.
+    }
+    // Old replies cannot erase the new buddy's saved progress, even on a rejection.
+    for (int result : {PGR_VR_REJECTED, PGR_VR_DONE}) {
+        auto p = setup(3);
+        History saved{43};
+        saved.action[Feed] = clock_ms(CLOCK_REALTIME);
+        saved.feeding = {1, 334, 0};
+        const std::string wire = "another-account|" + encode(saved);
+        adopt_buddy("another-account", 43, wire);
+        test_result = result;
+        poll(p);
+        cleared(1, result == PGR_VR_DONE ? 0 : 1, result == PGR_VR_DONE ? 3 : 2, 1);
+        assert(!paused && !last_stats && encode(history) == encode(saved));
+        adopt_buddy("another-account", 44, wire);
+        assert(!history.feeding.remaining && !history.action[Feed]);
+        adopt_buddy("different-account", 43, wire);
+        assert(!history.feeding.remaining && !history.action[Feed]);
+    }
+    {
+        setup(3); clear();
+        history.action[Feed] = clock_ms(CLOCK_REALTIME) - 1534000;
+        history.interaction = clock_ms(CLOCK_REALTIME) - 334000;
+        publish("Waiting to feed", true, 266);
+        assert(last_event.find("\"feedRetrySeconds\":266,") != std::string::npos);
+        assert(last_event.find("\"maintenanceSeconds\":86") != std::string::npos);
+        publish("Game feeding cooldown", true, 0, 3500);
+        assert(last_event.find("\"gameFeedSeconds\":3500,") != std::string::npos);
+        assert(last_event.find("feedRetrySeconds") == std::string::npos);
+        publish("Buddy is full", true);
+        assert(last_event.find("gameFeedSeconds") == std::string::npos);
+        assert(last_event.find("feedRetrySeconds") == std::string::npos);
     }
     // Idle pacing does no managed work, and still reads fresh permission.
     {

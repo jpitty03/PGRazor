@@ -38,7 +38,7 @@ Shiny Sniper has no gender filter. Selecting a species includes both sexes if th
 
 ## Why does walking find fewer targets?
 
-**Walk to each Pokémon** checks whether you can reach the target before it disappears. Check your speed in **Coordinates & speed**. A speed of zero pauses walking. **Max distance from start** sets the search boundary around your starting point.
+**Walk to each Pokémon** checks whether you can reach the target before it disappears. Check your speed in **Settings → Location & Map → Walking speed**. A speed of zero pauses walking. **Max distance from start** sets the search boundary around your starting point.
 
 ## Can I skip spawns without an encounter ID?
 

@@ -376,6 +376,8 @@
     "question": "How do I change walking speed? Why is distance missing?",
     "keywords": [
       "walking speed",
+      "custom speed",
+      "speed slider",
       "walk speed",
       "speed setting",
       "egg distance",
@@ -384,7 +386,7 @@
       "km h",
       "kmh"
     ],
-    "answer": "Open **Coordinates & speed** to change your movement speed. Movement on the map and distance credited by the game can differ. For missing distance, include the selected speed, credited distance and whether you were following a route."
+    "answer": "Open **Settings → Location & Map → Walking speed**. Drag the slider or type 0.5–100 km/h and tap **Apply**. Zero pauses travel and keeps your route. Movement on the map and distance credited by the game can differ. For missing distance, include the selected speed, credited distance and whether you were following a route."
   },
   {
     "id": "raid-error",
@@ -469,7 +471,7 @@
       "walk to each pokemon",
       "walk to each spawn"
     ],
-    "answer": "In **Automation → Shiny Sniper**, check **Walk to each Pokémon**. Set a speed above zero in **Coordinates & speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
+    "answer": "In **Automation → Shiny Sniper**, check **Walk to each Pokémon**. Set a speed above zero in **Settings → Location & Map → Walking speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
   },
   {
     "id": "sniper-wait",

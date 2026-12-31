@@ -176,6 +176,86 @@ public class AutoWalkTest {
         return total;
     }
 
+    // Narrower across than along, so nearest-neighbour zigzags all the way to the far end.
+    static double[][] twoRows() {
+        double[][] points = new double[10][];
+        for (int i = 0; i < 5; i++) {
+            points[i] = new double[]{0, i * 100 * DEG};
+            points[i + 5] = new double[]{75 * DEG, i * 100 * DEG};
+        }
+        return points;
+    }
+
+    static void testLoopPlanning() {
+        double[][] points = twoRows();
+        double[][] oneWay = AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, false).route;
+        double[][] loop = AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, true).route;
+        check(java.util.Arrays.deepEquals(oneWay, AutoWalkPlanner.plan(-5 * DEG, 0, points, 10).route),
+            "One-way walks keep their nearest-neighbour order");
+        near(closed(oneWay), 1182, 0.1, "Zigzag including its long return");
+        near(closed(loop), 950, 0.1, "First lap follows the perimeter");
+        check(loop.length == 10, "No artificial waypoint at the origin or duplicate closing stop");
+        for (int i = 0; i < loop.length; i++)
+            check(java.util.Arrays.equals(loop[i], points[i < 5 ? i : 14 - i]), "Starts at the nearest stop and visits each stop once");
+        near(meters(loop[9][0], loop[9][1], loop[0][0], loop[0][1]), 75, 0.1, "Short closing leg");
+        check(java.util.Arrays.deepEquals(points, twoRows()), "Planning leaves the source snapshot intact");
+        check(java.util.Arrays.deepEquals(loop, AutoWalkPlanner.plan(-5 * DEG, 0, points, null, 10, true).route),
+            "Loop planning is deterministic");
+
+        boolean[] lures = {false, false, true, false, false, false, false, false, true};
+        AutoWalkPlanner.Plan capped = AutoWalkPlanner.plan(0, 0, points, lures, 6, true);
+        check(capped.available == 10 && capped.selected() == 6, "Loop honors the selected stop count");
+        check(java.util.Arrays.equals(capped.route[0], points[2]) && java.util.Arrays.equals(capped.route[1], points[8]),
+            "A shorter lap cannot displace either priority stop");
+        double[][] dirty = {null, {Double.NaN, 0}, points[0], {0, DEG / 2}, points[1]};
+        AutoWalkPlanner.Plan pair = AutoWalkPlanner.plan(0, 0, dirty, null, 5, true);
+        check(pair.selected() == 2 && pair.fewerThanRequested(), "Short loops still drop duplicates and invalid points");
+        check(AutoWalkPlanner.plan(0, 0, dirty, null, 1, true).selected() == 1, "Single stop remains a single waypoint");
+        check(AutoWalkPlanner.plan(0, 0, null, null, 5, true).empty(), "Empty snapshot gives an empty loop");
+        for (double[] p : points) p[1] += p[1] < 200 * DEG ? 180 - 200 * DEG : -180 - 200 * DEG;
+        near(closed(AutoWalkPlanner.plan(0, points[0][1], points, null, 10, true).route), 950, 0.1,
+            "Same circuit straddling the date line");
+        double[][] street = java.util.Arrays.copyOf(twoRows(), 5);
+        double[][] along = AutoWalkPlanner.plan(0, 0, street, null, 5, true).route;
+        near(closed(along), 800, 0.1, "A single street still needs just one trip out and back");
+        for (int i = 0; i < along.length; i++)
+            check(Math.abs(along[i][1] - along[(i + 1) % along.length][1]) <= 201 * DEG, "Spread stops across both directions");
+    }
+
+    static void testLiveLoop() {
+        double[][] points = twoRows();
+        double[][] planned = AutoWalkPlanner.plan(0, 0, points, null, 10, true).route;
+        AutoWalkPlanner.LiveLoop live = new AutoWalkPlanner.LiveLoop();
+        double[][] seen = new double[0][];
+        double[] here = points[0];
+        for (int i = 0; i < 10; i++) {
+            java.util.Collections.rotate(java.util.Arrays.asList(points), 1);
+            int pick = live.next(here[0], here[1], points, null, null, seen, 10 - i);
+            check(pick >= 0 && java.util.Arrays.equals(points[pick], planned[i]),
+                "First skip-spun lap follows the circuit across reordered snapshots");
+            here = points[pick];
+            seen = java.util.Arrays.copyOf(seen, i + 1);
+            seen[i] = here;
+        }
+        check(live.next(0, 0, points, null, null, seen, 1) == -1, "Exhausted lap ends without revisiting a stop");
+
+        live = new AutoWalkPlanner.LiveLoop();
+        boolean[] spun = new boolean[10], lured = new boolean[10];
+        check(live.next(0, 0, points, spun, lured, null, 10) == 0, "First live stop is nearest");
+        spun[1] = true;
+        int replacement = live.next(0, 0, points, spun, lured, new double[][]{points[0]}, 9);
+        check(replacement > 1, "Spun next stop triggers replanning without revisiting the start");
+        here = points[replacement];
+        int priority = replacement == 4 ? 6 : 4;
+        lured[1] = lured[priority] = true;
+        seen = new double[][]{points[0], here};
+        check(live.next(here[0], here[1], points, spun, lured, seen, 8) == priority, "New live lure outranks the cached plan and a spun lure");
+        java.util.Arrays.fill(spun, true);
+        check(live.next(0, 0, points, spun, lured, seen, 7) == -1, "All spun returns control to the existing fallback");
+        check(live.next(0, 0, new double[][]{points[0], {0, 3 * DEG}, points[3]}, null, null, new double[][]{points[0]}, 1) == 2,
+            "Live plans exclude points within five metres of a visited stop");
+    }
+
     static void testCircuit() {
         final double M = 1 / 111195.0;
         // Two rows of five stops visited in a zigzag that ends far from the start, plus one repeat.
@@ -256,8 +336,10 @@ public class AutoWalkTest {
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
         testLuredFirstAndNextStop();
+        testLoopPlanning();
+        testLiveLoop();
         testCircuit();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "
-            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice, loop circuit");
+            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice, fixed and live circuits");
     }
 }
