@@ -1,5 +1,5 @@
 #include "research.h"
-#include "encounter_berries.h"
+#include "hook_engine.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "research_policy.h"
@@ -151,6 +151,43 @@ struct State {
  bool capped=false;          // the action limit pause was reported for this window
 };
 State st;
+struct NullableEncounterType {bool has_value;int32_t value;};
+using LoadReward=bool(*)(void*,void*,int32_t,NullableEncounterType,int32_t,const void*);
+LoadReward original_load=nullptr;
+int pokemon_reward=0,tutorial_encounter=0;
+
+bool load_reward(void *service,void *quest,int32_t reward,NullableEncounterType encounter,int32_t origin,const void *method_info){
+ if(owner==uint64_t(gettid())&&reward==pokemon_reward&&(!encounter.has_value||encounter.value!=tutorial_encounter)){
+  const auto c=config();
+  if(c.valid&&c.catch_encounters){
+   st.next_scan=0;
+   status("waiting","Catching research reward in the background");
+   return false;
+  }
+ }
+ return original_load(service,quest,reward,encounter,origin,method_info);
+}
+
+void install_reward_hook(){
+ static const uint8_t entry[]=PGR_GAME_RESEARCH_CPP_LOAD_REWARD_FINGERPRINT;
+ auto api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));
+ PgrMetaMethodQuery q{};q.version=1;q.size=sizeof(q);
+ q.owner=cls("Niantic.Holoholo.Quests","QuestRewardInteractionService");q.name="LoadRewardInteraction";
+ q.return_type="System.Boolean";q.return_match=PGR_MD_MATCH_EXACT;q.param_count=4;
+ q.param_types[0]="System.String";q.param_types[1]="Holoholo.Rpc.QuestRewardProto.Types.Type";
+ q.param_types[3]="Niantic.Holoholo.UI.TodayView.EventPass.EventPassEncounterOrigin";
+ for(int i:{0,1,3})q.param_match[i]=PGR_MD_MATCH_EXACT;
+ q.expected_code=static_cast<const char*>(boot.module_base)+PGR_GAME_RESEARCH_CPP_LOAD_REWARD_RVA;
+ q.prologue=entry;q.prologue_len=sizeof(entry);
+ PgrMetaMethodResult r{};
+ require(api&&api->validate_method(&q,&r)==0&&r.code,"Research reward screen method unavailable");
+ auto type=fn<void*(*)(const void*,unsigned)>(boot.meta.method_get_param)(r.method,1);
+ pokemon_reward=literal(fn<void*(*)(void*)>(boot.meta.class_from_type)(type),"PokemonEncounter");
+ tutorial_encounter=literal(cls("Holoholo.Rpc","EncounterType"),"TutorialEncounter");
+ void *original=nullptr;
+ require(pgrazor_hook(const_cast<void*>(r.code),reinterpret_cast<void*>(load_reward),&original)==0&&original,"Research reward screen hook failed");
+ original_load=reinterpret_cast<LoadReward>(original);
+}
 constexpr uint64_t kRecheckMs=60000;
 bool services(){
  if(st.quests&&st.rpc&&st.player){
@@ -583,22 +620,13 @@ Root waiting_encounters(){
  Root qp(call(st.quests.get(),"get_QuestsProto"));require(bool(qp),"Quest list identity");
  return Root(object_field(qp.get(),"QuestPokemonEncounter","Niantic.Protobuf.Collections.RepeatedField<Holoholo.Rpc.QuestPokemonEncounterProto>"));
 }
-bool encounter_screen_open(){
- auto api=static_cast<const pgr_berry_api_v1*>(pgrazor_encounter_berries_api(PGR_BERRY_API_VERSION));
- pgr_berry_sample_v1 sample{};
- require(api&&api->sample(&sample)==PGR_BERRY_OK,"Encounter state unavailable");
- return sample.overlay_active!=0;
-}
-void finish_encounter(const char *phase,const std::string &message){
- st.enc_story=false;
- st.promise.reset();st.encounter.reset();st.catch_response.reset();st.enc=E_IDLE;st.throws=0;
- status(phase,message);st.next_action=clock_ms()+kGapMs;st.next_scan=0;
-}
 void enc_done(const std::string &message,bool ok){
  // With the reward caught, the claims the game refused meanwhile are asked again.
  // Its research can hand out another encounter under the same quest id, so the id is free again.
  if(ok&&st.enc_story){for(const auto &key:st.blocked)st.handled.erase(key);st.blocked.clear();st.enc_handled.erase(st.enc_id);}
- finish_encounter(ok?"caught":"error",message);
+ st.enc_story=false;
+ st.promise.reset();st.encounter.reset();st.catch_response.reset();st.enc=E_IDLE;st.throws=0;
+ status(ok?"caught":"error",message);st.next_action=clock_ms()+kGapMs;st.next_scan=0;
 }
 // The VGP+ ball when the bag has one, else the next regular ball; 0 when none are left.
 int available_ball(int preferred){
@@ -610,7 +638,6 @@ int available_ball(int preferred){
 // (story_rewards) a reward of Special, Timed or any other research.
 // The game refuses further claims on such research until its reward encounter is caught.
 bool begin_encounter(bool field_rewards,bool story_rewards){
- if(encounter_screen_open())return false;
  Root list=waiting_encounters();if(!list)return false;const int n=count(list.get(),50);
  for(int i=0;i<n;i++){
   Root e=item(list.get(),i);require(e&&class_name(e.get())=="QuestPokemonEncounterProto","Encounter identity");
@@ -645,11 +672,6 @@ void *closed_rpc(Root &rpc,const char *request,const char *response,Root &keep,v
 void *catch_sender(Root &rpc){return closed_rpc(rpc,"CatchPokemonProto","CatchPokemonOutProto",st.send_reflection,st.send_method);}
 // One throw with the VGP+ ball and rating. Ratings are requested, not guaranteed outcomes.
 void throw_ball(){
- if(encounter_screen_open()){
-  st.enc_handled.erase(st.enc_id);
-  finish_encounter("waiting","Research catches wait for the encounter screen to close");
-  return;
- }
  const int ball=available_ball(st.ball.ball);if(!ball){enc_done("Out of balls after "+std::to_string(st.throws)+" throws",false);return;}
  Root rpc;void *send=catch_sender(rpc);
  Root request(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","CatchPokemonProto")));require(bool(request),"request allocation");call(request.get(),".ctor");
@@ -713,6 +735,10 @@ void step(uint64_t tid){
  if(text(call(st.player.get(),"get_PlayerId"))!=st.account){st=State{};return;}
  std::vector<Snap> snaps,story_snaps;const auto c=config();scan_needs=Needs{};const int need_tasks=c.valid?c.tasks&(pgr_research::kTaskThrow|pgr_research::kTaskBerry):0;
  st.evolution_scan=0;
+ if(c.valid&&c.catch_encounters&&!original_load){
+  try{install_reward_hook();}
+  catch(const Failure &e){status("error",e.where);}
+ }
  const auto quests=field_research(snaps,need_tasks);
  wild_wanted.clear();
  // Story research is read apart from field research: a layout surprise there must not stop field research.
@@ -764,7 +790,7 @@ void step(uint64_t tid){
  st.claims_waiting=claims_wait;
  // A waiting reward encounter of story research goes first: the game refuses that research's next claim
  // until it is caught.
- if(c.catch_encounters&&begin_encounter(false,true))return;
+ if(c.catch_encounters&&original_load&&begin_encounter(false,true))return;
  // Then story research: one met part or finished page at a time, never while the game is completing a reward.
  if(c.story&&!claims_wait&&st.active>=0&&st.completed>=0)
   for(size_t i=0;i<stories.size();++i){
@@ -788,7 +814,7 @@ void step(uint64_t tid){
   }
  // Then the waiting research encounters, one at a time. VGP may run alongside: the caught
  // Pokemon waits for the shared transfer slot to be free.
- if(c.catch_encounters)begin_encounter(true,false);
+ if(c.catch_encounters&&original_load)begin_encounter(true,false);
 }
 }  // namespace
 void pgr_research_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
@@ -836,4 +862,4 @@ extern "C" void pgr_research_wild_seen(void *map_pokemon){
  }catch(const Failure &e){if(st.snapping)finish_snapshot(false,e.where);}
  catch(...){st.promise.reset();st.snapping=false;st.snap_wild=false;}
 }
-void pgr_research_stop(){if(owner&&owner!=uint64_t(gettid()))return;if(!busy){st.evolution_scan=0;st.promise.reset();st.pending=pgr_research::NONE;st.snapping=false;st.enc=E_IDLE;st.encounter.reset();st.catch_response.reset();}}
+void pgr_research_stop(){if(owner&&owner!=uint64_t(gettid()))return;if(!busy){owner=0;st.evolution_scan=0;st.promise.reset();st.pending=pgr_research::NONE;st.snapping=false;st.enc=E_IDLE;st.encounter.reset();st.catch_response.reset();}}
