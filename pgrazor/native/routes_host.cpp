@@ -215,6 +215,7 @@ const char *action_code_name(uint32_t act) {
     case PGR_RG_START:    return "start";
     case PGR_RG_COMPLETE: return "complete";
     case PGR_RG_PAUSE:    return "pause";
+    case PGR_RG_RESUME:   return "resume";
     default:              return "";
   }
 }
@@ -495,6 +496,7 @@ ParsedCommand parse_command_json(const char *json, uint32_t len) {
           else if (act == "start") { action_valid = true; action_val = PGR_RG_START; }
           else if (act == "complete") { action_valid = true; action_val = PGR_RG_COMPLETE; }
           else if (act == "pause") { action_valid = true; action_val = PGR_RG_PAUSE; }
+          else if (act == "resume") { action_valid = true; action_val = PGR_RG_RESUME; }
           else { action_valid = false; action_val = 0; }
         } else {
           if (!sc.skip_value()) { out.reason_code = PGR_RH_REASON_BAD_JSON; return out; }
@@ -557,11 +559,11 @@ ParsedCommand parse_command_json(const char *json, uint32_t len) {
     out.reason_code = PGR_RH_REASON_BAD_ID;
     return out;
   }
-  if (rev_seen && !rev_valid) {
+  if ((rev_seen && !rev_valid) || (action_val == PGR_RG_RESUME && !rev_seen)) {
     out.reason_code = PGR_RH_REASON_BAD_REVERSED;
     return out;
   }
-  if ((action_val == PGR_RG_START || action_val == PGR_RG_COMPLETE) && !id_seen) {
+  if ((action_val == PGR_RG_START || action_val == PGR_RG_COMPLETE || action_val == PGR_RG_RESUME) && !id_seen) {
     out.reason_code = PGR_RH_REASON_ID_REQUIRED;
     return out;
   }
@@ -1344,6 +1346,7 @@ bool init_metadata_and_leaves(uint64_t tid, std::string *err_reason) {
   acfg.m_start = const_cast<void *>(meta_out.methods[find_method_idx("start")]);
   acfg.m_confirmComplete = const_cast<void *>(meta_out.methods[find_method_idx("confirmComplete")]);
   acfg.m_pause = const_cast<void *>(meta_out.methods[find_method_idx("pause")]);
+  acfg.m_resume = const_cast<void *>(meta_out.methods[find_method_idx("resume")]);
   acfg.m_requestNearby = const_cast<void *>(meta_out.methods[find_method_idx("requestNearby")]);
   acfg.m_ctor = const_cast<void *>(meta_out.constructor);
   acfg.f_playRoute = const_cast<void *>(meta_out.fields[find_field_idx(static_cast<uint32_t>(c_play), "Route")]);
@@ -1884,7 +1887,7 @@ void execute_command(uint64_t tid, const ParsedCommand &cmd) {
     return;
   }
 
-  if (cmd.action == PGR_RG_PAUSE) {
+  if (cmd.action == PGR_RG_PAUSE || cmd.action == PGR_RG_RESUME) {
     if (!g_consumption_handle) {
       emit_action_event(cmd.seq, cmd.action, "error", "awaiting-service");
       return;
@@ -1897,7 +1900,12 @@ void execute_command(uint64_t tid, const ParsedCommand &cmd) {
     req.generation = act->generation();
     req.service_handle = g_consumption_handle;
     req.seq = cmd.seq;
-    req.action = PGR_RA_ACT_PAUSE;
+    req.action = cmd.action == PGR_RG_RESUME ? PGR_RA_ACT_RESUME : PGR_RA_ACT_PAUSE;
+    if (cmd.action == PGR_RG_RESUME) {
+      req.reversed = cmd.reversed ? 1u : 0u;
+      req.id_length = cmd.id_len;
+      std::memcpy(req.id, cmd.id_u16, cmd.id_len * sizeof(uint16_t));
+    }
     PgrRoutesActionsOutput out{};
     int status = act->execute(&req, &out);
     if (status == PGR_RA_SUCCESS && out.status == PGR_RA_SUCCESS) {

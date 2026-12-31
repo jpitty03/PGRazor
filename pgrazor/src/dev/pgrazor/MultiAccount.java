@@ -498,7 +498,8 @@ public final class MultiAccount {
                 Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false")), EzDailies.readPassMeters(p),
                 Boolean.parseBoolean(p.getProperty("ezIncludeMaxMegas", "false")),
                 Boolean.parseBoolean(p.getProperty("ezBuddyBattle", "false")),
-                Boolean.parseBoolean(p.getProperty("ezLeaderFast", "false")), EzDailies.readHeading(p)); break;
+                Boolean.parseBoolean(p.getProperty("ezLeaderFast", "false")), EzDailies.readLeaderBattles(p),
+                EzDailies.readHeading(p), EzDailies.readIncenseRoutes(p)); break;
         }
     }
 
@@ -518,10 +519,12 @@ public final class MultiAccount {
         p.setProperty("steps", Integer.toString(mask));
         p.setProperty("incenseBirdAuto", Boolean.toString(Control.incenseBirdAuto()));
         p.setProperty("incenseHeading", Integer.toString(EzDailies.incenseHeading()));
+        p.setProperty("incenseRoutes", Boolean.toString(EzDailies.incenseRoutes()));
         p.setProperty("ezPassMeters", Integer.toString(EzDailies.passMeters()));
         p.setProperty("ezIncludeMaxMegas", Boolean.toString(EzDailies.includeMaxMegas()));
         p.setProperty("ezBuddyBattle", Boolean.toString(EzDailies.buddyBattle()));
         p.setProperty("ezLeaderFast", Boolean.toString(EzDailies.leaderFast()));
+        p.setProperty("ezLeaderBattles", Integer.toString(EzDailies.leaderBattles()));
         return p;
     }
 

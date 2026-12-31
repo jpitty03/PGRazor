@@ -125,8 +125,12 @@ public final class Control {
         gameRoutes.start(count); saveState();
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
+    static GameRoutesController.IncenseWalk startIncenseRoutes(long deadline, double heading) {
+        if (!motionAllowed()) throw new IllegalStateException("Location adapter is not ready");
+        return gameRoutes.startIncense(deadline, heading);
+    }
     public static void tickGameRoutes() {
-        gameRoutes.tick(hostLive()&&canEnable());
+        gameRoutes.tick(hostLive()&&canEnable(), automationMapReady(), OneShotAutomation.birdPausesWalk());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
     }
@@ -320,7 +324,7 @@ public final class Control {
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
     private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
@@ -1416,6 +1420,12 @@ public final class Control {
         startAutoWalkLeg(waypoints,loop);
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
+    /** An explicit speed change must preserve the active route and its owner, including at zero. */
+    static void setWalkSpeed(double kmh) {
+        engine.speed(kmh);
+        saveState();
+        event("walking-speed", kmh + " km/h");
+    }
     public static double cycleWalkSpeed() {
         double[] presets={0,9.3,16,30};double next=0;
         synchronized(engine){for(int i=0;i<presets.length;i++)if(Math.abs(engine.speedKmh-presets[i])<0.001){next=presets[(i+1)%presets.length];break;}engine.speed(next);}
@@ -2062,7 +2072,7 @@ public final class Control {
         if("vgp-max-particles".equals(kind)){  // a line with no message is only logged
             try{String message=new org.json.JSONObject(detail).optString("message","");if(!message.isEmpty())setVgpStatus(message);}catch(Exception ignored){}
         }
-        if("buddy-emotion".equals(kind))BuddyEmotionSettings.publish(detail);
+        if("buddy-emotion".equals(kind))detail=BuddyEmotionSettings.publish(detail);
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);
         if("batch-evolution".equals(kind))BatchEvolutionSettings.publish(detail);
         if("gift-batch".equals(kind))GiftBatchSettings.publish(detail);

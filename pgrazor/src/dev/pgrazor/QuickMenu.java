@@ -16,7 +16,6 @@ import android.view.*;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Compact vertical icon+text quick menu toggled by the R launcher (PGSharp-style).
@@ -270,7 +269,7 @@ public final class QuickMenu {
     }
     private void updateWalk() {
         if (walkLabel == null) return;
-        String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
+        String text = WalkingSpeed.label(Control.engine.speedKmh);
         if (!text.contentEquals(walkLabel.getText())) walkLabel.setText(text);
     }
 

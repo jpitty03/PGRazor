@@ -14,7 +14,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
-/** Shared persistent, ordered berry editor: catch berries on the map or in an encounter, and the VGP+ standard berries. */
+/** Shared berry editor for encounters, Autopilot and Shiny Sniper. */
 final class BerryPriorityPicker {
     static final int[] IDS={0,701,703,705,706,708};
     static final String[] NAMES={"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"};
@@ -25,13 +25,17 @@ final class BerryPriorityPicker {
         Source(String title,int[] ids,String[] names,Supplier<String> load,IntPredicate valid,IntConsumer select){
             this.title=title;this.ids=ids;this.names=names;this.load=load;this.valid=valid;this.select=select;
         }
+        Source(String title,String emptyLabel,Supplier<String> load,IntConsumer select){
+            this(title,IDS,NAMES.clone(),load,BerryPriority::validVgpId,select);
+            names[0]=emptyLabel;
+        }
         int[] priority(){return BerryPriority.parse(load.get(),valid);}
         String summary(){
             StringBuilder out=new StringBuilder();
             for(int id:priority())for(int i=1;i<ids.length;i++)if(ids[i]==id){
                 if(out.length()>0)out.append(" \u2192 ");out.append(names[i]);break;
             }
-            return out.length()==0?"Off":out.toString();
+            return out.length()==0?names[0]:out.toString();
         }
     }
     static final Source CATCH=new Source("Berry priority",IDS,NAMES,Control::berryPriority,BerryPriority::validId,Control::selectBerryPriority);

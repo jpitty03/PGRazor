@@ -21,8 +21,13 @@ public final class BerryPriority {
         }
         return out.toString();
     }
-    /** VGP+ standard berries. */
+    /** Berries supported by Autopilot and Shiny Sniper. */
     public static boolean validVgpId(int id) { return id==701||id==703||id==705||id==706||id==708; }
+    /** Missing or malformed local preferences use the feature's empty-list default. */
+    static String standardOrEmpty(String value) {
+        try { parse(value, BerryPriority::validVgpId); return value; }
+        catch (IllegalArgumentException invalid) { return ""; }
+    }
     public static int[] parse(String value) { return parse(value,BerryPriority::validId); }
     public static String select(String current,int id) { return select(current,id,BerryPriority::validId); }
     public static int[] parse(String value,IntPredicate valid) {
