@@ -31,8 +31,6 @@ final class SettingsPanel {
         void setJoystickVisible(boolean visible);
         /** Open the shared World map (also used by the quick menu). */
         void openMap();
-        /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
-        void editLocation();
         /** Show or dismiss the window that hosts this full-screen panel. */
         void onSettingsVisibilityChanged(boolean visible);
         /** Set system bar icons on whichever window currently hosts settings. */
@@ -531,7 +529,7 @@ final class SettingsPanel {
         locationSwitch=switchRow(core,"Location spoofing");locationSwitch.setChecked(Control.desiredEnabled());
         locationSwitch.setOnCheckedChangeListener((v,checked)->{if(checked==Control.desiredEnabled())return;host.releaseJoystick(true);if(!checked)stopTravelAutomation();Control.setLocationSpoofing(checked);host.refresh();});
         steeringStatus = caption(core, "Joystick follows the camera");
-        travel(core, "Coordinates & speed", host::editLocation);
+        travel(core, "Walking speed", () -> WalkingSpeedDialog.show(activity, host::refresh));
         launch(core, "World map", host::openMap);
         joystickSwitch = switchRow(core, "Show joystick"); joystickSwitch.setChecked(Control.joystickVisible());
         joystickSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.joystickVisible())return; host.setJoystickVisible(checked); });
@@ -1646,7 +1644,7 @@ final class SettingsPanel {
     private void refreshLocationStatus() {
         if(uiScale!=null)set(uiScale,"Overlay scale: "+Control.uiScalePercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));
-        set(speedReadout,String.format(Locale.US,"%.1f km/h",Control.engine.speedKmh));
+        set(speedReadout,WalkingSpeed.label(Control.engine.speedKmh));
         if(statsCard!=null)statsCard.refresh(false);
         MotionEngine.RouteProgress route=Control.engine.routeProgress();
         locationSwitch.setChecked(Control.desiredEnabled());

@@ -2,7 +2,7 @@
 
 ## What does Auto-walk do?
 
-Auto-walk moves your avatar between nearby PokéStops and Gyms or along a GPX route you import or save. Open Auto-walk, choose how many stops to visit or pick a route, then press Start. It uses your current walking speed, so if speed is zero it pauses until you resume with the walking icon.
+Auto-walk moves your avatar between nearby PokéStops and Gyms or along a GPX route you import or save. Open Auto-walk, choose how many stops to visit or pick a route, then press Start. You can change speed mid-route with the walking icon or the slider and number field in **Settings → Location & Map → Walking speed**.
 
 ## How do the nearby options work?
 
