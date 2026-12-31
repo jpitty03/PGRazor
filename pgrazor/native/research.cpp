@@ -131,13 +131,14 @@ Throw throw_settings(){
 }
 bool keep_all(){auto tr=transport();int v=0;return tr&&tr->get_bool(35,&v)==0&&v==1;}
 enum Encounter {E_IDLE,E_BEGIN,E_CATCH,E_TRANSFER};
+enum class RewardHandling {Automatic,Manual};
 constexpr int kMaxThrows=12;constexpr uint64_t kTransferMs=20000;
 struct State {
  Root quests,rpc,i18n,player;std::string account;
  Encounter enc=E_IDLE;Root encounter,catch_response,pokemon_bag,send_reflection;void *send_method=nullptr;
  std::string enc_id;uint64_t enc_pokemon=0;int throws=0;Throw ball;
  std::set<std::string> blocked;bool enc_story=false;  // claims refused until a reward encounter is caught
- std::set<std::string> enc_handled;  // waiting encounters already attempted; never attempted twice
+ std::map<std::string,RewardHandling> reward_handling;
  int challenge=-1,active=-1,completed=-1;
  pgr_research::EvolutionGate evolutions;uint64_t evolution_scan=0;
  std::string story_dump,pending_what;bool snapping=false,story_failed=false,snap_wild=false;
@@ -156,10 +157,18 @@ using LoadReward=bool(*)(void*,void*,int32_t,NullableEncounterType,int32_t,const
 LoadReward original_load=nullptr;
 int pokemon_reward=0,tutorial_encounter=0;
 
+bool manual_reward(void *quest){
+ if(!quest||st.reward_handling.empty())return false;
+ try{
+  const auto it=st.reward_handling.find(text(quest));
+  return it!=st.reward_handling.end()&&it->second==RewardHandling::Manual;
+ }catch(const Failure &e){status("error",e.where);return true;}
+}
+
 bool load_reward(void *service,void *quest,int32_t reward,NullableEncounterType encounter,int32_t origin,const void *method_info){
  if(owner==uint64_t(gettid())&&reward==pokemon_reward&&(!encounter.has_value||encounter.value!=tutorial_encounter)){
   const auto c=config();
-  if(c.valid&&c.catch_encounters){
+  if(c.valid&&c.catch_encounters&&!manual_reward(quest)){
    st.next_scan=0;
    status("waiting","Catching research reward in the background");
    return false;
@@ -623,7 +632,8 @@ Root waiting_encounters(){
 void enc_done(const std::string &message,bool ok){
  // With the reward caught, the claims the game refused meanwhile are asked again.
  // Its research can hand out another encounter under the same quest id, so the id is free again.
- if(ok&&st.enc_story){for(const auto &key:st.blocked)st.handled.erase(key);st.blocked.clear();st.enc_handled.erase(st.enc_id);}
+ if(ok&&st.enc_story){for(const auto &key:st.blocked)st.handled.erase(key);st.blocked.clear();st.reward_handling.erase(st.enc_id);}
+ if(!ok)st.reward_handling[st.enc_id]=RewardHandling::Manual;
  st.enc_story=false;
  st.promise.reset();st.encounter.reset();st.catch_response.reset();st.enc=E_IDLE;st.throws=0;
  status(ok?"caught":"error",message);st.next_action=clock_ms()+kGapMs;st.next_scan=0;
@@ -641,17 +651,18 @@ bool begin_encounter(bool field_rewards,bool story_rewards){
  Root list=waiting_encounters();if(!list)return false;const int n=count(list.get(),50);
  for(int i=0;i<n;i++){
   Root e=item(list.get(),i);require(e&&class_name(e.get())=="QuestPokemonEncounterProto","Encounter identity");
-  const std::string id=text(object_field(e.get(),"QuestId","System.String"));if(id.empty()||st.enc_handled.count(id))continue;
+  const std::string id=text(object_field(e.get(),"QuestId","System.String"));if(id.empty()||st.reward_handling.count(id))continue;
   void *k=nullptr;const int type=enum_field(e.get(),"EncounterType","Holoholo.Rpc.EncounterType",&k);
   const bool of_story=type!=literal(k,"ChallengeQuest");
   if(of_story){if(!story_rewards||literal_name(k,type)=="TutorialEncounter")continue;}
   else if(!field_rewards)continue;
   Root pokemon(object_field(e.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));require(bool(pokemon),"Encounter Pokemon");
   st.ball=throw_settings();if(!available_ball(st.ball.ball)){status("error","No Poké, Great or Ultra Balls left; encounters wait");st.next_action=clock_ms()+kRetryMs*6;return false;}
-  st.enc_handled.insert(id);st.enc_id=id;st.enc_pokemon=field<uint64_t>(pokemon.get(),PGR_GAME_SHARED_METADATA_CPP_H_DET_ID_NAME,"System.UInt64");require(st.enc_pokemon!=0,"Encounter id");
+  st.reward_handling.emplace(id,RewardHandling::Automatic);st.enc_id=id;st.enc=E_BEGIN;
+  st.enc_pokemon=field<uint64_t>(pokemon.get(),PGR_GAME_SHARED_METADATA_CPP_H_DET_ID_NAME,"System.UInt64");require(st.enc_pokemon!=0,"Encounter id");
   st.encounter=std::move(e);st.throws=0;st.enc_story=of_story;
   void *args[]={st.encounter.get()};st.promise=Root(call(st.rpc.get(),"BeginQuestEncounter",1,args));require(bool(st.promise),"Encounter outcome unknown; not retried");
-  st.enc=E_BEGIN;st.since=clock_ms();++st.actions;return true;
+  st.since=clock_ms();++st.actions;return true;
  }
  return false;
 }
