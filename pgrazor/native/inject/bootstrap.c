@@ -77,28 +77,39 @@ static void note(JNIEnv *env, const char *message) {
                                 (*env)->NewStringUTF(env, message));
 }
 
-/* Diagnostic trail. The report struct is only readable by whoever injected us (and the
-   injector reads it before this thread even runs), so every JVM-resolution step also lands
-   in a log file a developer can pull afterwards. Best-effort: failures are ignored. */
+/* Diagnostic trail, gated behind the same "debug" marker file the Java side uses for
+   entry.log/trace.log: a normal injection writes no log at all, so nothing in a
+   world-readable folder advertises what we are doing. The marker lives under the game's
+   data dir, which only the game and root can read. */
+static int g_log_enabled = -1;
+static int logging_enabled(void) {
+    if (g_log_enabled < 0) {
+        char marker[600];
+        const char *base = g_data_dir[0] ? g_data_dir : "/data/data/com.nianticlabs.pokemongo";
+        snprintf(marker, sizeof(marker), "%s/code_cache/pgrazor-root/debug", base);
+        g_log_enabled = access(marker, F_OK) == 0 ? 1 : 0;
+    }
+    return g_log_enabled;
+}
+
+/* Best-effort: failures are ignored. Logs land in the game's own cache, not in
+   /data/local/tmp, so a stray log file is never world-writable or tamperable. */
 static void blog(const char *fmt, ...) {
+    if (!logging_enabled()) return;
     char line[512];
     va_list ap;
     va_start(ap, fmt);
     int len = vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
     if (len <= 0) return;
-    static const char *const paths[] = {
-        "/data/data/com.nianticlabs.pokemongo/cache/pgrazor-bootstrap.log",
-        "/data/data/com.nianticlabs.pokemongo/cache/pgrazor/bootstrap.log",
-        "/data/local/tmp/pgrazor-bootstrap.log",
-    };
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-        int fd = open(paths[i], O_WRONLY | O_CREAT | O_APPEND, 0600);
-        if (fd >= 0) {
-            ssize_t written = write(fd, line, (size_t)len);
-            (void)written;
-            close(fd);
-        }
+    char path[600];
+    const char *base = g_data_dir[0] ? g_data_dir : "/data/data/com.nianticlabs.pokemongo";
+    snprintf(path, sizeof(path), "%s/cache/pgrazor-bootstrap.log", base);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd >= 0) {
+        ssize_t written = write(fd, line, (size_t)len);
+        (void)written;
+        close(fd);
     }
 }
 
@@ -421,37 +432,24 @@ static void bootstrap_thread(void *unused) {
     jstring data_dir = (*env)->NewStringUTF(env, g_data_dir);
     jmethodID external = (*env)->GetStaticMethodID(env, entry, "startExternal",
         "([B[BLjava/lang/String;Ljava/lang/ClassLoader;)V");
-    /* GetStaticMethodID leaves a *pending* NoSuchMethodError on the JNI stack when the method is
-     * absent. The official module dex (v0.3.29) predates startExternal and only carries the
-     * Zygisk-style start(), so without clearing it here the stale exception poisons the start()
-     * fallback below: the fallback runs but the final ExceptionCheck swallows the old error and
-     * the mod never initializes. Clear it so the fallback executes cleanly. */
+    /* Clear the pending NoSuchMethodError GetStaticMethodID leaves when the method is
+     * absent, so the failure report below stays clean. */
     if (!external && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    if (external) {
-        blog("invoking RootedEntry.startExternal game_loader=%p\n", (void *)game_loader);
-        (*env)->CallStaticVoidMethod(env, entry, external, dex_array, payload_array, data_dir,
-                                     game_loader);
-        if ((*env)->ExceptionCheck(env)) {
-            dump_exception(env, "startExternal");
-            snprintf(g_report.detail, sizeof(g_report.detail), "startExternal threw (see log)");
-        } else {
-            blog("startExternal returned cleanly\n");
-        }
+    if (!external) {
+        /* Our staged dex always carries startExternal; a dex without it is an older module
+         * build that predates the ptrace path and is not supported here. */
+        snprintf(g_report.detail, sizeof(g_report.detail),
+                 "RootedEntry.startExternal missing; staged dex predates ptrace support");
+        return;
+    }
+    blog("invoking RootedEntry.startExternal game_loader=%p\n", (void *)game_loader);
+    (*env)->CallStaticVoidMethod(env, entry, external, dex_array, payload_array, data_dir,
+                                 game_loader);
+    if ((*env)->ExceptionCheck(env)) {
+        dump_exception(env, "startExternal");
+        snprintf(g_report.detail, sizeof(g_report.detail), "startExternal threw (see log)");
     } else {
-        jmethodID plain = (*env)->GetStaticMethodID(env, entry, "start",
-            "([B[BLjava/lang/String;)V");
-        if (!plain) {
-            snprintf(g_report.detail, sizeof(g_report.detail), "RootedEntry.start not found");
-            return;
-        }
-        blog("invoking RootedEntry.start\n");
-        (*env)->CallStaticVoidMethod(env, entry, plain, dex_array, payload_array, data_dir);
-        if ((*env)->ExceptionCheck(env)) {
-            dump_exception(env, "start");
-            snprintf(g_report.detail, sizeof(g_report.detail), "start threw (see log)");
-        } else {
-            blog("start returned cleanly\n");
-        }
+        blog("startExternal returned cleanly\n");
     }
     blog("bootstrap invocation returned\n");
     note(env, "bootstrap complete");

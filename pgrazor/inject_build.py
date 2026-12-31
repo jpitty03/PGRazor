@@ -1,8 +1,8 @@
 """Compile the standalone-injector natives (injector binary + bootstrap .so) per ABI.
 
 Mirrors native_build.py's loader flow: sources fingerprinted, output cached under
-build/inject-cache/<fingerprint>/<abi>/. Used by rooted.py when packaging the NoZygisk
-installer, and standalone for fast rebuilds.
+build/inject-cache/<fingerprint>/<abi>/. Run it standalone for fast rebuilds; the
+packaging wiring that calls it from the installer build lands with that PR.
 """
 import hashlib
 import platform
