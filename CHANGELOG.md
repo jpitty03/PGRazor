@@ -11,6 +11,7 @@
 
 ### Improvements & fixes
 
+- **Auto-Raid** checks for the bonus encounter before treating a raid as lost. If the result stays unclear, multi-account runs pause on the current account for manual review.
 - **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.
 - **Auto-walk** plans nearby loops from the first lap, including the return to the first stop, to reduce backtracking.
 - **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.
