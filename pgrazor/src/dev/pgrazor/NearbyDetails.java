@@ -61,8 +61,13 @@ final class NearbyDetails {
             public void run() {
                 if (!detail.isShowing()) return;
                 long time = System.currentTimeMillis();
-                NearbyItem live = NearbyResults.resolve(feeds.view(), session, item, feeds.show(), feeds.minIv(), time);
+                NearbyItem live = feeds.resolve(session, item);
                 boolean valid = live != null;
+                if (!valid && rocket != null) {
+                    toast(activity, "This result is no longer current. Check Nearby again.");
+                    detail.dismiss();
+                    return;
+                }
                 map.setEnabled(valid); walk.setEnabled(valid); teleport.setEnabled(valid);
                 if (valid) {
                     String title = feeds.title(live, time);
@@ -71,6 +76,17 @@ final class NearbyDetails {
                     if (image != icon.getTag()) { icon.setImageBitmap(image); icon.setTag(image); }
                     icon.setVisibility(image == null ? View.GONE : View.VISIBLE);
                 } else icon.setVisibility(View.GONE);
+                if (rocket != null) {
+                    NearbyItem.Fort f = live.fort;
+                    String opponent = f.rocket(time);
+                    if (opponent == null) { detail.dismiss(); return; }
+                    String distance = NearbyFeeds.distanceTo(live);
+                    String place = (f.name.isEmpty() ? "" : f.name + " · ") + String.join(", ", f.sources)
+                        + (live.inGame() ? "" : " (not loaded on your game's map)")
+                        + (distance.isEmpty() ? "" : " · " + distance)
+                        + String.format(Locale.US, "\n%.6f, %.6f", live.lat, live.lon);
+                    rocket.update(f.rocketKey, opponent, f.incidentEnd, time, place);
+                }
                 String info = valid ? text(feeds, live, time) : "This result is no longer current. Return to Nearby for the latest sightings.";
                 if (!info.contentEquals(text.getText())) text.setText(info);
                 body.postDelayed(this, 1000);
@@ -87,8 +103,8 @@ final class NearbyDetails {
                 if (!current(activity, session, item, detail)) return;
                 try {
                     AlertDialog m = WorldMapDialog.show(activity, item.lat, item.lon,
-                        (lat, lon) -> { if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
-                        (lat, lon) -> { if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
+                        (lat, lon) -> mapMove(activity, item, session, lat, lon, true),
+                        (lat, lon) -> mapMove(activity, item, session, lat, lon, false));
                     if (m != null) track(children, m);
                 } catch (RuntimeException e) { toast(activity, "Couldn't open the map."); return; }
                 detail.dismiss();
@@ -106,24 +122,15 @@ final class NearbyDetails {
             });
         });
         detail.show();
-        if (rocket != null) {
-            new Runnable() {
-                @Override public void run() {
-                    long at = System.currentTimeMillis();
-                    if (!detail.isShowing() || activity.isDestroyed()) return;
-                    NearbyItem.Fort f = item.fort;
-                    String opponent = f.rocket(at);
-                    if (opponent == null) { detail.dismiss(); return; }
-                    String distance = NearbyFeeds.distanceTo(item);
-                    String place = (f.name.isEmpty() ? "" : f.name + " · ") + String.join(", ", f.sources)
-                        + (item.inGame() ? "" : " (not loaded on your game's map)")
-                        + (distance.isEmpty() ? "" : " · " + distance)
-                        + String.format(Locale.US, "\n%.6f, %.6f", item.lat, item.lon);
-                    rocket.update(f.rocketKey, opponent, f.incidentEnd, at, place);
-                    rocket.postDelayed(this, 1000);
-                }
-            }.run();
-        }
+    }
+
+    /** At dispatch, recheck the original pin, including confirmations opened before expiry. */
+    private static boolean mapMove(Activity activity, NearbyItem item, long session, double lat, double lon, boolean teleport) {
+        if (activity.isFinishing() || activity.isDestroyed()) return false;
+        if (!NearbyResults.mapDestinationAllowed(item, lat, lon, () -> current(activity, session, item, null))) return false;
+        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; }
+        if (teleport) Control.teleport(lat, lon); else Control.walkTo(lat, lon);
+        return true;
     }
 
     private static void track(List<AlertDialog> children, AlertDialog d) {

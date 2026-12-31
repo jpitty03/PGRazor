@@ -19,7 +19,7 @@
 //   * Command JSON parsing (100% parity with routes.js parseCommand), bounded snapshot shaping
 //     (boundSnapshot: <=100 routes, 2..5000 finite points, 256-char names, 500,000-byte JSON budget),
 //     status/discovery cadence, service capture + dica derivation, reward/rating UI dismissal and
-//     completion correlation, and one-shot action execution (discover/start/complete/pause).
+//     completion correlation, and one-shot action execution (discover/start/complete/pause/resume).
 //   * Event & snapshot serialization into both a bounded 64-slot typed pull queue (for the thin JS
 //     marshalling adapter) and optional direct Feature 52 (runtime_transport) emission (opcodes 7, 8,
 //     9, 19), plus a Feature 48 (unity_scheduler) PgrUnityWork subscriber entry point.
@@ -176,7 +176,7 @@ struct PgrRoutesHostOptionsOut {
   uint32_t size;        // off 4   == sizeof(PgrRoutesHostOptionsOut)
   int32_t  status_code; // off 8   PgrRoutesHostOptStatus (0 off, 1 rejected, 2 accepted)
   int32_t  reason_code; // off 12  PgrRoutesHostOptReason
-  uint32_t action_code; // off 16  0 none, 1 discover, 2 start, 3 complete, 4 pause
+  uint32_t action_code; // off 16  0 none, 1 discover, 2 start, 3 complete, 4 pause, 5 resume
   uint32_t reserved0;   // off 20  == 0
   uint64_t seq;         // off 24  accepted command seq, else 0
   char     reason[64];  // off 32  NUL-terminated rejection reason

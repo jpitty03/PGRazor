@@ -45,6 +45,14 @@ final class NearbyController {
         for (int i = 1; i < failures && delay < MAX_RETRY_MS; i++) delay *= 2;
         return Math.max(Math.min(delay, MAX_RETRY_MS), Math.max(0, Math.min(retryAfterMs, 3_600_000)));
     }
+    /** A provider's rate limit outlives a discarded sighting/session or temporarily closed dialog. */
+    static final class RateLimit {
+        private long until;
+        void record(long now, int failures, long retryAfterMs) {
+            until = Math.max(until, now + retryDelayMs(failures, retryAfterMs));
+        }
+        boolean waiting(long now) { return now < until; }
+    }
     /** A location jump at least this far between two looks is treated as a teleport. */
     static final double TELEPORT_METERS = 300;
     static final double RADIUS_KM = 2;

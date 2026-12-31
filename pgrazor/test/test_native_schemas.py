@@ -38,10 +38,11 @@ class NativeSchemaTests(unittest.TestCase):
     def test_routes_exact_game435_tables(self):
         source = json.dumps(self.routes)
         classes, indices, fields, methods = ROUTES.parse(source)
-        self.assertEqual((len(classes), len(fields), len(methods)), (15, 24, 18))
+        self.assertEqual((len(classes), len(fields), len(methods)), (15, 24, 19))
+        self.assertEqual(methods['resume'], ('consumption', 'ResumeRoute', 'Niantic.Promises.IPromise', 0, None))
         self.assertEqual(list(indices.values()), list(range(15)))
         output = ROUTES.render(source)
-        self.assertEqual(body_digest(output), 'b898e8d74ab14e3b41e83cae6d6f0bcb4894ea0bc236c07cfe0063a632e894aa')
+        self.assertEqual(body_digest(output), '4ea21549d37ea34375c67a635521b2e054cc0fb00eae8009b59355261dcefe09')
         # read_text normalizes line endings so a CRLF checkout of the LF
         # header still matches; raw bytes would differ under core.autocrlf.
         self.assertEqual(output, ROUTES.OUTPUT.read_text(encoding='utf-8'))

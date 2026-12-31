@@ -135,7 +135,7 @@ final class SettingsSearch {
         put(RENAMES, "Priority", "Incubator priority");
 
         put(DESCRIPTIONS, "Location spoofing", "Use the spoofed location instead of the device GPS.");
-        put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
+        put(DESCRIPTIONS, "Walking speed", "Adjust your speed in km/h or set it to zero to pause walking.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
         put(DESCRIPTIONS, "Joystick radius", "Follows overlay scale by default, or set a custom 32 to 96 dp radius.");
@@ -218,7 +218,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
         put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
-        put(DESCRIPTIONS, "Daily Incense Session", "Choose a heading and walk while Daily Adventure Incense is active.");
+        put(DESCRIPTIONS, "Daily Incense Session", "Walk nearby Routes or follow a heading during Daily Adventure Incense.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
@@ -277,14 +277,14 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles, or new Pokémon with an unknown origin.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
-        put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");
-        put(SYNONYMS, "World map", "map place search pin route");
+        put(SYNONYMS, "Walking speed", "custom speed kmh slider manual entry pause resume");
+        put(SYNONYMS, "World map", "map place search pin route coordinates lat lon latitude longitude");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
         put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins tagged favorites");
         put(SYNONYMS, "Gym Slotter & Berry Feeder", "defender tag tagged favorites deploy");
-        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure heading direction");
-        put(SYNONYMS, "Daily Incense Session", "adventure walk heading direction compass bearing galarian birds");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure routes heading direction");
+        put(SYNONYMS, "Daily Incense Session", "adventure walk routes fallback heading direction compass bearing galarian birds");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Autoball", "ball by catch chance pokeball great ultra catch rate");
@@ -333,6 +333,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background");
+        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background berry override berries pinap silver candy");
     }
 }

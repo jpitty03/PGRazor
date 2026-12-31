@@ -94,6 +94,11 @@ public final class SettingsSearchTest {
         List<SettingsSearch.Entry> joystick = catalogue.find("movement joystick");
         eq("1", Integer.toString(joystick.size()));
         eq("Show joystick", joystick.get(0).name);
+        catalogue.add("Walking speed", "Location & movement", "Location & Map", 0);
+        catalogue.add("World map", "Location & movement", "Location & Map", 0);
+        eq("Walking speed", single(catalogue.find("custom speed")));
+        eq("Walking speed", single(catalogue.find("kmh slider")));
+        eq("World map", single(catalogue.find("coordinates")));
 
         catalogue.add("Skip cutscenes", "Interface", "Display & Performance", 4);
         eq("Skip cutscenes", single(catalogue.find("stamp rally")));

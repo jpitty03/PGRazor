@@ -311,6 +311,16 @@ public class SettingsBackupRulesTest {
         JSONObject vgpBerries=valid();
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
         for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
+        JSONObject sniperBerries=valid();
+        sniperBerries.getJSONObject("settings").put("smartCatchBerry","706,701").put("berryPriority","701");
+        for(String good:new String[]{"","705","708,705","705,708,706","701,703"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",good);
+            SettingsBackupRules.validate(sniperBerries);
+        }
+        for(String bad:new String[]{"0","707","705,705","705,708,701,706","705,","705, 701","705|706"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",bad);
+            rejects(sniperBerries);
+        }
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
         rejects(valid().put("version",1.5));
         for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));
@@ -352,6 +362,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezBuddyBattle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezLeaderFast","yes");rejects(v);
+        for(String battles:new String[]{"1","3","999"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);SettingsBackupRules.validate(v);}
+        for(String battles:new String[]{"","0","-1","1000","2.5","true"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);rejects(v);}
         v=valid();v.getJSONObject("settings").put("buddyEmotionBattle","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas","1");rejects(v);
@@ -465,6 +477,8 @@ public class SettingsBackupRulesTest {
         for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
+        for(String choice:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("incenseRoutes",choice);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("incenseRoutes","yes");rejects(v);
         for(String angle:new String[]{"-1","0","137","359"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);SettingsBackupRules.validate(v);}
         for(String angle:new String[]{"-2","360","1.5","north"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);rejects(v);}
         for(String meters:new String[]{"0","250","5000"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);SettingsBackupRules.validate(v);}

@@ -34,4 +34,6 @@ Check the active profile’s Auto Transfer switch, IV threshold, and **Always ke
 
 ## How can I change walking speed?
 
-Open **Coordinates & speed** to change your movement speed. The game decides how much distance counts for eggs and other progress. For a distance problem, include your speed, movement mode and the counter you checked.
+Open **Settings → Location & Map → Walking speed**. Drag the slider or type a speed from 0.5 to 100 km/h. Tap **Apply** or the keyboard’s **Done** button to change speed while walking. Set it to 0 to pause, then enter a positive speed to resume the same route. **Cancel** leaves the speed unchanged.
+
+For a new destination, use the **Teleport** shortcut or **World map**. The game decides how much distance counts for eggs and other progress. For a distance problem, include your speed, movement mode and the counter you checked.

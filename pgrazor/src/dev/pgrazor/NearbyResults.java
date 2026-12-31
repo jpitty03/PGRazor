@@ -57,7 +57,13 @@ final class NearbyResults {
 
     /** A position or a recycled row index alone cannot identify a sighting. */
     static boolean sameTarget(NearbyItem a, NearbyItem b) {
-        if (a.kind != b.kind || a.dexId() != b.dexId() || a.lat != b.lat || a.lon != b.lon) return false;
+        if (a.kind != b.kind || a.lat != b.lat || a.lon != b.lon) return false;
+        // Boss identity can legitimately change when an egg hatches. The raid window
+        // and fort, not the initially unknown boss, identify the selected event.
+        if (a.kind == NearbyItem.Kind.RAID) return a.fort != null && b.fort != null
+            && a.fort.type == b.fort.type && !a.fort.id.isEmpty() && a.fort.id.equals(b.fort.id)
+            && a.fort.raidStart == b.fort.raidStart && a.fort.raidEnd == b.fort.raidEnd;
+        if (a.dexId() != b.dexId()) return false;
         if (a.row != null) return b.row != null && Objects.equals(a.row.base.encounterId, b.row.base.encounterId)
             && Objects.equals(a.row.base.form, b.row.base.form) && Objects.equals(a.row.base.costume, b.row.base.costume)
             && Objects.equals(a.row.base.gender, b.row.base.gender);
@@ -66,6 +72,13 @@ final class NearbyResults {
             && Objects.equals(a.feed.gender, b.feed.gender);
         return b.fort != null && a.fort.type == b.fort.type && a.fort.id.equals(b.fort.id)
             && (a.kind != NearbyItem.Kind.ROCKET || a.fort.incident == b.fort.incident);
+    }
+
+    /** The original map pin is a sighting; a genuinely different destination is not. */
+    static boolean mapDestinationAllowed(NearbyItem picked, double lat, double lon,
+                                         java.util.function.BooleanSupplier current) {
+        if (!NearbyData.validPosition(lat, lon)) return false;
+        return picked.lat != lat || picked.lon != lon || current.getAsBoolean();
     }
 
     static NearbyItem resolve(NearbyController.View view, long session, NearbyItem picked, int show, int minIv, long now) {

@@ -65,6 +65,8 @@ public final class OneShotAutomationTest {
         java.util.Properties p=new java.util.Properties();
         EzDailies.read(p);
         require(EzDailies.incenseHeading()==-1,"old settings default to current direction");
+        require(EzDailies.incenseRoutes(),"Routes default on for existing installations");
+        EzDailies.setIncenseRoutes(false);
         for(String bad:new String[]{"-2","360","bad","1.5"}){
             p.setProperty("incenseHeading",bad);
             require(EzDailies.readHeading(p)==-1,"ignore invalid stored heading");
@@ -77,6 +79,7 @@ public final class OneShotAutomationTest {
             EzDailies.read(new java.util.Properties());
             EzDailies.read(p);
             require(EzDailies.incenseHeading()==h,"heading survives settings reload");
+            require(!EzDailies.incenseRoutes(),"heading-only choice survives settings reload");
             for(boolean standalone:new boolean[]{true,false})
                 incenseWalk(standalone,h,-89.7,h==-1?270:h);
         }

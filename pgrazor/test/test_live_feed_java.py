@@ -67,6 +67,20 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
         self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
 
+    def test_nearby_review_dispatch_wiring(self):
+        """Pin the Android callbacks to the tested pure guard and provider throttle."""
+        details = (ROOT / 'src/dev/pgrazor/NearbyDetails.java').read_text(encoding='utf-8')
+        self.assertIn('mapMove(activity, item, session, lat, lon, true)', details)
+        self.assertIn('mapMove(activity, item, session, lat, lon, false)', details)
+        dispatch = details.split('private static boolean mapMove(', 1)[1].split('private static void track(', 1)[0]
+        self.assertLess(dispatch.index('NearbyResults.mapDestinationAllowed'), dispatch.index('Control.teleport'))
+        self.assertIn('() -> current(activity, session, item, null)', dispatch)
+        self.assertRegex(details, r'if \(!valid && rocket != null\) \{[\s\S]*?detail\.dismiss\(\);\s*return;')
+        feeds = (ROOT / 'src/dev/pgrazor/NearbyFeeds.java').read_text(encoding='utf-8')
+        completion = feeds.split('main.post(() -> {', 1)[1]
+        self.assertLess(completion.index('f.rateLimit.record'), completion.index('!Control.nearby.current(token)'))
+        self.assertIn('f.rateLimit.waiting(now)', feeds)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))

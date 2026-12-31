@@ -73,6 +73,7 @@ final class NearbyFeeds {
     private final class Feed {
         final NearbyProvider provider;
         long nextAt;
+        final NearbyController.RateLimit rateLimit = new NearbyController.RateLimit();
         int failures;
         boolean active, refused, inFlight;
         String error;
@@ -185,7 +186,7 @@ final class NearbyFeeds {
             if (view != null && view.feedAges.containsKey(p.name())) viewAt = 0;
             f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return;
         }
-        if (f.refused || (f.nextAt != 0 && now < f.nextAt)) return;
+        if (f.refused || f.rateLimit.waiting(now) || (f.nextAt != 0 && now < f.nextAt)) return;
         List<NearbyData.NativeRow> natives = Control.nearby.nativeRows();
         // A fixture answer is made from the loaded rows, so it waits for them; a networked feed does not.
         if (!p.networked() && natives.isEmpty()) return;
@@ -194,15 +195,18 @@ final class NearbyFeeds {
         f.inFlight = true; f.nextAt = now + NearbyController.FETCH_INTERVAL_MS;
         final long token = Control.nearby.beginFetch();
         worker.execute(() -> {
-            NearbyData.ProviderSnapshot answer = null; String error = null; long retryAfter = 0; boolean refusal = false;
+            NearbyData.ProviderSnapshot answer = null; String error = null; long retryAfter = 0; boolean refusal = false, limited = false;
             try { answer = p.fetch(token, lat, lon, NearbyController.RADIUS_KM, p.networked() ? null : natives,
                 System.currentTimeMillis(), SystemClock.elapsedRealtime()); }
-            catch (NearbyProvider.Failure e) { error = e.getMessage(); retryAfter = e.retryAfterMs; refusal = e.refused(); }
+            catch (NearbyProvider.Failure e) { error = e.getMessage(); retryAfter = e.retryAfterMs; refusal = e.refused(); limited = e.status == 429; }
             catch (Exception e) { error = "unavailable"; }
             final NearbyData.ProviderSnapshot done = answer; final String failed = error;
-            final long wait = retryAfter; final boolean stop = refusal;
+            final long wait = retryAfter; final boolean stop = refusal, rateLimited = limited;
             main.post(() -> {
                 f.inFlight = false;
+                // Retry-After governs the provider, not the old location/session. Keep
+                // that throttle even when the result itself is no longer publishable.
+                if (rateLimited) f.rateLimit.record(SystemClock.elapsedRealtime(), f.failures + 1, wait);
                 if (!f.active || !Control.nearby.current(token)) return;
                 observe();
                 if (token != session || !p.ready()) return;
