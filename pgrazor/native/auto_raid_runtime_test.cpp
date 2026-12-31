@@ -962,6 +962,7 @@ int main() {
     assert(!tick() && world.throws_submitted==0 && world.berries.empty() && world.summary_closed==0);
     assert(t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos && test_roots.empty());
     start_berry_encounter(0);
+    world.encounter_open = false;
     transition_stage(RaidStage::Resolve,test_clock_override_ms);
     test_clock_override_ms+=kResolveTimeoutMs;
     assert(!tick() && t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos);
@@ -1118,6 +1119,36 @@ int main() {
         assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
         assert(!session.gym_return_since_ms && world.modal_confirms == 0 && world.join_presses == 0);
         pgr_auto_raid_stop(tid);
+    }
+    // A stale loss screen must not consume a bonus encounter that is already visible.
+    start_interrupted_battle();
+    world.resolve_open = true;
+    world.resolve_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+    world.encounter_open = true;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
+    assert(world.resolve_polls == 0 && tracker.consecutive_losses == 0);
+    pgr_auto_raid_stop(tid);
+
+    for (int status : {pgr_auto_raid::BATTLE_STATUS_ERROR, pgr_auto_raid::BATTLE_STATUS_QUIT}) {
+        for (bool encounter_arrives : {true, false}) {
+            start_interrupted_battle();
+            world.resolve_open = true;
+            world.resolve_status = status;
+            assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Resolve);
+            assert(world.resolve_open && tracker.consecutive_losses == 0);
+            world.encounter_open = encounter_arrives;
+            world.encounter_shiny = true;
+            if (encounter_arrives) {
+                assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
+                assert(session.boss_shiny);
+                pgr_auto_raid_stop(tid);
+            } else {
+                assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Resolve);
+                assert(!advance_battle(kResolveTimeoutMs));
+                assert(t_events.back().find("\"outcome\":\"unresolved\"") != std::string::npos);
+            }
+            assert(world.exit_calls == 0 && world.join_presses == 0);
+        }
     }
     // Battle, Resolve and negative dialogue checks throttle scene probes between action intervals.
     reset_fixture();g_test_adapter=&g_fake_adapter;

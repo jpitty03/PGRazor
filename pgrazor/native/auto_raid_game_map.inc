@@ -918,7 +918,12 @@ bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
             try { call_obj(gui, "Close", 0); } catch (...) {}
         }
         return true;
-    } else if (raw_status == defeat_val || raw_status == quit_val || raw_status == error_val) {
+    } else if (raw_status == quit_val || raw_status == error_val) {
+        // Neither result confirms a loss. Leave the screen available for the bonus encounter.
+        out_battle_status = raw_status == quit_val ? pgr_auto_raid::BATTLE_STATUS_QUIT
+                                                  : pgr_auto_raid::BATTLE_STATUS_ERROR;
+        return true;
+    } else if (raw_status == defeat_val) {
         out_battle_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
         if (gui_state == 2) {
             try { call_obj(gui, "Close", 0); } catch (...) {}

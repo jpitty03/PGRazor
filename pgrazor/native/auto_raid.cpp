@@ -1121,6 +1121,23 @@ bool take_raid_loss(int battle_status, int64_t now_ms) {
     return true;
 }
 
+bool enter_visible_raid_encounter(int64_t now_ms) {
+    bool shiny = false;
+    int default_ball = 5;
+    if (!adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball))
+        return false;
+    session.boss_shiny = shiny;
+    transition_stage(RaidStage::Encounter, now_ms, "catching",
+                     shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
+    return true;
+}
+
+const char* ambiguous_result_message(int status) {
+    if (status == pgr_auto_raid::BATTLE_STATUS_QUIT) return "Raid result was Quit; waiting for a bonus encounter";
+    if (status == pgr_auto_raid::BATTLE_STATUS_ERROR) return "Raid result was Error; waiting for a bonus encounter";
+    return nullptr;
+}
+
 void step_battle(const TransportPermission& perm, int64_t now_ms) {
     if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
         finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
@@ -1135,19 +1152,16 @@ void step_battle(const TransportPermission& perm, int64_t now_ms) {
     session.last_step_ms = now_ms;
     PGR_SCOPE("raid_battle");
 
+    if (enter_visible_raid_encounter(now_ms)) return;
+
     int battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
     bool advanced = false;
     if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
-        transition_stage(RaidStage::Resolve, now_ms, "rewards", "Raid battle finished; resolving outcome");
+        const char* ambiguous = ambiguous_result_message(battle_status);
+        transition_stage(RaidStage::Resolve, now_ms, "rewards",
+                         ambiguous ? ambiguous : "Raid battle finished; resolving outcome");
+        if (ambiguous) return;
         if (!take_raid_loss(battle_status, now_ms)) step_resolve(now_ms);
-        return;
-    }
-
-    bool shiny = false;
-    int default_ball = 5;
-    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
-        session.boss_shiny = shiny;
-        transition_stage(RaidStage::Encounter, now_ms, "catching", "Entered raid bonus catch encounter");
         return;
     }
 
@@ -1185,11 +1199,12 @@ bool tap_invasion_dialogue(int64_t now_ms) {
 }
 
 void step_resolve(int64_t now_ms) {
-    if (tap_invasion_dialogue(now_ms)) return;
     if (now_ms - session.stage_started_ms >= kResolveTimeoutMs) {
-        finish_session("error", "Raid rewards did not finish; check the game before restarting");
+        if (enter_visible_raid_encounter(now_ms)) return;
+        finish_session("error", "Raid rewards did not finish; check this account for a bonus encounter");
         return;
     }
+    if (tap_invasion_dialogue(now_ms)) return;
     if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kActionStepMs) {
         maybe_emit_heartbeat(now_ms);
         return;
@@ -1197,14 +1212,7 @@ void step_resolve(int64_t now_ms) {
     session.last_step_ms = now_ms;
     PGR_SCOPE("raid_resolve");
 
-    bool shiny = false;
-    int default_ball = 5;
-    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
-        session.boss_shiny = shiny;
-        transition_stage(RaidStage::Encounter, now_ms, "catching",
-                         shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
-        return;
-    }
+    if (enter_visible_raid_encounter(now_ms)) return;
 
     int battle_status = pgr_auto_raid::BATTLE_STATUS_UNSET;
     bool advanced = false;
@@ -1213,6 +1221,13 @@ void step_resolve(int64_t now_ms) {
         return;
     }
 
+    if (const char* ambiguous = ambiguous_result_message(battle_status)) {
+        if (session.last_message != ambiguous)
+            emit_status(session.command.token, "rewards", ambiguous, tracker.completed_raids);
+        else
+            maybe_emit_heartbeat(now_ms);
+        return;
+    }
     if (take_raid_loss(battle_status, now_ms)) return;
     if (advanced) {
         session.resolve_confirmed = true;
