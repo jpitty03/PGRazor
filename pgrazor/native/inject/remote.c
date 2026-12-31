@@ -11,7 +11,9 @@
 #include <sys/ptrace.h> /* ptrace() declarations (bionic) */
 #include <dirent.h>     /* opendir/readdir: /proc scan for the game's main process */
 
-#include <asm/hwcap.h>
+#if defined(__aarch64__)
+#include <asm/hwcap.h> /* HWCAP_SVE / HWCAP2_SME for the optional vector regsets */
+#endif
 #include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -180,15 +182,18 @@ static int read_mappings(pid_t pid, const char *library, Mapping *out, size_t ma
     return (int)found;
 }
 
-static int resolve_local(pid_t pid, const char *library, const char *symbol, uint64_t *address) {
-    Mapping maps[64];
-    int count = read_mappings(pid, library, maps, sizeof(maps) / sizeof(maps[0]));
-    if (count < 1) { errno = ENOENT; return -1; }
-    int fd = open(maps[0].path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+/* The file-relative value of a STT_FUNC symbol in one on-disk library, or -1 when the file is
+ * the wrong ELF class/architecture, cannot be read, or lacks the symbol. The arch check matters
+ * on the emulator: an x86_64 game process also maps a translated-ARM libc.so under the same
+ * basename, and only the copy whose e_machine matches this injector holds callable code. */
+static int symbol_value_in_file(const char *path, const char *symbol, uint64_t *value) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return -1;
     Elf64_Ehdr header;
     if (read(fd, &header, sizeof(header)) != sizeof(header) || memcmp(header.e_ident, ELFMAG, SELFMAG)
-        || header.e_ident[EI_CLASS] != ELFCLASS64 || header.e_machine != EM_AARCH64) { close(fd); errno = ENOEXEC; return -1; }
+        || header.e_ident[EI_CLASS] != ELFCLASS64 || header.e_machine != ARCH_ELF_MACHINE) {
+        close(fd); errno = ENOEXEC; return -1;
+    }
     Elf64_Shdr *sections = NULL;
     if (header.e_shoff && header.e_shnum) {
         sections = calloc(header.e_shnum, sizeof(*sections));
@@ -202,8 +207,9 @@ static int resolve_local(pid_t pid, const char *library, const char *symbol, uin
             if (symtab->sh_link < header.e_shnum) strtab = &sections[symtab->sh_link];
         }
     }
-    if (!symtab || !strtab || !symtab->sh_size) { free(sections); close(fd); errno = ENOENT; return -1; }
-    if (!symtab->sh_entsize) { free(sections); close(fd); errno = ENOENT; return -1; }
+    if (!symtab || !strtab || !symtab->sh_size || !symtab->sh_entsize) {
+        free(sections); close(fd); errno = ENOENT; return -1;
+    }
     size_t sym_count = symtab->sh_size / symtab->sh_entsize;
     Elf64_Sym *symbols = calloc(sym_count ? sym_count : 1, sizeof(*symbols));
     char *strings = calloc(strtab->sh_size ? strtab->sh_size : 1, 1);
@@ -212,25 +218,41 @@ static int resolve_local(pid_t pid, const char *library, const char *symbol, uin
         || pread(fd, strings, strtab->sh_size, strtab->sh_offset) <= 0) {
         free(symbols); free(strings); free(sections); close(fd); errno = EIO; return -1;
     }
-    uint64_t value = 0;
     int found = -1;
     for (size_t i = 0; i < sym_count; i++) {
         if (ELF64_ST_TYPE(symbols[i].st_info) != STT_FUNC || !symbols[i].st_value) continue;
         if (strcmp(strings + symbols[i].st_name, symbol)) continue;
-        value = symbols[i].st_value;
+        *value = symbols[i].st_value;
         found = 0; break;
     }
     free(symbols); free(strings); free(sections); close(fd);
-    if (found) { errno = ENOENT; return -1; }
-    /* Anchor the bias at a mapping that contains the ELF header (offset 0), then require the
-     * resolved address to fall inside an executable mapping of the same file. Anti-tamper
-     * read-only decoy copies share the library file but can never host callable code. */
+    if (found) errno = ENOENT;
+    return found;
+}
+
+static int resolve_local(pid_t pid, const char *library, const char *symbol, uint64_t *address) {
+    Mapping maps[64];
+    int count = read_mappings(pid, library, maps, sizeof(maps) / sizeof(maps[0]));
+    if (count < 1) { errno = ENOENT; return -1; }
+    /* A library's basename can name more than one on-disk file in the same process (the emulator's
+     * ARM and x86_64 libc.so; anti-tamper read-only decoys). Try each distinct path, keep the one
+     * whose ELF matches this injector's architecture and carries the symbol, and anchor the bias
+     * only on mappings of that same path. */
     for (int i = 0; i < count; i++) {
-        if (maps[i].offset) continue;
-        uint64_t candidate = maps[i].start + value;
-        for (int j = 0; j < count; j++) {
-            if (maps[j].perms[2] != 'x') continue;
-            if (candidate >= maps[j].start && candidate < maps[j].end) { *address = candidate; return 0; }
+        int seen = 0;
+        for (int p = 0; p < i; p++) if (!strcmp(maps[p].path, maps[i].path)) { seen = 1; break; }
+        if (seen) continue;
+        uint64_t value = 0;
+        if (symbol_value_in_file(maps[i].path, symbol, &value)) continue;
+        /* Anchor the bias at a mapping of this file that contains the ELF header (offset 0), then
+         * require the resolved address to fall inside an executable mapping of the same file. */
+        for (int a = 0; a < count; a++) {
+            if (maps[a].offset || strcmp(maps[a].path, maps[i].path)) continue;
+            uint64_t candidate = maps[a].start + value;
+            for (int x = 0; x < count; x++) {
+                if (maps[x].perms[2] != 'x' || strcmp(maps[x].path, maps[i].path)) continue;
+                if (candidate >= maps[x].start && candidate < maps[x].end) { *address = candidate; return 0; }
+            }
         }
     }
     errno = ENOEXEC;
@@ -293,23 +315,22 @@ static int quiescent_syscall(uint64_t number) {
         ;
 }
 
-/* Best-effort read of the regset that carries the in-flight syscall number; a thread blocked
- * in epoll_pwait/nanosleep et al. reports it. */
+/* Best-effort read of the in-flight syscall number; a thread blocked in epoll_pwait/nanosleep
+ * et al. reports it. The CPU-specific source (arm64 regset, x86_64 orig_rax) is in remote_arch.h. */
 static int read_syscall_number(pid_t pid, int *number) {
-    struct iovec data = {number, sizeof(*number)};
-    if (ptrace(PTRACE_GETREGSET, pid, (void *)NT_ARM_SYSTEM_CALL, &data)) return -1;
-    return data.iov_len == sizeof(*number) ? 0 : -1;
+    return arch_inflight_syscall(pid, number);
 }
 
-static int read_registers(pid_t pid, struct user_pt_regs *regs) {
+static int read_registers(pid_t pid, arch_gpr_t *regs) {
     struct iovec data = {regs, sizeof(*regs)};
     return ptrace(PTRACE_GETREGSET, pid, (void *)NT_PRSTATUS, &data) ? -1 : 0;
 }
 
+#if defined(__aarch64__)
 /* Optional vector regsets (SVE / SSVE / ZA) are captured only when the running CPU exposes
  * the matching feature; older kernels fail the read with EIO/EINVAL and are skipped. The
  * captured state is recorded in vector_state so trace_close() restores exactly what was
- * saved, and the injector's report can state what was protected. */
+ * saved, and the injector's report can state what was protected. arm64 only. */
 static int save_vector(PgrazorTrace *trace, int note, unsigned char **output, size_t *bytes) {
     int kind = note == NT_ARM_SVE ? 0 : note == NT_ARM_SSVE ? 1 : 2;
     unsigned long available = getauxval(note == NT_ARM_SVE ? AT_HWCAP : AT_HWCAP2);
@@ -346,6 +367,7 @@ static int save_vector(PgrazorTrace *trace, int note, unsigned char **output, si
     *output = buffer; *bytes = header.size;
     return 0;
 }
+#endif /* __aarch64__ */
 
 /* Walk the stopped main thread to a quiescent syscall boundary before its registers are
  * saved, so the save point is never captured mid-signal. Returns 0 on a quiescent (or
@@ -402,14 +424,15 @@ static int syscall_boundary(PgrazorTrace *trace) {
             trace->boundary = PGRazor_BOUNDARY_SKIPPED;
             return 1;
         }
-        struct user_pt_regs initial;
+        arch_gpr_t initial;
         if (read_registers(trace->pid, &initial)) return -1;
         if (info.op == PTRACE_SYSCALL_INFO_ENTRY) {
             awaiting = quiescent_syscall(info.entry.nr) ? (int)info.entry.nr : -1;
         } else if (info.op == PTRACE_SYSCALL_INFO_EXIT) {
             /* -ERESTARTSYS..-ERESTART_RESTARTBLOCK means the syscall will be restarted, so
              * the thread is not yet quiescent at this boundary. */
-            if (awaiting >= 0 && !((int64_t)initial.regs[0] <= -512 && (int64_t)initial.regs[0] >= -516)) {
+            int64_t syscall_ret = arch_syscall_ret(&initial);
+            if (awaiting >= 0 && !(syscall_ret <= -512 && syscall_ret >= -516)) {
                 trace->boundary = PGRazor_BOUNDARY_QUIESCENT;
                 return 0;
             }
@@ -467,11 +490,24 @@ int pgrazor_trace_open(PgrazorTrace *trace, pid_t pid, uint64_t ticks, int seize
         if (ptrace(PTRACE_SETOPTIONS, pid, NULL, (void *)(uintptr_t)PTRACE_O_TRACESYSGOOD)) return -1;
     }
     trace->stopped = 1;
-    if (syscall_boundary(trace) < 0) return -1; /* fatal; 1 = skipped, save point taken as-is */
+    /* Walk to a quiescent syscall boundary when the kernel offers the machinery. A hard failure
+       here is only fatal when the tracee has exited; otherwise the thread is already sitting at a
+       clean ptrace group-stop (SEIZE+INTERRUPT / the attach SIGSTOP), which is itself a valid save
+       point, so degrade to "taken as-is" rather than abandon the injection. Some emulator kernels
+       expose neither PTRACE_GET_SYSCALL_INFO nor reliable single-stepping. */
+    if (syscall_boundary(trace) < 0) {
+        if (trace->exited) return -1;
+        /* Every non-exit failure leaves the thread stopped (a resume that failed never ran, and a
+           resume that ran is handled as a skip inside the walk), but the flag may have been cleared
+           just before the failed resume: assert it so the SAVE_REGS read and later calls proceed. */
+        trace->stopped = 1;
+        trace->boundary = PGRazor_BOUNDARY_SKIPPED;
+    }
     trace->stage = "SAVE_REGS";
-    struct user_pt_regs initial;
+    arch_gpr_t initial;
     if (read_registers(pid, &initial)) return -1;
     trace->original = initial;
+#if defined(__aarch64__)
     struct user_fpsimd_state fp;
     struct iovec vector = {&fp, sizeof(fp)};
     if (!ptrace(PTRACE_GETREGSET, pid, (void *)NT_ARM_PRFPREG, &vector)) {
@@ -479,14 +515,39 @@ int pgrazor_trace_open(PgrazorTrace *trace, pid_t pid, uint64_t ticks, int seize
         if (!trace->fp) return -1;
         memcpy(trace->fp, &fp, sizeof(fp));
         trace->fp_bytes = sizeof(fp);
+        trace->fp_note = NT_ARM_PRFPREG;
     }
     if (save_vector(trace, NT_ARM_SVE, &trace->sve, &trace->sve_bytes)
         || save_vector(trace, NT_ARM_SSVE, &trace->ssve, &trace->ssve_bytes)
         || save_vector(trace, NT_ARM_ZA, &trace->za, &trace->za_bytes)) return -1;
-    if (trace->fp) trace->vector_state |= 1;
     if (trace->sve) trace->vector_state |= 2;
     if (trace->ssve) trace->vector_state |= 4;
     if (trace->za) trace->vector_state |= 8;
+#elif defined(__x86_64__)
+    /* Save the whole extended state in one image: NT_X86_XSTATE covers x87, SSE and any
+       AVX/AVX-512 the CPU reports, so restore puts back exactly what the thread had. Fall back
+       to the fixed fxsave area (NT_PRFPREG) on kernels that do not expose XSTATE. A buffer the
+       size of the reply means possible truncation, so that case drops to the fallback too. */
+    {
+        unsigned char buffer[16384];
+        struct iovec vector = {buffer, sizeof(buffer)};
+        int note = NT_X86_XSTATE;
+        if (ptrace(PTRACE_GETREGSET, pid, (void *)(intptr_t)NT_X86_XSTATE, &vector)
+            || vector.iov_len == 0 || vector.iov_len >= sizeof(buffer)) {
+            vector.iov_base = buffer; vector.iov_len = sizeof(buffer);
+            if (ptrace(PTRACE_GETREGSET, pid, (void *)(intptr_t)NT_PRFPREG, &vector)) vector.iov_len = 0;
+            note = NT_PRFPREG;
+        }
+        if (vector.iov_len) {
+            trace->fp = malloc(vector.iov_len);
+            if (!trace->fp) return -1;
+            memcpy(trace->fp, buffer, vector.iov_len);
+            trace->fp_bytes = vector.iov_len;
+            trace->fp_note = note;
+        }
+    }
+#endif
+    if (trace->fp) trace->vector_state |= 1;
     trace->saved = 1;
     return 0;
 }
@@ -495,19 +556,19 @@ int pgrazor_trace_open(PgrazorTrace *trace, pid_t pid, uint64_t ticks, int seize
  * full speed, and collect the return from the SIGSEGV it takes when it branches to address 0. */
 int pgrazor_trace_call(PgrazorTrace *trace, uint64_t function, const uint64_t *args, size_t count,
                        uint64_t *output) {
-    if (!trace->saved || !trace->stopped || trace->incomplete_call || !function || count > 8 || !output) {
+    if (!trace->saved || !trace->stopped || trace->incomplete_call || !function
+        || count > ARCH_MAX_ARGS || !output) {
         errno = EINVAL; return -1;
     }
-    struct user_pt_regs registers = trace->original;
-    for (size_t i = 0; i < 8; i++) registers.regs[i] = i < count ? args[i] : 0;
-    registers.regs[30] = 0;
-    registers.pc = function;
-    registers.sp = trace->stack ? (trace->stack + 65536 - 256) & ~UINT64_C(15)
-                                : (trace->original.sp - 256) & ~UINT64_C(15);
-    long no_syscall = -1; /* NT_ARM_SYSTEM_CALL is a long regset; a 4-byte iovec reads stack garbage */
-    struct iovec syscall = {&no_syscall, sizeof(no_syscall)};
+    arch_gpr_t registers = trace->original;
+    uint64_t stack_top = trace->stack ? trace->stack + 65536 : arch_sp(&trace->original);
+    uint64_t ret_slot = 0, ret_value = 0;
+    arch_prep_call(&registers, function, args, count, stack_top, &ret_slot, &ret_value);
+    /* x86_64 returns through a zero address pushed on the stack; arm64 uses lr=0 and asks for
+       no write (ret_slot == 0). Writing the slot before the registers keeps the call ready. */
+    if (ret_slot && pgrazor_remote_write(trace->pid, ret_slot, &ret_value, sizeof(ret_value))) return -1;
+    if (arch_cancel_syscall_restart(trace->pid)) return -1; /* arm64 only; no-op on x86_64 */
     struct iovec data = {&registers, sizeof(registers)};
-    if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)NT_ARM_SYSTEM_CALL, &syscall)) return -1;
     if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)NT_PRSTATUS, &data)) return -1;
     trace->registers_dirty = 1;
     trace->incomplete_call = 1;
@@ -522,18 +583,18 @@ int pgrazor_trace_call(PgrazorTrace *trace, uint64_t function, const uint64_t *a
        the call did not return cleanly. Leaving it stopped on our synthetic registers (LR=0,
        x0-x7 zeroed) would make the target crash the moment the borrowed function returns. */
     int call_failed = 0;
-    struct user_pt_regs after;
+    arch_gpr_t after;
     int read_ok = !read_registers(trace->pid, &after);
     siginfo_t information;
     memset(&information, 0, sizeof(information));
     int has_siginfo = !ptrace(PTRACE_GETSIGINFO, trace->pid, NULL, &information);
-    /* Success = the function ran and returned through lr=0: SIGSEGV fetching address 0. */
-    int clean_return = read_ok && after.pc == 0 && information.si_addr == 0
+    /* Success = the function ran and returned to address 0: SIGSEGV fetching pc 0. */
+    int clean_return = read_ok && arch_pc(&after) == 0 && information.si_addr == 0
         && (information.si_code == SEGV_MAPERR || information.si_code == SEGV_ACCERR);
     if (WSTOPSIG(status) != SIGSEGV || !has_siginfo || !clean_return) {
         trace->fault_signal = WSTOPSIG(status);
         trace->fault_code = has_siginfo ? information.si_code : 0;
-        trace->fault_pc = read_ok ? after.pc : 0;
+        trace->fault_pc = read_ok ? arch_pc(&after) : 0;
         trace->fault_address = (uint64_t)(uintptr_t)information.si_addr;
         trace->delivery_signal = WSTOPSIG(status);
         trace->error = EFAULT; errno = EFAULT;
@@ -544,18 +605,19 @@ int pgrazor_trace_call(PgrazorTrace *trace, uint64_t function, const uint64_t *a
     trace->incomplete_call = 0;
     if (call_failed) return -1;
     trace->controlled_returns++;
-    *output = after.regs[0];
+    *output = arch_ret(&after);
     return 0;
 }
 
 int pgrazor_trace_close(PgrazorTrace *trace) {
     if (trace->attached && trace->stopped && trace->registers_dirty && !trace->incomplete_call) {
-        struct user_pt_regs check;
+        arch_gpr_t check;
         struct iovec gpr = {&trace->original, sizeof(trace->original)};
         int failed = 0;
         /* Restore in the inverse of the save order: vector state first, then the integer
            registers, which the kernel validates last (the write to NT_PRSTATUS unblocks).
            Only regsets that were actually captured are written back. */
+#if defined(__aarch64__)
         if (trace->za) {
             struct iovec vector = {trace->za, trace->za_bytes};
             if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)(intptr_t)NT_ARM_ZA, &vector)) failed = 1;
@@ -568,14 +630,13 @@ int pgrazor_trace_close(PgrazorTrace *trace) {
             struct iovec vector = {trace->sve, trace->sve_bytes};
             if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)(intptr_t)NT_ARM_SVE, &vector)) failed = 1;
         }
+#endif
         if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)NT_PRSTATUS, &gpr)) failed = 1;
         if (trace->fp) {
             struct iovec vector = {trace->fp, trace->fp_bytes};
-            if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)NT_ARM_PRFPREG, &vector)) failed = 1;
+            if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)(intptr_t)trace->fp_note, &vector)) failed = 1;
         }
-        long no_syscall = -1;
-        struct iovec syscall = {&no_syscall, sizeof(no_syscall)};
-        if (ptrace(PTRACE_SETREGSET, trace->pid, (void *)NT_ARM_SYSTEM_CALL, &syscall)) failed = 1;
+        if (arch_cancel_syscall_restart(trace->pid)) failed = 1; /* arm64 only; no-op on x86_64 */
         if (!failed && !read_registers(trace->pid, &check)
             && memcmp(&check, &trace->original, sizeof(check))) failed = 1;
         trace->restored = !failed;

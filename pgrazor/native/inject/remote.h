@@ -1,16 +1,18 @@
 // PGRazor remote-call machinery: ptrace attach/seize, register save/restore, remote memory
 // access and synchronous remote function calls on the traced (main) thread.
 //
-// The full arm64 register state is preserved across every remote call: integer registers and
-// FPSIMD, plus the SVE/SSVE/ZA vector state when the CPU exposes it (hwcaps-checked). Before
-// the first call the traced thread is walked to a quiescent syscall boundary when the kernel
-// supports PTRACE_GET_SYSCALL_INFO, so registers are never snapshotted mid-signal.
+// The full register state is preserved across every remote call: integer registers and the
+// fp/vector state (arm64 FPSIMD plus SVE/SSVE/ZA when the CPU exposes it, hwcaps-checked;
+// x86_64 the XSAVE area). Before the first call the traced thread is walked to a quiescent
+// syscall boundary when the kernel supports PTRACE_GET_SYSCALL_INFO, so registers are never
+// snapshotted mid-signal. The arm64 and x86_64 register differences live in remote_arch.h.
 #ifndef PGRazor_REMOTE_H
 #define PGRazor_REMOTE_H
 
-#include <asm/ptrace.h> /* target-specific sysroot header: user_pt_regs, user_fpsimd_state, user_sve_header */
-#include <linux/elf.h>  /* NT_PRSTATUS, NT_ARM_VFP, NT_ARM_SYSTEM_CALL */
+#include <linux/elf.h>  /* NT_PRSTATUS and the fp/vector note numbers */
+#include "remote_arch.h" /* arch_gpr_t and the CPU-specific register layer */
 
+#if defined(__aarch64__)
 /* The arm64 fp register set is named NT_ARM_PRFPREG in some references; the kernel uapi
  * calls the same regset NT_ARM_VFP (0x400). Map it so fp save/restore works on device. */
 #ifndef NT_ARM_PRFPREG
@@ -22,6 +24,7 @@
 #endif
 #ifndef NT_ARM_ZA
 #define NT_ARM_ZA 0x40c
+#endif
 #endif
 #include <stddef.h>
 #include <stdint.h>
@@ -43,9 +46,10 @@ typedef struct {
     int detached;
     int vector_state;           /* bitmask: 1=FP/SIMD, 2=SVE, 4=SSVE, 8=ZA was saved */
     int boundary;               /* how the pre-call stop was reached (see PGRazorTrace below) */
-    struct user_pt_regs original;
-    unsigned char *fp;          /* NT_ARM_PRFPREG image */
+    arch_gpr_t original;
+    unsigned char *fp;          /* fp/vector image (arm64 NT_ARM_PRFPREG, x86_64 XSAVE/NT_PRFPREG) */
     size_t fp_bytes;
+    int fp_note;                /* the regset note fp was read with, for an exact restore */
     unsigned char *sve;         /* NT_ARM_SVE image, NULL when the CPU/kernel lacks it */
     size_t sve_bytes;
     unsigned char *ssve;        /* NT_ARM_SSVE image (scalable SVE, requires SME2) */

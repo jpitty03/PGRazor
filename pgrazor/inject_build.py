@@ -13,9 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / 'native' / 'inject'
 CACHE = ROOT / 'build' / 'inject-cache'
-# arm64-only: the game ships arm64 natives and remote.c uses the arm64 kernel ABI.
-TRIPLES = {'arm64-v8a': 'aarch64-linux-android28'}
-SOURCES = ('pgrazor-inject.c', 'remote.c', 'remote.h', 'bootstrap.c', 'pgrazor-inject.h')
+# arm64 for phones; x86_64 for the MuMu emulator, where ART and the JVM run as native x86_64
+# even though the game is ARM under the native bridge. remote_arch.h carries the per-CPU layer.
+TRIPLES = {'arm64-v8a': 'aarch64-linux-android28', 'x86_64': 'x86_64-linux-android28'}
+SOURCES = ('pgrazor-inject.c', 'remote.c', 'remote.h', 'remote_arch.h', 'bootstrap.c', 'pgrazor-inject.h')
 
 
 def ndk_home():
