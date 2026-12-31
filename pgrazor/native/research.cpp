@@ -1,4 +1,5 @@
 #include "research.h"
+#include "encounter_berries.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "research_policy.h"
@@ -582,13 +583,22 @@ Root waiting_encounters(){
  Root qp(call(st.quests.get(),"get_QuestsProto"));require(bool(qp),"Quest list identity");
  return Root(object_field(qp.get(),"QuestPokemonEncounter","Niantic.Protobuf.Collections.RepeatedField<Holoholo.Rpc.QuestPokemonEncounterProto>"));
 }
+bool encounter_screen_open(){
+ auto api=static_cast<const pgr_berry_api_v1*>(pgrazor_encounter_berries_api(PGR_BERRY_API_VERSION));
+ pgr_berry_sample_v1 sample{};
+ require(api&&api->sample(&sample)==PGR_BERRY_OK,"Encounter state unavailable");
+ return sample.overlay_active!=0;
+}
+void finish_encounter(const char *phase,const std::string &message){
+ st.enc_story=false;
+ st.promise.reset();st.encounter.reset();st.catch_response.reset();st.enc=E_IDLE;st.throws=0;
+ status(phase,message);st.next_action=clock_ms()+kGapMs;st.next_scan=0;
+}
 void enc_done(const std::string &message,bool ok){
  // With the reward caught, the claims the game refused meanwhile are asked again.
  // Its research can hand out another encounter under the same quest id, so the id is free again.
  if(ok&&st.enc_story){for(const auto &key:st.blocked)st.handled.erase(key);st.blocked.clear();st.enc_handled.erase(st.enc_id);}
- st.enc_story=false;
- st.promise.reset();st.encounter.reset();st.catch_response.reset();st.enc=E_IDLE;st.throws=0;
- status(ok?"caught":"error",message);st.next_action=clock_ms()+kGapMs;st.next_scan=0;
+ finish_encounter(ok?"caught":"error",message);
 }
 // The VGP+ ball when the bag has one, else the next regular ball; 0 when none are left.
 int available_ball(int preferred){
@@ -600,6 +610,7 @@ int available_ball(int preferred){
 // (story_rewards) a reward of Special, Timed or any other research.
 // The game refuses further claims on such research until its reward encounter is caught.
 bool begin_encounter(bool field_rewards,bool story_rewards){
+ if(encounter_screen_open())return false;
  Root list=waiting_encounters();if(!list)return false;const int n=count(list.get(),50);
  for(int i=0;i<n;i++){
   Root e=item(list.get(),i);require(e&&class_name(e.get())=="QuestPokemonEncounterProto","Encounter identity");
@@ -634,6 +645,11 @@ void *closed_rpc(Root &rpc,const char *request,const char *response,Root &keep,v
 void *catch_sender(Root &rpc){return closed_rpc(rpc,"CatchPokemonProto","CatchPokemonOutProto",st.send_reflection,st.send_method);}
 // One throw with the VGP+ ball and rating. Ratings are requested, not guaranteed outcomes.
 void throw_ball(){
+ if(encounter_screen_open()){
+  st.enc_handled.erase(st.enc_id);
+  finish_encounter("waiting","Research catches wait for the encounter screen to close");
+  return;
+ }
  const int ball=available_ball(st.ball.ball);if(!ball){enc_done("Out of balls after "+std::to_string(st.throws)+" throws",false);return;}
  Root rpc;void *send=catch_sender(rpc);
  Root request(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","CatchPokemonProto")));require(bool(request),"request allocation");call(request.get(),".ctor");
