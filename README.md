@@ -31,6 +31,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
 
+**Unreleased:** **Showcase Hunter (experimental)** — In **Automation → Showcase Hunter**, **Scan here** lists the PokéStop Showcases on the loaded map and whether your best eligible Pokémon would be in the top 3 right now. **Find and enter** teleports to those PokéStops and enters it. By default it enters only where fewer than 3 Pokémon are entered. **Use estimated points** also allows full leaderboards and a minimum score, but the estimate may differ from the server's score. Requires Location spoofing.
+
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 
 ## Install

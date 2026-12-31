@@ -78,6 +78,7 @@ public final class GymAutomationSettings {
         if(on&&AutoMax.running()){guardReason="Stop Auto Max before starting Gym automation.";return false;}
         if(on&&AutoGym.running()){guardReason="Stop Auto Gym before starting Gym automation.";return false;}
         if(on&&StampRally.running()){guardReason="Stop PokéStop Tour before starting Gym automation.";return false;}
+        if(on&&ShowcaseHunter.running()){guardReason="Stop Showcase Hunter before starting Gym automation.";return false;}
         stopForCooldown();
         boolean cooldownActive=Cooldown.remaining()>0;
         synchronized(lock){

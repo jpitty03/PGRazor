@@ -569,6 +569,7 @@ public final class ShundoSniper {
         if(on&&AutoMax.running()){Toast.makeText(context,"Stop Auto Max first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoGym.running()){Toast.makeText(context,"Stop Auto Gym first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&StampRally.running()){Toast.makeText(context,"Stop PokéStop Tour first.",Toast.LENGTH_SHORT).show();return;}
+        if(on&&ShowcaseHunter.running()){Toast.makeText(context,"Stop Showcase Hunter first.",Toast.LENGTH_SHORT).show();return;}
         if (on && !hasSource()) { Toast.makeText(context, "Pick a connected source first.", Toast.LENGTH_SHORT).show(); return; }
         if (on && !LiveShare.ready()) {
             synchronized (LOCK) { stopLocked(LiveShare.unavailable()); }

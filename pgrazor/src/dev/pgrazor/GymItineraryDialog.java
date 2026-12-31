@@ -110,7 +110,7 @@ final class GymItineraryDialog {
     private static void travel(Activity a,GymItinerary list,int index,boolean walk){
         if(!Control.locationKnown()||!Control.travelReady()){toast(a,"Wait for location and game readiness.");return;}
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning()||AutoGym.running()
-            ||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||EzDailies.running()
+            ||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||ShowcaseHunter.running()||EzDailies.running()
             ||OneShotAutomation.enabled()||ShundoSniper.active()||Trade.running()){
             toast(a,"Finish the current route or automation before traveling.");return;
         }
