@@ -79,6 +79,10 @@ bool premium_raid_boss(void* state,void* pokemon) {
 bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int item) {
     if(!manual_throw.interaction || (!ball&&!state) ||
        (interaction&&interaction!=manual_throw.interaction.get()))return false;
+    // Read the toggles before the ~10 ms live-object lookup: with both features off
+    // (the default) a hand throw does no Pinap work at all. Fail closed when unknown.
+    const auto permission=throw_permission();
+    if(!permission.pinap&&!permission.scatterbug)return false;
     const auto generation=manual_throw_generation;
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
     if(!gui)return false;
@@ -92,8 +96,6 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
     const std::string kind=obj_class_name(pokemon.get());
     const int32_t species_id=unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"));
-    // Each Pinap feature has its own toggle, read from the transport snapshot; fail closed when unknown.
-    const auto permission=throw_permission();
     // Scatterbug has 12 regional forms; completing all of them takes 2250 candies, so every
     // catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
     if(species_id==PGR_SMART_SCATTERBUG_SPECIES)return permission.scatterbug && generation==manual_throw_generation;

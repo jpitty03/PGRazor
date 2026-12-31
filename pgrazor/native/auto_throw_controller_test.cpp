@@ -52,7 +52,8 @@ void* obj_klass(void* o){return o;}
 std::string pokemon_class="WildMapPokemon";
 std::string obj_class_name(void* o);
 bool unity_obj_alive(void*){return ownership;}
-Root find_live_unity_object(void*){return Root(&gui);}
+int unity_lookups=0;
+Root find_live_unity_object(void*){++unity_lookups;return Root(&gui);}
 Root resolve_di_service(const char*,const char*){return Root(&bag);}
 std::string real_read_account_id(){return account;}
 int read_enum_literal(void*,const char* n){return std::string(n)=="CapturedPokemon"?1:3;}
@@ -116,7 +117,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=false;scatterbug_setting=false;species=150;is_shiny=false;
+ premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=false;scatterbug_setting=false;species=150;is_shiny=false;unity_lookups=0;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -235,6 +236,7 @@ int main(){
  // (Both toggles are off by default, so the positive cases enable them explicitly.)
  reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ assert(unity_lookups); // the enabled path still does its one live-object lookup
  reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
@@ -255,6 +257,7 @@ int main(){
  // Default off: a qualifying encounter does not qualify until its toggle is enabled.
  reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ assert(!unity_lookups); // both toggles off: no ~10 ms live-object lookup at all
  // Pinap toggle off: the same qualifying encounters no longer qualify.
  reset();pinap_setting=false;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));

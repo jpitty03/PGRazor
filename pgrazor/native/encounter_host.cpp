@@ -1668,10 +1668,11 @@ static void sync_from_transport(uint64_t tid) {
         }
       }
       // An empty priority still arms the special-encounter overrides: premium raids
-      // (when their setting is on) and always-on Pinap targets (research rewards and
-      // shiny rare raids). Non-qualifying encounters never hold a throw, so the
+      // (slot 41, as before) and the two Pinap feeding toggles (slots 42/43, off by
+      // default). With every override off the sentinel stays unarmed, so hand throws
+      // do no Pinap work. Non-qualifying encounters never hold a throw, so the
       // sentinel is harmless. Invalid priority text must leave feeding off.
-      if (prio_len == 0 && next_opts.berries_allowed)
+      if (prio_len == 0 && next_opts.berries_allowed && (bval(41) || bval(42) || bval(43)))
         ids[cnt++] = PGR_BERRY_RAID_ONLY;
       next_opts.berry_priority_count = cnt;
       for (uint32_t k = 0; k < 3; ++k) next_opts.berry_priority_ids[k] = ids[k];

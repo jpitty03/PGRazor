@@ -12,6 +12,8 @@
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
 - **EZ Button Dailies** lets you choose how many Team Leader battles to run per account (default 1). **Fast background training** and **Battle hearts (background)** are optional and off by default.
 - **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
+- **Pinap feeding for guaranteed catches** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to legendary, mythical and Ultra Beast research rewards and shiny rare raid bosses. Thanks to @lostarmadilo.
+- **Scatterbug Pinap feeding** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to every Scatterbug. Thanks to @lostarmadilo.
 
 ### Improvements & fixes
 
@@ -69,8 +71,6 @@
 - **Shiny Sniper** adds **Only spawns with an encounter ID**. Turn it on to skip targets that need a map search.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
-- **Pinap feeding for guaranteed catches** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned on independently of Scatterbug Pinap feeding and Raid premium catch. Thanks to @lostarmadilo.
-- **Scatterbug Pinap feeding** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Every Scatterbug is fed Silver Pinap first, then Pinap, regardless of your berry priority. Scatterbug has 12 regional forms and completing all of them takes 2250 candies, so getting as many candies as possible from each catch matters. If both run out, it throws without a berry. Thanks to @lostarmadilo.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
 - **Keep hatched Pokémon** protects new hatches from Auto Transfer and Evolve Before Transfer. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
