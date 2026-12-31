@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### New features
+
+- **Rooted devices can load PGRazor without Zygisk.** The root installer injects into the official game by ptrace, with no reboot. Start and Auto Injection are new full-width buttons; the Zygisk module remains available as a fall-back.
+
 ### Improvements & fixes
 
+- The root installer now shows the app and installed module versions in its status line, reports the module's enabled state from your root manager, and detects an active KriZygisk provider instead of reporting it inactive.
 - **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.
 - **Auto-walk** plans nearby loops from the first lap, including the return to the first stop, to reduce backtracking.
 - **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.

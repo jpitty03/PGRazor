@@ -107,7 +107,8 @@ jobs:
           python -B pgrazor/release_apk.py --run $candidate.FullName --output dist/release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build rooted installer and manual module
-        # Keep this after release_apk.py: rooted.py appends both Root checksums.
+        # rooted.py --output ships the hybrid installer (ptrace injection + Zygisk fallback)
+        # as PGRazor-Root.apk. Keep this after release_apk.py: it appends both Root checksums.
         env:
           PGRAZOR_VERSION: ${{ inputs.tag }}
         run: python -B pgrazor/rooted.py pgrazor/input/game.apkm --skip-build --download --output dist/release

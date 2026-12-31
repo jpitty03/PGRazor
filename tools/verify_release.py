@@ -49,9 +49,14 @@ def verify(folder, tag):
         if props.get('id') != 'pgrazor' or props.get('version') != tag:
             raise ValueError('Module identity/version differs from release tag')
     with zipfile.ZipFile(folder / DOWNLOADS[1]) as installer:
-        embedded = [name for name in installer.namelist() if name.startswith('assets/') and name.endswith('.zip')]
+        # The hybrid installer also carries assets/pgrazor-inject/payload.zip next to the module
+        # ZIP; only the module ZIP at assets/ root is the receipt counterpart.
+        embedded = [name for name in installer.namelist() if name.startswith('assets/')
+                    and name.endswith('.zip') and not name.startswith('assets/pgrazor-inject/')]
         if len(embedded) != 1:
             raise ValueError('Installer must contain exactly one module ZIP')
+        if 'assets/pgrazor-inject/pgrazor-inject' not in installer.namelist():
+            raise ValueError('Root installer is missing the ptrace injector assets')
         with installer.open(embedded[0]) as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != actual[DOWNLOADS[2]]:
                 raise ValueError('Installer embeds a different module from the published ZIP')
