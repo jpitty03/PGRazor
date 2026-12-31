@@ -82,7 +82,8 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     // Read the toggles before the ~10 ms live-object lookup: with both features off
     // (the default) a hand throw does no Pinap work at all. Fail closed when unknown.
     const auto permission=throw_permission();
-    if(!permission.pinap&&!permission.scatterbug)return false;
+    if (!permission.coherent || !permission.foreground || !permission.berries_allowed ||
+        (!permission.pinap && !permission.scatterbug)) return false;
     const auto generation=manual_throw_generation;
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
     if(!gui)return false;

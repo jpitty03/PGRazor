@@ -274,6 +274,27 @@ int main(){
  reset();pinap_setting=false;scatterbug_setting=true;species=665;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
 
+ // Neither Pinap override may use stale permissions or look up a scene while feeding is suspended.
+ for (int dex : {150, 665}) {
+    reset();
+    species = dex;
+    pokemon_class = "QuestMapPokemon";
+    pinap_setting = dex == 150;
+    scatterbug_setting = dex == 665;
+    manual_throw.pokemon = Root(&pokemon);
+    coherent = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    coherent = true;
+    foreground = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    foreground = true;
+    berries_allowed = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    assert(unity_lookups == 0);
+    berries_allowed = true;
+    assert(pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+ }
+
  // Exit and open a wild encounter without an intervening controller tick.
  ++manual_throw_generation;manual_throw=ManualThrowSession{};
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
