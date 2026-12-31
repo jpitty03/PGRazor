@@ -85,6 +85,7 @@ export const featureGuides = [
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',
       'Turn on looping if you want the route to repeat; routes use direct segments between locations.',
+      'Build a route with up to 500 stops. Enable the PokéStops layer, tap a stop, and choose Add to route to use its exact location.',
       'For a recorded path, open the World Map route builder and use GPX to import, save, or export routes, then choose a saved route in Autowalk.',
       'Press Start when ready; for a GPX route it asks where to begin: the closest point on the route, the beginning, or a teleport to the beginning. Importing a GPX file alone does not start movement.',
     ],

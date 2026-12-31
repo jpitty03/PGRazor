@@ -199,7 +199,7 @@ public final class WorldMapDialog {
                 dialog.dismiss(); return true;
             });
             return false; // Keep details visible if the cooldown confirmation is cancelled.
-        });
+        }, routes == null ? null : routes::addStop);
         if(session!=null && routes!=null){
             session.dialog=dialog;
             session.favorites=()->openPlaces.accept(null, false);
@@ -254,7 +254,7 @@ public final class WorldMapDialog {
     /** The route draft. In route mode the card shows its tools in place of Walk here and Teleport. */
     private static final class RouteUi {
         /** Manual builder cap; imported GPX routes may be larger, up to {@link #MAX}. */
-        static final int LIMIT=50;
+        static final int LIMIT=500;
         static final int MAX=GpxCodec.MAX_POINTS;
         final Activity activity;
         final Context ui;
@@ -282,7 +282,7 @@ public final class WorldMapDialog {
         RouteUi(Activity activity,Context ui,MapView map,MapChrome chrome,RouteListener listener) {
             this.activity=activity;this.ui=ui;this.map=map;this.chrome=chrome;this.loop=chrome.loop;this.listener=listener;
             chrome.route.setOnClickListener(v -> {editing=!editing;if(editing)maybeLoadPending();refresh();});
-            chrome.addStop.setOnClickListener(v -> addStop());
+            chrome.addStop.setOnClickListener(v -> addStop(map.latitude, map.longitude));
             chrome.undo.setOnClickListener(v -> undo());
             chrome.stops.setOnClickListener(v -> showStops());
             chrome.gpx.setOnClickListener(v -> showGpx());
@@ -327,13 +327,20 @@ public final class WorldMapDialog {
             return doneShown+" of "+total+" stops done"+next+" · "
                 +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left";
         }
-        void addStop() {
-            if(draft.size()>=LIMIT)return;
-            double lat=map.latitude,lon=map.longitude;
+        boolean addStop(double lat, double lon) {
+            if (closed) return false;
             if(!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
-                Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return;
+                Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return false;
             }
-            draft.add(new double[]{lat,lon});refresh();
+            if (!editing) maybeLoadPending();
+            if (draft.size() >= LIMIT) {
+                Toast.makeText(activity, "Route already has " + draft.size() + " stops. You can add stops up to " + LIMIT + ".", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            editing = true;
+            draft.add(new double[]{lat,lon});
+            refresh();
+            return true;
         }
         void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
         void clearDraft() {draft.clear();imported=false;routeName="Route";WorldMapDialog.pendingRoute=null;refresh();}
