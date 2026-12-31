@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **PokéStop Tours** can import a GPX attachment link copied from Discord. Copy a fresh link if it expires.
+
 ### Improvements & fixes
 
 - **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.
