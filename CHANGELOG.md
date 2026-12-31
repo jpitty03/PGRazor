@@ -14,6 +14,7 @@
 
 ### Improvements & fixes
 
+- **Skip cutscenes** asks the game to finish hidden medal and reward animations sooner and shows stalled medals again for manual dismissal.
 - **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
 - **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
 - **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
