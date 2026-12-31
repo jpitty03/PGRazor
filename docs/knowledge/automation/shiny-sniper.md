@@ -16,6 +16,18 @@ Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one 
 
 Sources include the PGRazor feed, LivePokeMap with sign-in, the slower PoGoCoordinates, and iPlateau for 100 percent IV sightings. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
 
+## Can I run Autopilot while Shiny Sniper walks?
+
+Yes. Select **Walk to each Pokémon** and turn on **Autopilot** separately. Autopilot can spin stops and catch other Pokémon using its own settings, including while Sniper waits for cooldown. Sniper gets first choice of its current target. Autopilot briefly waits to throw while Sniper makes a catch.
+
+Teleport mode pauses Autopilot. If you change travel mode during a search, the new mode applies to the next target. Autopilot’s timer, limits and cooldown settings still apply.
+
+## How do I use Pinaps to collect Candy for one species?
+
+In **Shiny Sniper**, choose the species and set **Berry override** to **Pinap Berry**. To catch regular Pokémon too, turn on **Catch non-shiny too**. Leave **Exclude a species after catching it** off so Sniper keeps looking for that species.
+
+The override applies to every Sniper catch that matches your filters, including shinies. Choose up to three berries in order. Sniper uses the first one in stock before each throw. If all your choices run out, it throws without a berry. Choose **Default** to restore Golden Razz followed by Razz. Autopilot and manual catches keep their own settings.
+
 ## Can I skip species I don’t want or already caught?
 
 Open **Exclude species** in Shiny Sniper and pick the Pokémon to skip. It works with all species or your own selection, and an excluded species is always skipped. Turn on **Exclude a species after catching it** to add each catch and its whole evolution family to that list. After a catch, the result line says “family excluded”. Open **Exclude species** to check the list or remove a species again. Pokémon that were already in your storage are not added automatically.
@@ -38,7 +50,7 @@ The PGRazor feed uses the game's despawn time when someone reports it for that e
 
 ## Why is it waiting or not catching?
 
-Sniper holds the encounter in the background while it waits for the estimated cooldown and any extra wait you selected. The regular catch screen stays closed. Stopping Sniper releases that encounter. Autopilot pauses during the search. If sign-in fails, check your Discord membership and sign in again.
+Sniper holds the encounter in the background while it waits for the estimated cooldown and any extra wait you selected. The regular catch screen stays closed. Stopping Sniper releases that encounter. If sign-in fails, check your Discord membership and sign in again.
 
 ## What are the risks and what if the map gets stuck?
 

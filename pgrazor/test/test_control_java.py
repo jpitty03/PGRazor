@@ -248,7 +248,9 @@ public final class AreaRing {
 }''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
- public static boolean active(){return false;}
+ static boolean enabled, walking;
+ public static boolean active(){return enabled;}
+ static boolean pausesVgp(){return enabled && !walking;}
  static boolean dark(){return false;}
  public static String config(){return "S1|0|0";}
  public static void publish(String detail){}

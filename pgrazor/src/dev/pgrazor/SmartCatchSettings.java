@@ -26,9 +26,8 @@ public final class SmartCatchSettings {
     private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)","Ludicrous"};
     private static final int[] SPEED_VALUES={4,3,0,1,2,5};
     private static int speedIndex(int speed){for(int i=0;i<SPEED_VALUES.length;i++)if(SPEED_VALUES[i]==speed)return i;return 2;}
-    private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry",
-        new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
-        preferences::berries,BerryPriority::validVgpId,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
+    private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry","Off",
+        preferences::berries,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
     public static void init(Context context) {}
     public static void read(Properties p){preferences.read(p);triggers.read(p);}
     public static void write(Properties p){preferences.write(p);triggers.write(p);}

@@ -239,6 +239,7 @@ final class LiveShare {
                     Control.event("live-map", "reward encounter not shared (dex=" + o.optInt("dex") + ")");
                     return;
                 }
+                if ("wild".equals(kind)) ShundoSniper.noteWildCatch(o.optString("eid", ""), o.optLong("despawn_ms", 0));
             } else if (!"wild".equals(kind) && !"incense".equals(kind) && !"lure".equals(kind)) {
                 return;
             }

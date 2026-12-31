@@ -1,4 +1,4 @@
-// Exercises the production raid lifecycle with managed-call failures, not a second implementation.
+// Exercises the production screen lifecycles with simulated managed calls and failures.
 #include <cassert>
 #include <cstdio>
 #include <map>
@@ -13,6 +13,8 @@ struct Obj {
  Obj *confirm=nullptr,*rowroot=nullptr,*button=nullptr,*summary=nullptr,*rewards=nullptr,*visibility=nullptr;
  Obj *egg=nullptr,*tabs=nullptr,*content=nullptr,*page_transform=nullptr,*selected=nullptr,*completion=nullptr;
  int context=0,index=2,children=3;bool dragging=false,top=true,visible=true,appraising=false;float distance=0;
+ Obj *coin=nullptr,*open_on_finish=nullptr;
+ int transitions=0;bool complete_transition=false;
 };
 int egg_ids[17];
 enum{E_PAGE,E_TABS,E_CONTEXT,E_CLOSE,E_TRANSFORM,E_CONTENT,E_INDEX,E_DRAG,E_DISTANCE,E_COUNT,E_CHILD,E_IS_CHILD,E_TOP,E_VISIBLE,E_SERVICE,E_CURRENT,E_COMPLETE,E_APPRAISAL};
@@ -20,7 +22,7 @@ Obj gui,canvas,base,anim,action,confirm,rowroot,button;
 int ids[40];
 enum{ALIVE,ROOT,ALPHA,RAY_GET,RAY_SET,SPEED_GET,SPEED_SET,TAP,LEADER,METHOD,TARGET,INVOKE,
  STATE,RESULT,CANVAS,ANIM,ACTION,CONFIRM,ROWROOT,ACTIVE,COMPONENT,BUTTON_ACTIVE,INTERACTABLE,PRESS,TYPE,
- SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS,WEEKLY_CLAIM,WEEKLY_CONTINUE};
+ SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS,WEEKLY_CLAIM,WEEKLY_CONTINUE,STOP_TRANSITIONS,COIN};
 std::map<uintptr_t,void*> roots;uintptr_t serial=0;int allocations=0,frees=0;
 std::vector<std::string> events;
 std::string policy_text;
@@ -41,7 +43,7 @@ void *fixture_hatch(void*,void*,float,void*,const void*){++hatch_calls;return &o
 void *fixture_evolve(void*,void*,void*,const void*){++evolve_calls;return &original_result;}
 void fixture_result(void*,void *callback,const void*){result_bypassed=bypass_show_info(nullptr,nullptr,nullptr,callback);}
 void *fail_method=nullptr;void *fail_object=nullptr;int failures=0;
-bool fail_reveal=false,research_on_top=false;
+bool fail_reveal=false,research_on_top=false,research_alone=false;
 uintptr_t new_root(void *o,int){++allocations;roots[++serial]=o;return serial;}
 void *get_root(uintptr_t h){auto it=roots.find(h);return it==roots.end()?nullptr:it->second;}
 void free_root(uintptr_t h){assert(roots.erase(h)==1);++frees;}
@@ -52,6 +54,7 @@ void get_field(void *o,void *f,void *out){
  else if(f==&ids[RESULT])*static_cast<int*>(out)=x->result;
  else if(f==&ids[CANVAS])*static_cast<void**>(out)=x->canvas;
  else if(f==&ids[ANIM])*static_cast<void**>(out)=x->anim;
+ else if(f==&ids[COIN])*static_cast<void**>(out)=x->coin;
  else if(f==&ids[ACTION])*static_cast<void**>(out)=x->action;
  else if(f==&ids[CONFIRM])*static_cast<void**>(out)=x->confirm;
  else if(f==&ids[ROWROOT])*static_cast<void**>(out)=x->rowroot;
@@ -77,6 +80,13 @@ void *call(void *m,void *o,void **args,void **ex){
   *ex=&ids[19];return nullptr;
  }
  if(m==&ids[ALIVE]){boxed=args[0]&&static_cast<Obj*>(args[0])->alive;return &boxed;}
+ if(m==&ids[STOP_TRANSITIONS]){
+  assert(x->state==1||x->state==3);
+  ++x->transitions;
+  if(x->complete_transition)x->state=x->state==1?2:0;
+  if(x->open_on_finish){hook_gui_open(x->open_on_finish,nullptr);x->open_on_finish=nullptr;}
+  return nullptr;
+ }
  if(m==&ids[ROOT])return x->base;
  if(m==&ids[ALPHA]){assert(x->alive);x->alpha=*static_cast<float*>(args[0]);return nullptr;}
  if(m==&ids[RAY_GET])return &x->raycasts;
@@ -94,7 +104,7 @@ void *call(void *m,void *o,void **args,void **ex){
  if(m==&ids[ALPHA_GET])return &x->alpha;
  if(m==&ids[CLAIM]||m==&ids[REWARD_CLICK]){++x->taps;return nullptr;}
  if(m==&ids[WEEKLY_CLAIM]||m==&ids[WEEKLY_CONTINUE]){x->method=m;++x->taps;return nullptr;}
- if(m==&ids[GUI_DISMISS]){++x->taps;return nullptr;}  // base GuiController.Dismiss()
+ if(m==&ids[GUI_DISMISS]){assert(x->state==2);++x->taps;if(x->complete_transition)x->state=3;return nullptr;}
  if(m==&egg_ids[E_CONTEXT])return &x->context;
  if(m==&egg_ids[E_TOP])return &x->top;
  if(m==&egg_ids[E_VISIBLE])return &x->visible;
@@ -147,7 +157,7 @@ void setup(){
  game_object_active=&ids[ACTIVE];component_in_children=&ids[COMPONENT];button_active=&ids[BUTTON_ACTIVE];
  button_interactable=&ids[INTERACTABLE];button_press=&ids[PRESS];
  pending_raid=new_root(&gui,0);raid_since=clock_ms();raid_next=0;raid_last_state=-1;
- raid_taps=0;raid_wait_state=-1;raid_recovering=false;raid_finished=false;raid_confirmed=false;raid_animator=0;for(auto &c:raid_canvases)c={};
+ raid_taps=0;raid_wait_state=-1;raid_recovering=false;raid_finished=false;raid_confirmed=false;raid_animator={};raid_transitions={};for(auto &c:raid_canvases)c={};
  transport_mock.emit=emit;pending_dialog=0;busy=false;
  owner.store(gettid());last_tick.store(clock_ms());enabled.store(true);
 }
@@ -163,6 +173,11 @@ int pgrazor_hook(void*,void*,void**){return -1;}
 static Obj *top_prompt=nullptr;
 void *pgr_menu_open_top_gui(){return top_prompt;}
 bool pgr_menu_research_toast_on_top(void *self){assert(self==&gui&&!gui.top);return research_on_top;}
+bool pgr_menu_only_research_above(void *self,PgrResearchCheck *check){
+ assert(self==&gui&&!gui.top&&research_on_top);
+ *check={research_alone?"verified":"another-layer",300,600,research_alone?-1:425};
+ return research_alone;
+}
 bool pgr_catch_presentation_attached(const void*){return false;}
 int pgr_catch_presentation_set_bypass(PgrCatchBypass,void*){return -1;}
 
@@ -270,6 +285,9 @@ int main(){
  summary.taps=rewards.taps=0;rewards_visibility.active=false;
  for(uint64_t t=0;t<=40000;t+=1000)assert(!advance_levelup(p,&gui,start+t));
  assert(p.research_wait_ms==40000&&summary.taps==0&&rewards.taps==0&&base.alpha==0);
+ assert(p.research_wait_logged&&contains("\"phase\":\"level-up-wait\",\"reason\":\"another-layer\",\"screenLayer\":300,\"notificationLayer\":600,\"blockingLayer\":425"));
+ int notices=0;for(const auto &line:events)if(line.find("\"phase\":\"level-up-wait\"")!=std::string::npos)++notices;
+ assert(notices==1);
  gui.top=true;research_on_top=false;summary_canvas.interactable=false;
  assert(!advance_levelup(p,&gui,start+40100)&&summary.taps==0);
  summary_canvas.interactable=true;
@@ -295,6 +313,36 @@ int main(){
  assert(!advance_levelup(p,&gui,start+45000));
  assert(advance_levelup(p,&gui,start+45000+kLevelUpStallMs+1)&&base.alpha==1&&p.steps==0);
  summary_canvas.interactable=true;rewards_visibility.active=true;
+ // The 12:55 MuMu trace showed 11 seconds of uninterrupted quest updates.
+ // Advance the ready child under verified research alone, even while those
+ // notifications keep arriving. Unknown layers and unready children still wait.
+ {
+  p={0,1,start,0,0};gui.top=false;gui.state=1;research_on_top=research_alone=true;
+  summary.taps=rewards.taps=0;rewards_visibility.active=false;
+  assert(!advance_levelup(p,&gui,start)&&!p.steps);
+  gui.state=2;summary_canvas.alpha=.7f;
+  assert(!advance_levelup(p,&gui,start+300)&&!p.steps);
+  summary_canvas.alpha=1.f;research_alone=false;
+  assert(!advance_levelup(p,&gui,start+400)&&!p.steps);
+  research_alone=true;
+  assert(!advance_levelup(p,&gui,start+550)&&summary.taps==1&&p.research_steps==1);
+  rewards_visibility.active=true;rewards_canvas.interactable=false;
+  assert(!advance_levelup(p,&gui,start+900)&&!rewards.taps);
+  rewards_canvas.interactable=true;research_alone=false;
+  assert(!advance_levelup(p,&gui,start+1050)&&!rewards.taps);
+  research_alone=true;
+  assert(!advance_levelup(p,&gui,start+1200)&&rewards.taps==1&&summary.taps==1);
+  assert(!advance_levelup(p,&gui,start+1600)&&rewards.taps==1);
+  gui.state=0;assert(advance_levelup(p,&gui,start+1800)&&p.steps==2&&p.research_steps==2);
+  assert(contains("\"underResearch\":true")&&contains("\"researchSteps\":2"));
+  // A real stall must still time out, even with a steady stream of notifications.
+  p={0,1,start,0,0};gui.state=2;p.hidden=true;
+  summary_canvas.interactable=rewards_canvas.interactable=false;
+  assert(!advance_levelup(p,&gui,start));
+  assert(advance_levelup(p,&gui,start+kLevelUpStallMs+1)&&base.alpha==1&&!p.steps&&!p.research_wait_ms);
+  summary_canvas.interactable=rewards_canvas.interactable=true;
+  gui.top=true;research_on_top=research_alone=false;
+ }
  // An unready screen times out visibly, and readiness failures use the same visible fallback.
  p={0,1,clock_ms()-kLevelUpWatchMs-1,0,0};gui.state=1;base.alpha=0;
  assert(advance_levelup(p,&gui)&&base.alpha==1);
@@ -360,6 +408,160 @@ int main(){
   tried=true;faulted.store(false);next_prompt_check=0;policy_text=config;
   pgr_cutscene_skip_tick(gettid(),nullptr,gym_or_raid);
  };
+ // Do not leave an invisible modal behind when the game delays dismissal, or after disabling.
+ {
+  int medal_class=0,friend_test_class=0;
+  for(auto &kind:dismiss_kinds){
+   if(std::strcmp(kind.event,"medal")&&std::strcmp(kind.event,"medal-tier"))continue;
+   kind.klass=&medal_class;
+   auto show=[&](int state){
+    wire_gym();gui.cls=&medal_class;gui.state=state;
+    hook_gui_open(&gui,nullptr);assert(pending_popup_count==1&&gui.taps==0&&base.alpha==0);
+   };
+   show(1);
+   pending_popups[0].since=clock_ms()-3000;
+   advance_popups();assert(pending_popup_count==1&&base.alpha==0&&gui.taps==0);
+   gui.state=2;advance_popups();assert(gui.taps==1);
+   pending_popups[0].closing_since=clock_ms()-kMedalCloseLimitMs;
+   advance_popups();assert(gui.taps==1&&base.alpha==1);
+   pending_popups[0].closing_since=clock_ms()-kClosingWatchMs-1;
+   advance_popups();assert(!pending_popup_count&&gui.taps==1&&base.alpha==1);cleared();
+   show(1);
+   pending_popups[0].since=clock_ms()-kMedalOpenLimitMs;
+   advance_popups();assert(!pending_popup_count&&base.alpha==1&&gui.taps==0);cleared();
+   show(1);session_tick("K2|0|0");
+   assert(!pending_popup_count&&base.alpha==1&&!gui.taps);cleared();
+   show(2);advance_popups();assert(gui.taps==1&&pending_popup_count==1);
+   fail_reveal=true;session_tick("K2|0|0");assert(pending_popup_count==1);
+   fail_reveal=false;session_tick("K2|1|0");assert(!pending_popup_count&&base.alpha==1&&gui.taps==1);cleared();
+   kind.klass=nullptr;
+  }
+  wire_gym();fast_rewards=new_root(&gui,0);fast_since=clock_ms();fast_next=fast_since-1;fast_taps=0;
+  rewards_close=&ids[TAP];gui.state=2;
+  for(int i=0;i<4;++i)advance_fast();
+  assert(gui.taps==1&&fast_rewards&&base.alpha==0);
+  pgr_cutscene_skip_stop(gettid());assert(!fast_rewards&&base.alpha==1);cleared();
+  wire_gym();fast_rewards=new_root(&gui,0);fast_since=clock_ms();fast_next=0;fast_taps=0;gui.state=1;
+  advance_fast();assert(base.alpha==0);session_tick("K2|0|0");
+  assert(!fast_rewards&&base.alpha==1&&!gui.taps);cleared();rewards_close=nullptr;
+  wire_gym();friend_class=&friend_test_class;friend_end=&ids[TAP];gui.cls=&friend_test_class;
+  boot.runtime.gchandle_new=reinterpret_cast<void*>(+[](void*,int)->uintptr_t{return 0;});
+  hook_gui_open(&gui,nullptr);boot.runtime.gchandle_new=reinterpret_cast<void*>(new_root);
+  assert(!pending_friend&&base.alpha==1);cleared();friend_class=friend_end=nullptr;
+ }
+ std::puts("PASS visibility recovery: medals, interrupted and delayed dismissal, failed retain, single Rocket close, stop and disable");
+
+ // A transition completion can be synchronous or deferred. Never assume it
+ // advanced the state, or press Dismiss until the game reports Open.
+ gui_stop_transitions=&ids[STOP_TRANSITIONS];
+ for(auto &kind:dismiss_kinds){
+  if(!kind.medal())continue;
+  int medal_class=0;
+  auto show=[&]{
+   wire_gym();kind.klass=&medal_class;gui.cls=&medal_class;gui.state=1;
+   hook_gui_open(&gui,nullptr);assert(gui.transitions==0&&pending_popup_count==1&&base.alpha==0);
+  };
+  show();gui.complete_transition=true;
+  hook_gui_open(&gui,nullptr);assert(pending_popup_count==1); // duplicate notification
+  advance_popups();assert(gui.state==2&&!gui.taps&&gui.transitions==1);
+  advance_popups();assert(gui.state==3&&gui.taps==1&&!contains("\"phase\":\"closed\""));
+  advance_popups();assert(gui.state==0&&gui.transitions==2&&gui.taps==1);
+  advance_popups();assert(!pending_popup_count&&contains("\"totalMs\":")&&base.raycasts);cleared();
+  show();
+  for(int i=0;i<5;++i)advance_popups();
+  assert(gui.transitions==1&&!gui.taps);
+  gui.state=2;advance_popups();gui.state=3;
+  for(int i=0;i<5;++i)advance_popups();
+  assert(gui.transitions==2&&gui.taps==1&&pending_popup_count==1);
+  gui.state=0;advance_popups();cleared();
+  show();fail_method=&ids[STOP_TRANSITIONS];failures=1;
+  advance_popups();advance_popups();assert(!gui.transitions&&!gui.taps&&contains("normal completion"));
+  gui.state=2;advance_popups();assert(gui.taps==1);gui.state=0;advance_popups();cleared();
+  show();session_tick("K2|0|0");assert(!gui.transitions&&!gui.taps&&base.alpha==1);cleared();
+  show();gui.state=0;session_tick("K2|0|0");assert(!gui.transitions&&!gui.taps&&base.alpha==0);cleared();
+  show();fail_reveal=true;pgr_cutscene_skip_stop(gettid());assert(pending_popup_count==1);
+  fail_reveal=false;session_tick("K2|1|0");assert(!gui.transitions&&!gui.taps&&base.alpha==1);cleared();
+  show();Obj nested,nested_canvas;nested.cls=&medal_class;nested.base=&nested_canvas;nested.state=1;
+  gui.open_on_finish=&nested;advance_popups();
+  assert(pending_popup_count==2&&gui.transitions==1&&!nested.transitions);
+  advance_popups();assert(nested.transitions==1&&gui.transitions==1);
+  pgr_cutscene_skip_stop(gettid());assert(nested_canvas.alpha==1&&base.alpha==1);cleared();
+  kind.klass=nullptr;
+ }
+ std::puts("PASS medal transitions: original callbacks, delayed states, one dismissal, failure fallback, nested openings, disable and stop");
+ {
+  int level_class=0;
+  auto &kind=dismiss_kinds[1];assert(kind.step);kind.klass=&level_class;
+  levelup_coin=&ids[COIN];levelup_coin_animator=&ids[ANIM];
+  Obj flip;flip.anim=&anim;
+  auto show_level=[&]{
+   wire_gym();gui.cls=&level_class;gui.state=1;gui.coin=&flip;anim.speed=1.25f;
+   gui.complete_transition=true;gui.summary=&summary;gui.rewards=&rewards;
+   summary.taps=rewards.taps=0;summary_visibility.active=rewards_visibility.active=false;
+   hook_gui_open(&gui,nullptr);advance_popups();
+   assert(gui.transitions==1&&gui.state==2&&anim.speed==8&&gui.taps==0&&summary.taps==0);
+  };
+  show_level();advance_popups();assert(!summary.taps&&!rewards.taps);
+  summary_visibility.active=true;advance_popups();assert(summary.taps==1&&rewards.taps==0);
+  rewards_visibility.active=true;pending_popups[0].next=0;advance_popups();assert(summary.taps==1&&rewards.taps==1);
+  gui.state=3;advance_popups();assert(gui.state==0&&gui.transitions==2&&!gui.taps);
+  fail_method=&ids[SPEED_SET];failures=1;advance_popups();
+  assert(pending_popup_count==1&&anim.speed==8);advance_popups();
+  assert(anim.speed==1.25f&&summary.taps==1&&rewards.taps==1);cleared();
+  show_level();session_tick("K2|0|0");assert(anim.speed==1.25f&&base.alpha==1);cleared();
+  show_level();anim.speed=2.f;pgr_cutscene_skip_stop(gettid());assert(anim.speed==2.f&&base.alpha==1);cleared();
+  show_level();anim.alive=false;gui.state=0;advance_popups();cleared();
+  show_level();gui.complete_transition=false;gui.state=3;advance_popups();
+  pending_popups[0].transitions.closing_since=clock_ms()-2001;advance_popups();
+  assert(anim.speed==1.25f&&base.alpha==1&&!gui.taps);cleared();
+  show_level();pending_popups[0].since=clock_ms()-kLevelUpWatchMs-1;advance_popups();
+  assert(anim.speed==1.25f&&base.alpha==1&&!gui.taps);cleared();
+  kind.klass=nullptr;levelup_coin=levelup_coin_animator=nullptr;
+ }
+ std::puts("PASS level-up animation: scoped speed, claim readiness, normal close, restore retry, game speed changes, destruction and timeout");
+ {
+  int friend_type=0;
+  friend_class=&friend_type;friend_end=&ids[TAP];friend_egg=&ids[VISIBILITY];egg_visible=&ids[ACTIVE];
+  wire_gym();session_tick("K3|1|0|0");gui.cls=&friend_type;gui.state=1;gui.complete_transition=true;
+  hook_gui_open(&gui,nullptr);advance_friend();assert(!gui.taps&&gui.transitions==1&&gui.state==2);
+  advance_friend();advance_friend();assert(gui.taps==1&&pending_friend_ended);
+  gui.state=3;advance_friend();assert(gui.transitions==2&&gui.state==0);advance_friend();cleared();
+  // With an automatic Lucky Egg, the offer must have time to appear.
+  wire_gym();session_tick("K3|1|0|1");gui.cls=&friend_type;gui.state=1;
+  hook_gui_open(&gui,nullptr);advance_friend();assert(!gui.transitions);
+  gui.state=2;advance_friend();assert(!gui.taps&&pending_friend_hidden);
+  pending_friend_since=clock_ms()-kFriendSettleMs;advance_friend();assert(gui.taps==1);
+  gui.state=0;advance_friend();cleared();
+  wire_gym();session_tick("K3|0|0|1");gui.cls=&friend_type;hook_gui_open(&gui,nullptr);
+  pending_friend_since=clock_ms()-kFriendSettleMs;advance_friend();
+  assert(base.alpha==1&&!gui.taps&&!gui.transitions);cleared();
+  friend_class=friend_end=friend_egg=egg_visible=nullptr;session_tick("K3|1|0|0");
+  wire_gym();rewards_close=&ids[TAP];gui.state=1;gui.complete_transition=true;
+  fast_rewards=new_root(&gui,0);fast_since=clock_ms();fast_next=0;fast_taps=0;rocket_transitions={};
+  advance_fast();assert(gui.transitions==1&&gui.state==2&&!gui.taps&&!fast_next);
+  advance_fast();assert(fast_next&&!gui.taps);
+  fast_next=clock_ms()-1;advance_fast();advance_fast();assert(gui.taps==1&&fast_rewards);
+  gui.state=3;advance_fast();assert(gui.transitions==2&&gui.state==0);advance_fast();cleared();
+  wire_gym();gui.state=3;base.alpha=0;
+  fast_rewards=new_root(&gui,0);fast_since=clock_ms();rocket_transitions={};
+  advance_fast();rocket_transitions.closing_since=clock_ms()-2001;advance_fast();
+  assert(gui.transitions==1&&base.alpha==1&&!gui.taps);cleared();
+  rewards_close=nullptr;
+  setup();gui.state=1;gui.complete_transition=true;pending_dialog=1;
+  prepared();assert(!gui.transitions&&!gui.taps&&!raid_next);pending_dialog=0;
+  advance_raid(true);assert(gui.transitions==1&&gui.state==2&&!gui.taps&&!raid_next);
+  advance_raid(true);assert(raid_next&&button.taps==0);
+  rowroot.active=true;due();due();assert(button.taps==1);
+  gui.state=3;advance_raid(true);assert(gui.transitions==2&&gui.state==0&&button.taps==1);
+  advance_raid(true);cleared();assert(anim.speed==1&&!canvas.raycasts&&!base.raycasts);
+  setup();prepared();gui.state=3;advance_raid(true);
+  raid_transitions.closing_since=clock_ms()-2001;advance_raid(true);cleared();
+  assert(gui.transitions==1&&button.taps==0&&anim.speed==1&&canvas.alpha==1&&base.alpha==1);
+  setup();gui.state=1;gui.result=2;advance_raid(true);assert(!gui.transitions&&canvas.alpha==1);
+  gui.state=2;advance_raid(true);cleared();
+ }
+ std::puts("PASS rewards: prompt delay for Lucky Eggs, manual play, Rocket settle, raid dialogue, victory and confirmation gates");
+
  int rally_kinds=0;
  for(auto &kind:dismiss_kinds){
   if(kind.scope!=PopupScope::CutscenesOrAutomation)continue;
