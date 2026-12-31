@@ -660,7 +660,7 @@ final class SettingsPanel {
         berrySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterBerryEnabled())return; Control.setEncounterBerryEnabled(berrySwitch.isChecked()); host.refresh(); });
         pinapSwitch = switchRow(berryC, "Pinap feeding for guaranteed catches"); pinapSwitch.setChecked(Control.pinapGuaranteedCatches());
         pinapSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.pinapGuaranteedCatches())return; Control.setPinapGuaranteedCatches(checked); host.refresh(); });
-        caption(berryC, "Silver Pinap, then Pinap, for rare research rewards and shiny rare raid bosses.");
+        caption(berryC, "Silver Pinap, then Pinap, for Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses.");
         scatterbugSwitch = switchRow(berryC, "Scatterbug Pinap feeding"); scatterbugSwitch.setChecked(Control.scatterbugPinap());
         scatterbugSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.scatterbugPinap())return; Control.setScatterbugPinap(checked); host.refresh(); });
         caption(berryC, "Silver Pinap, then Pinap, for every Scatterbug.");

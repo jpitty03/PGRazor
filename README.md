@@ -27,7 +27,7 @@ Find feature guides, support answers and release notes here.
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
-**Unreleased:** **Pinap feeding for guaranteed catches** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to legendary, mythical and Ultra Beast research rewards and shiny rare raid bosses.
+**Unreleased:** **Pinap feeding for guaranteed catches** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses.
 
 **Unreleased:** **Scatterbug Pinap feeding** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to every Scatterbug.
 

@@ -550,7 +550,7 @@ export const featureGuides = [
     ],
     notes: [
       'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.',
-      'Pinap feeding for guaranteed catches is off by default under Settings → Berries and works with Catch berries & overlay: legendary, mythical and Ultra Beast research rewards and shiny rare raid bosses are fed Silver Pinap, then Pinap.',
+      'Pinap feeding for guaranteed catches is off by default under Settings → Berries and works with Catch berries & overlay: Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses are fed Silver Pinap, then Pinap.',
       'Scatterbug Pinap feeding is off by default under Settings → Berries and works with Catch berries & overlay: every Scatterbug is fed Silver Pinap, then Pinap.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
