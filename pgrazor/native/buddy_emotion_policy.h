@@ -163,6 +163,23 @@ inline Action choose(const Settings& s, const History& h, uint64_t now,
     return None;
 }
 
+// BuddyShownHeartType describes a displayed slot. While excited, the second
+// heart in a single slot is still available. Count hearts so a gain also
+// invalidates a pending refill when the same slot stays visible.
+inline int open_treat_hearts(const int32_t* slots, int count, bool excited) {
+    if (!slots || count <= 0 || count > 16) return -1;
+    int open = 0;
+    for (int i = 0; i < count; ++i) {
+        switch (slots[i]) {
+        case 0: open += excited ? 2 : 1; break; // BuddyHeartUnset
+        case 1: open += excited ? 1 : 0; break; // BuddyHeartSingle
+        case 2: break;                          // BuddyHeartDouble
+        default: return -1;
+        }
+    }
+    return open <= 16 ? open : -1;
+}
+
 enum class Appetite { Unknown, Cooldown, Full, HeartsFull, WaitForBars, Ready };
 struct FeedReading {
     Appetite state = Appetite::Unknown;

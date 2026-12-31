@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.
+
 ## v0.3.34
 
 [Full release notes](docs/releases/v0.3.34.md)

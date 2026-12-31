@@ -149,7 +149,7 @@ int feeding_berry(const Settings &s,int *selected_count=nullptr){
  int selected=select_berry(s,counts);if(selected_count){*selected_count=0;for(int i=0;i<5;i++)if(s.berries[i]==selected&&selected)*selected_count=counts[i];}return selected;
 }
 Root gift(Root &s){return Root(field<void*>(s.get(),"BuddyGiftPickedUp","Holoholo.Rpc.BuddyGiftProto"));}
-// Number of open hearts today (BuddyHeartUnset == 0), or -1 if unreadable.
+// Treat hearts follow the current mood. Battles retain their daily slot count.
 int open_hearts(Root &s,Action action){
  try{
   auto read_ref=[](void *o,const char *name)->Root{
@@ -164,13 +164,13 @@ int open_hearts(Root &s,Action action){
   if(!boxed<bool>(call(map.get(),"ContainsKey",1,args),"System.Boolean"))return -1;
   Root list(call(map.get(),"get_Item",1,args));if(!list)return -1;
   Root types=read_ref(list.get(),"BuddyShownHeartTypes");if(!types)return -1;
-  const int n=count(types,16);int open=0;
+  const int n=count(types,16);int empty=0;int32_t slots[16]{};
   for(int i=0;i<n;++i){
    Root v=item(types,i);require(v&&fn<bool(*)(void*)>(boot.meta.class_is_enum)(klass(v.get())),"heart type enum");
    auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(v.get());require(p,"heart type value");
-   int32_t hv=0;memcpy(&hv,p,sizeof(hv));if(hv==0)++open;
+   memcpy(&slots[i],p,sizeof(slots[i]));if(slots[i]==0)++empty;
   }
-  return !n&&action==Feed?-1:open;
+  return action==Feed?open_treat_hearts(slots,n,excited):empty;
  }catch(const Failure&){return -1;}
 }
 FeedReading read_feed(Root &s,float remaining){
@@ -329,9 +329,11 @@ void begin(int phase,const Permission &p){
   Action action=phase==7?Battle:Action(phase-1);
   if(action==Feed){
    Root s=stats();int count=0;berry=feeding_berry(p.settings,&count);
+   if(s)observe(s); // Recheck excitement on the same stats used for the final heart check.
    const auto reading=s?read_feed(s,map_seconds(s)):FeedReading{};
    const auto feed=check_feed(p.settings,history,reading,clock_ms(CLOCK_REALTIME),count);
    if(!berry||!feed.budget){clear();last_stats=0;return;}
+   __android_log_print(ANDROID_LOG_INFO,"PGRazorBuddyEP","Feed eligible excited=%d fillPermille=%d openTreatHearts=%d",int(excited),reading.fill,reading.open);
    reserve_feed(history,reading,feed.budget);
   }
   if(action==Gift){Root s=stats();require(s&&on_map(s)&&gift(s),"buddy gift changed");}

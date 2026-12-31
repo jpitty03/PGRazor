@@ -115,6 +115,39 @@ int main() {
     assert(choose(s, h, now, true, 100, true) == None);
     mark_attempt(h, None, 1);
     assert(h.action[0] == now + 1);
+    // Three single hearts are complete normally, but leave three more while excited.
+    {
+        const int32_t singles[]{1,1,1}, doubles[]{2,2,2}, mixed[]{0,1,2}, unknown[]{0,3,1};
+        assert(open_treat_hearts(singles,3,false)==0);
+        assert(open_treat_hearts(singles,3,true)==3);
+        assert(open_treat_hearts(doubles,3,true)==0);
+        assert(open_treat_hearts(doubles,3,false)==0);
+        assert(open_treat_hearts(mixed,3,true)==3 && open_treat_hearts(mixed,3,false)==1);
+        assert(open_treat_hearts(unknown,3,true)==-1 && open_treat_hearts(singles,0,true)==-1);
+        assert(open_treat_hearts(nullptr,3,true)==-1 && open_treat_hearts(singles,17,true)==-1);
+        Settings f{true,703,50,false};
+        History h{42};h.action[Snapshot]=h.action[Pet]=now;
+        auto read=[&](bool excited,float fill){return appetite(false,5400,fill,open_treat_hearts(singles,3,excited));};
+        assert(read(false,0.5f).state==Appetite::HeartsFull);
+        const auto active=read(true,0.5f);
+        assert(active.state==Appetite::Ready && active.open==3);
+        assert(!check_feed(f,h,active,now,50).budget);
+        assert(!check_feed(f,h,read(true,5.f/6.f),now,51).budget);
+        assert(!check_feed(f,h,appetite(true,5400,0.5f,3),now,51).budget);
+        auto plan=check_feed(f,h,active,now,51);
+        assert(plan.budget==3 && choose(f,h,now,plan.budget>0,51,false)==Feed);
+        reserve_feed(h,active,plan.budget);
+        mark_attempt(h,Feed,now);
+        History saved{};
+        assert(parse_history(encode(h),saved) && saved.feeding.open==3);
+        assert(!check_feed(f,saved,active,now+5000,51).budget);
+        assert(check_feed(f,saved,read(true,0.8f),now+5000,51).budget==2);
+        assert(!check_feed(f,saved,read(false,0.8f),now+5000,51).budget && !saved.feeding.remaining);
+        const int32_t gained[]{2,1,1};
+        auto after=appetite(false,7200,0.6f,open_treat_hearts(gained,3,true));
+        assert(!check_feed(f,h,after,now+5000,51).budget && !h.feeding.remaining);
+        assert(appetite(false,5400,0.5f,open_treat_hearts(doubles,3,true)).state==Appetite::HeartsFull);
+    }
     // A new top-up needs two missing bars, an open treat heart and no game cooldown.
     {
         assert(appetite(false, 1, 2.f / 3.f, 1).state == Appetite::Ready);
