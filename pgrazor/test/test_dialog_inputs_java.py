@@ -149,6 +149,52 @@ class DialogInputTests(unittest.TestCase):
                         if(!filter.excluded.equals(ids("25,26,150,172,447,448")))
                             throw new AssertionError("a restored picker saves only the user's edits: "+filter.excluded);
                     }
+                    /** Invert shown works on the unsaved selection an app switch brought back, not on the saved one. */
+                    static void invertRestoredDraft(){
+                        java.util.List<Integer> dex=new java.util.ArrayList<>();
+                        for(int id=1;id<=1025;id++)dex.add(id);
+                        android.widget.EditText field=new android.widget.EditText();
+                        java.util.Set<Integer> selected=new java.util.TreeSet<>(java.util.Arrays.asList(150));
+                        SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,
+                            "150",java.util.Set.of(16,19),new SearchDraft(field),0,0,0,-1);
+                        draft.restoreSelection(selected);
+                        check(SpeciesInversion.apply(selected,dex,2000,draft.setting.emptyMeansAll)==SpeciesInversion.Outcome.APPLIED);
+                        check(selected.size()==1023 && !selected.contains(16) && !selected.contains(19) && selected.contains(150));
+                        // The inverted list survives another switch, and a full filter still cannot become empty.
+                        java.util.Set<Integer> again=new java.util.TreeSet<>();
+                        draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,"150",selected,new SearchDraft(field),0,0,0,-1);
+                        draft.restoreSelection(again);
+                        check(again.equals(selected));
+                        again.addAll(dex);
+                        check(SpeciesInversion.apply(again,dex,2000,draft.setting.emptyMeansAll)==SpeciesInversion.Outcome.EMPTY_MEANS_ALL);
+                        check(again.size()==1025);
+                    }
+                    /** An empty exclude list means nothing is excluded, so inverting may empty it, also after an app switch. */
+                    static void invertExcludedDraft(){
+                        ShundoSpeciesFilter filter=new ShundoSpeciesFilter(500);
+                        filter.excluded.addAll(ids("129,447,448"));
+                        String opened=SpeciesPickerDraft.opened(null,ShundoSpeciesFilter.list(filter.excluded));
+                        java.util.Set<Integer> selected=ids(opened);
+                        boolean emptyMeansAll=SpeciesPickerDraft.Setting.SNIPER_EXCLUDE.emptyMeansAll;
+                        check(SpeciesInversion.apply(selected,java.util.List.of(129,447,448),500,emptyMeansAll)==SpeciesInversion.Outcome.APPLIED);
+                        check(selected.isEmpty());
+                        SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.SNIPER_EXCLUDE,
+                            opened,selected,new SearchDraft(new android.widget.EditText()),0,0,0,-1);
+                        // The sniper catches a Pikachu while the app is in the background.
+                        check(filter.excludeFamily(25));
+                        java.util.Set<Integer> restored=ids(ShundoSpeciesFilter.list(filter.excluded));
+                        draft.restoreSelection(restored);
+                        check(restored.isEmpty());
+                        opened=SpeciesPickerDraft.opened(draft,ShundoSpeciesFilter.list(filter.excluded));
+                        check(filter.editExcluded(ids(opened),restored) && filter.excluded.equals(ids("25,26,172")));
+                        check(filter.wants(129) && !filter.nothingLeft());
+                        // Inverting the whole list would pass the limit and changes nothing.
+                        java.util.List<Integer> dex=new java.util.ArrayList<>();
+                        for(int id=1;id<=1025;id++)dex.add(id);
+                        restored.add(129);
+                        check(SpeciesInversion.apply(restored,dex,500,emptyMeansAll)==SpeciesInversion.Outcome.OVER_LIMIT);
+                        check(restored.equals(ids("129")));
+                    }
                     static void navigation(){
                         Activity owner=new Activity();
                         Pad old=Control.pad=new Pad(owner);
@@ -222,6 +268,8 @@ class DialogInputTests(unittest.TestCase):
                         navigation();
                         speciesDraft();
                         sniperCatchDuringAppSwitch();
+                        invertRestoredDraft();
+                        invertExcludedDraft();
                         for(String text:new String[]{"42.647372, 23.337947","42.647372,23.337947"," 42.647372 , 23.337947 ","42.647372 23.337947","  42.647372   23.337947 "}){
                             double[] p=CoordinateInput.parse(text);check(p[0]==42.647372&&p[1]==23.337947);
                         }
@@ -272,7 +320,7 @@ class DialogInputTests(unittest.TestCase):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(source, encoding='utf-8')
                 paths.append(p)
-            paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
+            paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SpeciesInversion.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
             paths += [ROOT / 'src/dev/pgrazor/DialogNavigation.java']
             paths += [ROOT / 'src/dev/pgrazor/ShundoSpeciesFilter.java', ROOT / 'src/dev/pgrazor/PokemonCategories.java']
             paths += [ROOT / 'src/dev/pgrazor/CoordinateInput.java', ROOT / 'src/dev/pgrazor/CoordinateClipboard.java', ROOT / 'src/dev/pgrazor/DialogLifecycle.java']

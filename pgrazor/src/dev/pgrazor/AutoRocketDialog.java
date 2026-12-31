@@ -101,7 +101,7 @@ public final class AutoRocketDialog {
                 + "With Keep shadow Pokémon on in those rules, shadows are always kept"
         }, i -> { draft.useTransferRules = i == 1; apply(activity, draft, update); }));
 
-        species.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Pokémon to catch", "Pokémon",
+        species.setOnClickListener(v -> PokemonSpeciesDialog.showFilter(activity, "Pokémon to catch", "Pokémon",
             AutoRocketPreferences.MAX_SPECIES, () -> draft.species, value -> {
                 draft.species = AutoRocketPreferences.normalizeSpecies(value);
                 apply(activity, draft, update);

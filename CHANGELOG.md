@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Invert shown** in the species pickers swaps ticked and unticked Pokémon in the list, so you can tick the few you don't want and invert. Autopilot's **Catch only** list now holds every species.
+
 ### Improvements & fixes
 
 - **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.

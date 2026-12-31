@@ -63,9 +63,10 @@ static_assert(sizeof(void *) == 8, "SmartCatch native ABI requires LP64");
 
 enum PgrSmartInfo {
   PGR_SMART_BINDING_VERSION = 2,
-  PGR_SMART_MAX_SPECIES     = 200,   // candy-species cap (mirrors SmartCatchSettings.java)
+  PGR_SMART_MAX_SPECIES     = 200,   // candy-species cap (mirrors SmartCatchPreferences.java)
+  PGR_SMART_MAX_CATCH_SPECIES = 2000, // catch-only cap: every dex id, so an inverted list fits (mirrors Java)
   PGR_SMART_MAX_BERRIES     = 3,     // ordered standard-berry list cap (mirrors BerryPriority.java)
-  PGR_SMART_CONFIG_MAX      = 4096,  // transport index-7 byte ceiling (fail closed above)
+  PGR_SMART_CONFIG_MAX      = 12288, // transport index-7 byte ceiling (fail closed above); both lists full need about 10 KB
   PGR_SMART_MAX_LEASE_MS    = 2500,  // residual foreground lease ceiling (matches VGP siblings)
   PGR_SMART_SENDRPC_ARITY   = 5,     // SendRpc<Req,Out>(rpcId, request, 0, 10000, 0)
   PGR_SMART_TYPE_ARGS       = 2,     // SendRpc generic arity (request + out)
@@ -139,7 +140,7 @@ struct PgrSmartSettings {
   int32_t  auto_ball;      // 0/1: pick the cheapest ball that reaches auto_target (version 2)
   int32_t  auto_target;    // 1..99 percent (default 75)
   uint32_t catch_count;    // catch-only species (version 3); 0 catches every species
-  int32_t  catch_species[PGR_SMART_MAX_SPECIES];  // ascending, de-duplicated National Dex ids (1..2000)
+  int32_t  catch_species[PGR_SMART_MAX_CATCH_SPECIES];  // ascending, de-duplicated National Dex ids (1..2000)
   int32_t  variety;        // throw variety (version 4): 0 off, 1 Excellent & Great, 2 + Nice, 3 + a plain throw
   int32_t  mighty_safari;  // version 5: prefer owned, offered Safari Balls for Mighty Pokemon only
   int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous
@@ -189,7 +190,7 @@ static inline bool pgr_smart_rarity_wanted(const PgrSmartSettings *s, bool shiny
 // Catch-only list: an empty list catches every species.
 static inline bool pgr_smart_catch_wanted(const PgrSmartSettings *s, int species) {
   if (!s || !s->catch_count) return true;
-  for (uint32_t i = 0; i < s->catch_count && i < PGR_SMART_MAX_SPECIES; ++i)
+  for (uint32_t i = 0; i < s->catch_count && i < PGR_SMART_MAX_CATCH_SPECIES; ++i)
     if (s->catch_species[i] == species) return true;
   return false;
 }
