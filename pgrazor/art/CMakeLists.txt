@@ -85,10 +85,18 @@ if(class_index EQUAL -1)
   message(FATAL_ERROR "Pinned LSPlant Class::Init check changed; review local correction")
 endif()
 string(REPLACE "${class_old}" [=[            if (!handler(SetClassStatus_, TrivialSetStatus_)) {
-                extern "C" bool pgrazor_external_path() noexcept;
                 if (!pgrazor_external_path()) return false;
                 LOGW("SetClassStatus unavailable; class-method backup tracking disabled");
             }]=] class_text "${class_text}")
+# A linkage specification ("extern \"C"") is only allowed at namespace scope, so the
+# declaration goes before the module's namespace, not inside Class::Init's body.
+set(class_ns "export namespace lsplant::art::mirror {")
+string(FIND "${class_text}" "${class_ns}" class_ns_index)
+if(class_ns_index EQUAL -1)
+  message(FATAL_ERROR "Pinned LSPlant mirror namespace opening changed; review local correction")
+endif()
+string(REPLACE "${class_ns}" [=[extern "C" bool pgrazor_external_path() noexcept;
+export namespace lsplant::art::mirror {]=] class_text "${class_text}")
 file(WRITE "${class_path}" "${class_text}")
 set(linker_path "${lsplant_local}/art/runtime/class_linker.cxx")
 file(READ "${linker_path}" linker_text)
@@ -104,10 +112,16 @@ endif()
 string(REPLACE "${linker_old}" [=[        if (!register_native_hooked ||
             !handler(UnregisterNativeClassLinker_, UnregisterNative_,
                      UnregisterNativeThread_)) {
-            extern "C" bool pgrazor_external_path() noexcept;
             if (!pgrazor_external_path()) return false;
             LOGW("native-method registration tracking unavailable; propagation degraded");
         }]=] linker_text "${linker_text}")
+# Namespace scope, like the class.cxx declaration above.
+set(linker_ns "namespace lsplant::art {")
+string(FIND "${linker_text}" "${linker_ns}" linker_ns_index)
+if(linker_ns_index EQUAL -1)
+  message(FATAL_ERROR "Pinned LSPlant art namespace opening changed; review local correction")
+endif()
+string(REPLACE "${linker_ns}" "extern \"C\" bool pgrazor_external_path() noexcept;\n${linker_ns}" linker_text "${linker_text}")
 file(WRITE "${linker_path}" "${linker_text}")
 add_subdirectory("${lsplant_local}" "${CMAKE_BINARY_DIR}/lsplant" EXCLUDE_FROM_ALL)
 add_subdirectory("${DOBBY_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/dobby" EXCLUDE_FROM_ALL)
