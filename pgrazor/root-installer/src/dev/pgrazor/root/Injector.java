@@ -19,14 +19,20 @@ import java.io.InputStream;
  * injector prints one JSON line; its passed/failure/stage fields become the user-facing summary.
  *
  * <p>Asset layout (written by rooted_installer.build_installer under {@code assets/pgrazor-inject/}):
- * classes.dex, payload.zip, pgrazor-inject, libpgrazor-bootstrap.so.
+ * classes.dex, payload.zip, and {@code <abi>/pgrazor-inject} + {@code <abi>/libpgrazor-bootstrap.so}
+ * for every ABI the injector supports, so ptrace also works on x86_64 emulators (MuMu). The
+ * game's ABI is read from its ELF header at injection time.
  */
 final class Injector {
     /** Where the staged game-side files live inside the game's private cache. */
     static final String GAME_CACHE = "cache/pgrazor";
     /** App-private staging directory the assets are unpacked to before root copies them out. */
     private static final String APP_STAGE = "pgrazor-inject-stage";
-    private static final String[] ASSETS = {"classes.dex", "payload.zip", "pgrazor-inject", "libpgrazor-bootstrap.so"};
+    /** ABIs the injector is built for; the game's ELF header picks one at run time. */
+    private static final String[] INJECT_ABIS = {"arm64-v8a", "x86_64"};
+    private static final String[] ASSETS = {"classes.dex", "payload.zip",
+        "arm64-v8a/pgrazor-inject", "arm64-v8a/libpgrazor-bootstrap.so",
+        "x86_64/pgrazor-inject", "x86_64/libpgrazor-bootstrap.so"};
     private static final long INJECT_TIMEOUT_MS = 180_000L;
 
     private Injector() {}
@@ -168,11 +174,11 @@ final class Injector {
         callback.line("Injecting (waits for the game engine, up to 60 s)…");
         String[] learned = learnRoute(context);
         String[] fallback = "fd".equals(learned[0]) ? new String[] {"path", "attach"} : new String[] {"fd", "seize"};
-        RootShell.Result result = RootShell.run(injectCommand(pid, ticks, library, payload, dex, dataDir, game, learned[0], learned[1]),
+        RootShell.Result result = RootShell.run(injectCommand(context, pid, ticks, library, payload, dex, dataDir, game, learned[0], learned[1]),
             INJECT_TIMEOUT_MS);
         if (!result.ok() && result.started) {
             callback.line("First attempt failed; retrying with the " + fallback[0] + "/" + fallback[1] + " route\u2026");
-            result = RootShell.run(injectCommand(pid, ticks, library, payload, dex, dataDir, game, fallback[0], fallback[1]),
+            result = RootShell.run(injectCommand(context, pid, ticks, library, payload, dex, dataDir, game, fallback[0], fallback[1]),
                 INJECT_TIMEOUT_MS);
         }
         if (result.ok()) rememberRoute(context, learned[0].equals(fallback[0]) && learned[1].equals(fallback[1])
@@ -208,18 +214,33 @@ final class Injector {
 
     // The injector runs as root, so the binary must live somewhere shell users cannot swap:
     // prefer a root-owned /data/adb/pgrazor directory (present on Magisk, KernelSU and APatch)
-    // and fall back to /data/local/tmp for root managers where /data/adb is not visible.
-    // The prefix re-checks which copy exists at run time, mirroring stageAssets().
+    // and fall back to the app's private files directory, which only this app (uid) and root
+    // can write. /data/local/tmp is never exec'd from: it is world-writable, so any app with
+    // storage access could replace the binary between the copy and the run. The prefix
+    // re-checks which copy exists at run time, mirroring stageAssets().
     private static final String INJECT_BIN_DIR = "/data/adb/pgrazor";
-    private static final String INJECT_BIN_PREFIX =
-        "if [ -x " + INJECT_BIN_DIR + "/pgrazor-inject ]; then B=" + INJECT_BIN_DIR
-            + "; else B=/data/local/tmp; fi && $B";
 
-    private static String injectCommand(String pid, String ticks, String library, String payload,
+    /** Directory holding the app-private fallback copies of the injector binaries, per ABI. */
+    static String injectBinFallback(Context context) {
+        return context.getFilesDir().getPath() + "/pgrazor-inject";
+    }
+
+    private static String injectBinPrefix(Context context, String pid) {
+        String fallback = injectBinFallback(context);
+        // Same e_machine check stageAssets() uses, so the exec'd binary matches the staged .so.
+        String pickAbi = "A=$(if [ \"$(od -An -j18 -N2 -tx1 /proc/" + pid + "/exe 2>/dev/null"
+            + " | tr -d ' \\n')\" = 3e00 ]; then echo x86_64; else echo arm64-v8a; fi);";
+        return pickAbi
+            + " if [ -x " + INJECT_BIN_DIR + "/$A/pgrazor-inject ]; then B=" + INJECT_BIN_DIR + "/$A/pgrazor-inject;"
+            + " elif [ -x " + fallback + "/$A/pgrazor-inject ]; then B=" + fallback + "/$A/pgrazor-inject;"
+            + " else echo \"pgrazor-inject not staged\" >&2; false; fi && \"$B\"";
+    }
+
+    private static String injectCommand(Context context, String pid, String ticks, String library, String payload,
             String dex, String dataDir, String game, String route, String trace) {
         // --package lets the injector relocate to the game's current main process if this pid
         // exits or restarts while the engine is still loading (e.g. an update mid-launch).
-        return INJECT_BIN_PREFIX + "/pgrazor-inject --pid " + pid + " --start " + ticks
+        return injectBinPrefix(context, pid) + " --pid " + pid + " --start " + ticks
             + " --library " + library + " --entry pgrazor_inject_bootstrap"
             + " --payload " + payload + " --dex " + dex + " --data " + dataDir
             + " --package " + game
@@ -237,6 +258,10 @@ final class Injector {
         }
         for (String name : ASSETS) {
             File target = new File(stageDir, name);
+            if (!target.getParentFile().isDirectory() && !target.getParentFile().mkdirs()
+                    && !target.getParentFile().isDirectory()) {
+                throw new IOException("Cannot create " + target.getParentFile());
+            }
             File temp = new File(target.getPath() + ".tmp");
             try (InputStream in = context.getAssets().open(InstallerConfig.INJECT_DIR + "/" + name);
                  FileOutputStream out = new FileOutputStream(temp)) {
@@ -258,19 +283,28 @@ final class Injector {
         // The bootstrap (running as the game) reads dex + payload from this cache; route fd lets the
         // injector open the .so itself, but the path fallback still needs game read access.
         String cache = "$C/" + GAME_CACHE;
-        String script = "if [ -d " + procRoot + " ]; then C=" + procRoot + "; else C=" + gameRoot + "; fi"
+        String fallbackDir = injectBinFallback(context);
+        // e_machine lives at offset 0x12 of the ELF header, little-endian: 0x3E is x86_64.
+        // Anything else (including an unreadable header) falls back to arm64-v8a, the phone case.
+        String pickAbi = "if [ \"$(od -An -j18 -N2 -tx1 " + "/proc/" + pid + "/exe 2>/dev/null"
+            + " | tr -d ' \\n')\" = 3e00 ]; then A=x86_64; else A=arm64-v8a; fi";
+        String script = pickAbi
+            + " && if [ -d " + procRoot + " ]; then C=" + procRoot + "; else C=" + gameRoot + "; fi"
             + " && rm -rf " + cache + " && mkdir -p " + cache
-            + " && cp " + src + "/classes.dex " + src + "/payload.zip " + src + "/libpgrazor-bootstrap.so " + cache + "/"
+            + " && cp " + src + "/classes.dex " + src + "/payload.zip " + src + "/$A/libpgrazor-bootstrap.so " + cache + "/"
             + " && chown " + gameUid + ":" + gameUid + " " + cache + "/*"
             + " && chmod 400 " + cache + "/*"
             + " && chcon u:object_r:app_data_file:s0 " + cache + "/* 2>/dev/null; true"
-            // Stage the injector where shell cannot replace it; /data/adb first, tmp as fallback.
-            + " && { mkdir -p " + INJECT_BIN_DIR + " 2>/dev/null"
-            + " && cp " + src + "/pgrazor-inject " + INJECT_BIN_DIR + "/pgrazor-inject"
-            + " && chown 0:0 " + INJECT_BIN_DIR + "/pgrazor-inject"
-            + " && chmod 700 " + INJECT_BIN_DIR + "/pgrazor-inject; }"
-            + " || { cp " + src + "/pgrazor-inject /data/local/tmp/pgrazor-inject"
-            + " && chmod 700 /data/local/tmp/pgrazor-inject; }"
+            // Stage the injector where shell cannot replace it: /data/adb first, then the
+            // app-private files directory (only this app and root can write it) as fallback.
+            + " && { mkdir -p " + INJECT_BIN_DIR + "/$A 2>/dev/null"
+            + " && cp " + src + "/$A/pgrazor-inject " + INJECT_BIN_DIR + "/$A/pgrazor-inject"
+            + " && chown 0:0 " + INJECT_BIN_DIR + "/$A/pgrazor-inject"
+            + " && chmod 700 " + INJECT_BIN_DIR + "/$A/pgrazor-inject; }"
+            + " || { mkdir -p " + fallbackDir + "/$A"
+            + " && cp " + src + "/$A/pgrazor-inject " + fallbackDir + "/$A/pgrazor-inject"
+            + " && chown 0:0 " + fallbackDir + "/$A/pgrazor-inject"
+            + " && chmod 700 " + fallbackDir + "/$A/pgrazor-inject; }"
             + " && ls -la " + cache;
         return RootShell.run(script, 60_000L);
     }

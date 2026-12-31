@@ -32,7 +32,22 @@ PACKAGE = 'dev.pgrazor.root'
 # Classes that must exist after compilation; a missing one means javac silently skipped sources.
 EXPECTED_CLASSES = ('InstallerActivity', 'RestartActivity', 'RootShell', 'RootStatus', 'InstallerConfig', 'Injector', 'AutoInjectService', 'BootReceiver')
 # Asset names the NoZygisk APK bundles under assets/pgrazor-inject/ (Injector.java reads these).
-NOZYGISK_ASSETS = ('classes.dex', 'payload.zip', 'pgrazor-inject', 'libpgrazor-bootstrap.so')
+# The injector + bootstrap ship per ABI (Injector.java picks one from the game's ELF header),
+# so ptrace also works on x86_64 emulators such as MuMu.
+NOZYGISK_ASSETS = ('classes.dex', 'payload.zip',
+                   'arm64-v8a/pgrazor-inject', 'arm64-v8a/libpgrazor-bootstrap.so',
+                   'x86_64/pgrazor-inject', 'x86_64/libpgrazor-bootstrap.so')
+
+
+def inject_assets(dex, payload):
+    """Builds the NOZYGISK_ASSETS map from the mod files and both-ABI injector build."""
+    import inject_build
+    binaries = inject_build.build(abis=('arm64-v8a', 'x86_64'))
+    assets = {'classes.dex': dex, 'payload.zip': payload}
+    for abi in ('arm64-v8a', 'x86_64'):
+        assets[abi + '/pgrazor-inject'] = binaries[abi]['inject']
+        assets[abi + '/libpgrazor-bootstrap.so'] = binaries[abi]['bootstrap']
+    return assets
 
 
 def installer_version_code(version):
@@ -206,13 +221,9 @@ def package_nozygisk(source, download=False):
         payload = folder / 'nozygisk-payload.zip'
         dex.write_bytes(archive.read('pgrazor/classes.dex'))
         payload.write_bytes(archive.read('pgrazor/payload.zip'))
-    import inject_build
-    binaries = inject_build.build(abis=('arm64-v8a',))['arm64-v8a']
     apk = build_installer(None, report['target'], report['version'], folder,
                           inject_dir='pgrazor-inject',
-                          inject_binaries={'classes.dex': dex, 'payload.zip': payload,
-                                           'pgrazor-inject': binaries['inject'],
-                                           'libpgrazor-bootstrap.so': binaries['bootstrap']})
+                          inject_binaries=inject_assets(dex, payload))
     report.update(nozygisk_apk=str(apk), nozygisk_apk_sha256=runtime_assets.sha256(apk))
     print('NoZygisk APK:', apk, flush=True)
     return report, folder
@@ -230,13 +241,9 @@ def build_hybrid(report, folder):
         payload = folder / 'hybrid-payload.zip'
         dex.write_bytes(archive.read('pgrazor/classes.dex'))
         payload.write_bytes(archive.read('pgrazor/payload.zip'))
-    import inject_build
-    binaries = inject_build.build(abis=('arm64-v8a',))['arm64-v8a']
     return build_installer(Path(report['module']), report['target'], report['version'], folder,
                            inject_dir='pgrazor-inject',
-                           inject_binaries={'classes.dex': dex, 'payload.zip': payload,
-                                            'pgrazor-inject': binaries['inject'],
-                                            'libpgrazor-bootstrap.so': binaries['bootstrap']})
+                           inject_binaries=inject_assets(dex, payload))
 
 
 def package_hybrid(source, download=False):

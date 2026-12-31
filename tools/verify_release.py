@@ -55,8 +55,9 @@ def verify(folder, tag):
                     and name.endswith('.zip') and not name.startswith('assets/pgrazor-inject/')]
         if len(embedded) != 1:
             raise ValueError('Installer must contain exactly one module ZIP')
-        if 'assets/pgrazor-inject/pgrazor-inject' not in installer.namelist():
-            raise ValueError('Root installer is missing the ptrace injector assets')
+        for abi in ('arm64-v8a', 'x86_64'):
+            if 'assets/pgrazor-inject/' + abi + '/pgrazor-inject' not in installer.namelist():
+                raise ValueError('Root installer is missing the ptrace injector asset for ' + abi)
         with installer.open(embedded[0]) as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != actual[DOWNLOADS[2]]:
                 raise ValueError('Installer embeds a different module from the published ZIP')
