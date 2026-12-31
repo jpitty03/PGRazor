@@ -4,6 +4,7 @@
 
 ### Improvements & fixes
 
+- **Auto-walk** plans nearby loops from the first lap, including the return to the first stop, to reduce backtracking.
 - **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.
 
 ## v0.3.34
