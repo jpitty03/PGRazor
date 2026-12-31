@@ -29,6 +29,10 @@ Find feature guides, support answers and release notes here.
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
+**Unreleased:** **Pinap feeding for guaranteed catches** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses.
+
+**Unreleased:** **Scatterbug Pinap feeding** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to every Scatterbug.
+
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.

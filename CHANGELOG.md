@@ -4,6 +4,8 @@
 
 ### New features
 
+- **Pinap feeding for guaranteed catches** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses. Thanks to @lostarmadilo.
+- **Scatterbug Pinap feeding** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to every Scatterbug. Thanks to @lostarmadilo.
 - **PokéStop Tours** can import a GPX attachment link copied from Discord. Copy a fresh link if it expires.
 
 ### Improvements & fixes
