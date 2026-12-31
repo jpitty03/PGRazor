@@ -53,6 +53,12 @@ void make_hook_target_readable(void *target){
 // fallback symbol, so a declined Class::SetStatus hook would make mirror::
 // Class::Init fail with "ART hooks unavailable" even though every hook stays
 // safe (verified against the OPPO SDK 37 libart.so symbol table).
+// The byte shapes below are architecture specific: arm64 trampolines are
+// LDR-literal/BR or ADRP+imm/BR, x86_64 ones are RIP-relative jumps or
+// movabs+jmp. Each arch gets its own matcher, compiled only on that arch;
+// any other build fails closed (false = no pass-through, the original
+// strict behaviour) instead of misreading foreign instructions.
+#if defined(__aarch64__)
 static bool is_br(uint32_t x){return (x&0xFFFFFC1Fu)==0xD61F0000u;} // BR Xn
 static bool is_adrp(uint32_t x){return (x&0x9F000000u)==0x90000000u;}
 bool foreign_inline_tramp(void *target){
@@ -67,6 +73,40 @@ bool foreign_inline_tramp(void *target){
  const bool movz=(b&0x7F800000u)==0x52800000u;
  if(is_adrp(a)&&(add_imm||ldr_imm||movz)&&is_br(c))return true;
  return false;
+}
+#elif defined(__x86_64__)
+// MuMu / emulator builds run the game as x86_64. The classic absolute
+// thunk shapes there: FF 25 disp32 (jmp [rip+x]) and REX.W mov r64,imm64
+// (48/49 B8+r) followed by FF E0+r (jmp r64). Conservative by design: an
+// unrecognised entry returns false and keeps the strict path.
+bool foreign_inline_tramp(void *target){
+ const auto *b=reinterpret_cast<const uint8_t *>(target);
+ if(b[0]==0xFFu&&b[1]==0x25u)return true; // jmp [rip+disp32]
+ const bool movabs=(b[0]&0xFEu)==0x48u&&(b[1]>=0xB8u&&b[1]<=0xBFu); // 0x48/0x49 = REX.W[B]
+ const bool jmp_reg=(b[10]==0xFFu&&(b[11]&0xF8u)==0xE0u); // movabs is 10 bytes
+ if(movabs&&jmp_reg)return true;
+ return false;
+}
+#else
+// No trampoline matcher for this arch yet; fail closed.
+bool foreign_inline_tramp(void *){return false;}
+#endif
+
+// lsplant inline_hooker for the ptrace path. foreign_inline_tramp above is
+// arch-guarded, so the trampoline assumption it bakes in only applies where
+// that arch's matcher is compiled in.
+static void *hook_inline(void *target, void *hooker){
+ make_hook_target_readable(target);
+ if(externalPath&&foreign_inline_tramp(target)){
+  __android_log_print(ANDROID_LOG_WARN,"pgrazor-art",
+   "pass-through at %p: foreign trampoline; routing calls via raw entry",target);
+  return target;
+ }
+ void *original=nullptr;
+ const int rc=DobbyHook(target,hooker,&original);
+ if(rc!=0)__android_log_print(ANDROID_LOG_WARN,"pgrazor-art","DobbyHook(%p) failed rc=%d",target,rc);
+ else __android_log_print(ANDROID_LOG_INFO,"pgrazor-art","hooked %p -> %p",target,original);
+ return rc==0?original:nullptr;
 }
 using CurrentThread = void *(*)();
 using SuspendCtor = void (*)(void *, const char *, bool);
@@ -168,7 +208,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm,void *){
   }
   if(symbols.load() && load_publication_scopes()){
    lsplant::InitInfo info;
-   info.inline_hooker=[](void *target,void *hooker)->void *{make_hook_target_readable(target);if(externalPath&&foreign_inline_tramp(target)){const auto *w=reinterpret_cast<const uint32_t*>(target);__android_log_print(ANDROID_LOG_WARN,"pgrazor-art","pass-through at %p: foreign tramp %08x %08x %08x; routing calls via raw entry",target,w[0],w[1],w[2]);return target;}void *original=nullptr;const int rc=DobbyHook(target,hooker,&original);if(rc!=0)__android_log_print(ANDROID_LOG_WARN,"pgrazor-art","DobbyHook(%p) failed rc=%d",target,rc);else __android_log_print(ANDROID_LOG_INFO,"pgrazor-art","hooked %p -> %p",target,original);return rc==0?original:nullptr;};
+   info.inline_hooker=&hook_inline;
    info.inline_unhooker=[](void *target){return DobbyDestroy(target)==0;};
    info.art_symbol_resolver=[](std::string_view name){return symbols.find(name);};
    info.art_symbol_prefix_resolver=[](std::string_view prefix){return symbols.find(prefix,true);};
