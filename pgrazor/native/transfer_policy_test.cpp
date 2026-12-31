@@ -94,6 +94,14 @@ int main(int argc,char **argv) {
   input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(101u<<22);if(api->decide(&input)!=17)return 55;
   input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(80u<<22);input.attack=input.defense=input.stamina=0;if(api->decide(&input)!=19)return 56;
   int32_t keep[]{25};input.keep_ids=keep;input.keep_count=1;if(api->decide(&input)!=4)return 57;}
+ // Keep GBL reward Pokemon (protect 32768): kept as GBL reward (29), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768|131072|(1u<<20);
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known;if(api->decide(&v)!=6)return 51;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN;if(api->decide(&v)!=0)return 52;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=29)return 53;
+  v.protect=0;if(api->decide(&v)!=0)return 54;
+  v.protect=2048|4096|8192;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=0)return 55;
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|16384|65536|(1u<<19);if(api->decide(&v)!=0)return 56;}
  v.attack=v.defense=v.stamina=0;
  for(unsigned flags=0;flags<16384;++flags)for(unsigned protect=0;protect<2048;protect+=(protect<512?1:3)){
   v.flags=flags;v.protect=protect;int reason=0;
@@ -134,6 +142,14 @@ int main(int argc,char **argv) {
   v.protect=0;if(api->decide(&v)!=0)return 44;
   v.protect=2048|4096;if(api->decide(&v)!=0)return 45;
   v.protect=8192;v.flags=known|(1u<<20)|16384|65536|2048|4096;if(api->decide(&v)!=0)return 46;}
+ // Keep GBL reward Pokemon (protect 32768): kept as GBL reward (29), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768|131072|(1u<<20);
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known;if(api->decide(&v)!=6)return 51;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN;if(api->decide(&v)!=0)return 52;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=29)return 53;
+  v.protect=0;if(api->decide(&v)!=0)return 54;
+  v.protect=2048|4096|8192;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=0)return 55;
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|16384|65536|(1u<<19);if(api->decide(&v)!=0)return 56;}
  v.attack=v.defense=v.stamina=0;
  // A hatch stays protected if the rule changes between classification and submission.
  v.protect=PGR_TRANSFER_KEEP_HATCHED;v.flags=0;if(api->decide(&v)!=0)return 47;
@@ -142,6 +158,14 @@ int main(int argc,char **argv) {
  v.flags=PGR_TF_FLAG_EGG;if(api->decide(&v)!=8)return 50;
  // Only an exact 0/0/0 is kept by bit 6; any other low IV still transfers.
  v.flags=0;v.protect=127;for(int a=0;a<3;++a)for(int d=0;d<3;++d)for(int s=0;s<3;++s){v.attack=a;v.defense=d;v.stamina=s;if(api->decide(&v)!=(a+d+s==0?19:0))return 13;}
+ // Keep GBL reward Pokemon (protect 32768): kept as GBL reward (29), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768|131072|(1u<<20);
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known;if(api->decide(&v)!=6)return 51;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN;if(api->decide(&v)!=0)return 52;
+  v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=29)return 53;
+  v.protect=0;if(api->decide(&v)!=0)return 54;
+  v.protect=2048|4096|8192;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|PGR_TF_FLAG_GBL;if(api->decide(&v)!=0)return 55;
+  v.protect=PGR_TRANSFER_KEEP_GBL;v.flags=known|PGR_TF_FLAG_GBL_KNOWN|16384|65536|(1u<<19);if(api->decide(&v)!=0)return 56;}
  v.attack=v.defense=v.stamina=0;
  v.flags=0;v.protect=63;
  for(unsigned bit=0;bit<8;++bit){v.known=255^(1u<<bit);if(api->decide(&v)!=(bit==4||bit==5?7:6))return 7;}
@@ -151,6 +175,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch and Max Battle keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch, GBL reward and Max Battle keep, category masks, unknown data and custom keep priority");
  return 0;
 }
