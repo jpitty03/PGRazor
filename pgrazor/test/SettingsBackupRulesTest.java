@@ -311,6 +311,16 @@ public class SettingsBackupRulesTest {
         JSONObject vgpBerries=valid();
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
         for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
+        JSONObject sniperBerries=valid();
+        sniperBerries.getJSONObject("settings").put("smartCatchBerry","706,701").put("berryPriority","701");
+        for(String good:new String[]{"","705","708,705","705,708,706","701,703"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",good);
+            SettingsBackupRules.validate(sniperBerries);
+        }
+        for(String bad:new String[]{"0","707","705,705","705,708,701,706","705,","705, 701","705|706"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",bad);
+            rejects(sniperBerries);
+        }
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
         rejects(valid().put("version",1.5));
         for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));

@@ -228,7 +228,7 @@
       "autopilot wont catch",
       "autopilot isnt catching"
     ],
-    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. Shiny Sniper pauses Autopilot while it searches.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
+    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. If Shiny Sniper is running, turn on **Walk to each Pokémon**. Teleport mode pauses Autopilot.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
   },
   {
     "id": "signin",
@@ -482,7 +482,7 @@
       "sniper catch screen",
       "autopilot pauses during shiny sniper"
     ],
-    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop Shiny Sniper** releases that encounter. Autopilot pauses during the search."
+    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop Shiny Sniper** releases that encounter. With **Walk to each Pokémon** on, Autopilot can catch other Pokémon and spin stops during the wait. Teleport mode pauses Autopilot."
   },
   {
     "id": "quick-catch",

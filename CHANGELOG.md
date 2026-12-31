@@ -4,18 +4,20 @@
 
 ### New features
 
+- **Shiny Sniper** lets you choose up to three berries in priority order for every matching catch. Put Pinap first to collect more Candy for your chosen species.
 - **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
 - **Daily Incense Session** and **EZ Button Dailies** now walk nearby Routes by default and finish the last Route before marking the incense complete. Set a compass heading for stretches without a Route, or turn off **Walk nearby Routes** to follow it the whole time.
-- **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
-- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
+- **Session stats** now shows a timer and your gains since opening the app.
+- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser.
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
 - **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
 - **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
 
 ### Improvements & fixes
 
+- **Autopilot** can catch other Pokémon and spin stops while Shiny Sniper walks. Teleport mode still pauses Autopilot.
 - **Skip cutscenes** asks the game to finish hidden medal and reward animations sooner and shows stalled medals again for manual dismissal.
-- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
+- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout.
 - **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
 - **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.

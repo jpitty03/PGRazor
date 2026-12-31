@@ -33,7 +33,7 @@ import org.json.JSONObject;
  * native half (shundo.cpp) open each one in a background encounter to see whether it is shiny, and catches
  * only shinies, or with "Catch non-shiny too" everything that matches. A
  * shiny is held in its encounter where it was found until the cooldown estimate there reaches zero (an
- * open encounter outlives the spawn timer), then caught; after that the search goes on. VGP+ pauses while it is on. It is never saved as on: it is off
+ * open encounter outlives the spawn timer), then caught; after that the search goes on. Autopilot can run alongside walking searches. It is never saved as on: it is off
  * after every restart.
  */
 public final class ShundoSniper {
@@ -112,6 +112,8 @@ public final class ShundoSniper {
     private static int extraMin = DEFAULT_EXTRA_MIN;
     // Catch every match, shiny or not; off means shinies only. Zorua is searched for only while this is on.
     private static boolean catchAll;
+    // Empty keeps the original Golden Razz then Razz order. Scoped to Sniper catches only.
+    private static String berryOverride = "";
     // Only a Pokémon with a location or special background is caught: a shiny, or with catchAll any match.
     private static boolean backgroundsOnly;
     // Spawns this session opened and left because they were not shiny: turning catchAll on offers them again.
@@ -137,6 +139,8 @@ public final class ShundoSniper {
     private static Target target;
     // Keep a queued move or an unfinished walk separate from the encounter exposed by config().
     private static Target destination;
+    // A mode change applies to the next selection, including while an encounter is held.
+    private static boolean walkingTarget;
     private static ShundoWalk walk;
     // A Pokémon to catch, held in its encounter (heldShiny: a shiny); go once a catch here needs no cooldown.
     private static boolean holding, go, heldShiny, heldBackground;
@@ -191,6 +195,7 @@ public final class ShundoSniper {
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
             minIv = minIv(p.getProperty("shundoMinIv", "100"));
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
+            berryOverride = BerryPriority.standardOrEmpty(p.getProperty("shundoBerries", ""));
             extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
             backgroundsOnly = "true".equals(p.getProperty("shundoBackgrounds"));
             liveIntervalSeconds = ShundoPacing.liveInterval(p.getProperty("shundoLiveInterval", String.valueOf(ShundoPacing.LIVE_DEFAULT_S)));
@@ -213,6 +218,7 @@ public final class ShundoSniper {
             p.setProperty("shundoMaxKm", String.valueOf(maxKm));
             p.setProperty("shundoMinIv", String.valueOf(minIv));
             p.setProperty("shundoCatchAll", String.valueOf(catchAll));
+            p.setProperty("shundoBerries", berryOverride);
             p.setProperty("shundoExtraMin", String.valueOf(extraMin));
             p.setProperty("shundoBackgrounds", String.valueOf(backgroundsOnly));
             p.setProperty("shundoLiveInterval", String.valueOf(liveIntervalSeconds));
@@ -375,6 +381,18 @@ public final class ShundoSniper {
         }
         passed.clear(); saveTried();
     }
+    private static String berries() {
+        synchronized (LOCK) { return berryOverride; }
+    }
+    private static void selectBerry(int id) {
+        synchronized (LOCK) {
+            String next = BerryPriority.select(berryOverride, id, BerryPriority::validVgpId);
+            if (next.equals(berryOverride)) return;
+            berryOverride = next;
+        }
+        Control.saveSettings();
+    }
+
     /** "Catch non-shiny too". On: the spawns left as not shiny, and Zorua, are wanted again. Off: one held for it is let go. */
     static void setCatchAll(boolean on) {
         synchronized (LOCK) {
@@ -465,6 +483,29 @@ public final class ShundoSniper {
         synchronized (LOCK) { return "Exclude species: " + (excluded.isEmpty() ? "None" : excluded.size() + " selected"); }
     }
     public static boolean active() { return enabled; }
+    private static boolean walkingLocked() { return destination == null && target == null ? walkToTargets : walkingTarget; }
+    static boolean pausesVgp() { synchronized (LOCK) { return enabled && !walkingLocked(); } }
+    // Another catch can finish before a queued sighting becomes our destination. Match the
+    // exact encounter, so a second spawn of the same species nearby stays eligible.
+    static void noteWildCatch(String rawId, long despawn) {
+        if (!enabled) return;
+        String id = ShundoPacing.encounterId(rawId);
+        if (id == null) return;
+        synchronized (LOCK) {
+            if (!enabled || !walkingLocked()) return;
+            long now = System.currentTimeMillis();
+            attempted.put(id, despawn > now ? despawn : now + TRIED_UNKNOWN_MS);
+            if (attempted.size() % 128 == 0) pruneTried(now);
+            passed.removeIf(t -> id.equals(t.encounter));
+            candidates.remove(id);
+            if (destination != null && id.equals(destination.encounter)) {
+                if (walk != null) walk.cancel(Control.engine);
+                walk = null; destination = null; status = looking();
+            } else if (target != null && !go && id.equals(target.encounter)) {
+                done(target.name + " · already caught");
+            }
+        }
+    }
     /** The card's black screen: it covers the game (PGRazor's overlays stay on top) while the sniper runs. */
     private static volatile boolean dark;
     static boolean dark() { return dark && enabled; }
@@ -479,14 +520,22 @@ public final class ShundoSniper {
      * "S1|<request>|<encounter id>|<go>|<running>|<keep>|<bg>" while a spawn is being checked, or for a spot
      * "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>" (native finds that species nearest the point with at least floor percent IV), else
      * "S1|0|0|0|<running>|-1|0" (transport slot 19). keep is -1 for shinies only, else Min IV; bg 1 is backgrounds only. running blocks the player's own taps on map Pokémon,
-     * PokéStops and gyms.
+     * PokéStops and gyms. A walking destination with request zero reserves the spawn for Sniper without
+     * starting an encounter until arrival. Active targets can append |B= followed by the ordered berry IDs.
      */
     public static String config() {
         synchronized (LOCK) {
-            if (!enabled || target == null) return "S1|0|0|0|" + (enabled ? 1 : 0) + "|-1|0";
+            if (!enabled) return "S1|0|0|0|0|-1|0";
+            Target selected = target;
+            if (selected == null && walkingTarget) selected = destination;
+            if (selected == null) return "S1|0|0|0|1|-1|0";
+            long check = target == null ? 0 : request;
+            int send = target != null && go ? 1 : 0;
             int keep = catchAll ? minIv : -1, bg = backgroundsOnly ? 1 : 0;
-            if (target.spot) return String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", request, target.dex, target.lat, target.lon, go ? 1 : 0, keep, bg, spotFloor(target));
-            return "S1|" + request + "|" + target.encounter + "|" + (go ? 1 : 0) + "|1|" + keep + "|" + bg;
+            String targetConfig = selected.spot
+                ? String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", check, selected.dex, selected.lat, selected.lon, send, keep, bg, spotFloor(selected))
+                : "S1|" + check + "|" + selected.encounter + "|" + send + "|1|" + keep + "|" + bg;
+            return check == 0 || berryOverride.isEmpty() ? targetConfig : targetConfig + "|B=" + berryOverride;
         }
     }
 
@@ -1314,7 +1363,10 @@ public final class ShundoSniper {
             if (best == null) {
                 status = looking();
                 if (locked == null) return;
-            } else destination = best;
+            } else {
+                walkingTarget = walking;
+                destination = best;
+            }
         }
         if (best == null) { reveal(locked); return; }
         main.post(() -> travel(best, bestKm, walking));
@@ -1567,7 +1619,7 @@ public final class ShundoSniper {
         });
         android.widget.Button on = new android.widget.Button(ui); on.setAllCaps(false); on.setText(startLabel()); body.addView(on);
         TextView help = new TextView(ui);
-        help.setText("Catches wait until your cooldown ends. Autopilot pauses while this runs.");
+        help.setText("Catches wait until your cooldown ends. Autopilot can run while walking and pauses in teleport mode.");
         body.addView(help);
         CheckBox feedBox = new CheckBox(ui), liveBox = new CheckBox(ui), pogoBox = new CheckBox(ui), mapBox = new CheckBox(ui);
         synchronized (LOCK) { feedBox.setChecked(useFeed); liveBox.setChecked(useLive); pogoBox.setChecked(usePogo); mapBox.setChecked(usePogoMap); }
@@ -1657,6 +1709,17 @@ public final class ShundoSniper {
         CheckBox allBox = new CheckBox(ui); allBox.setText("Catch non-shiny too (needed for Zorua)");
         synchronized (LOCK) { allBox.setChecked(catchAll); }
         body.addView(allBox);
+        BerryPriorityPicker.Source berrySource = new BerryPriorityPicker.Source("Shiny Sniper berries", "Default",
+            ShundoSniper::berries, ShundoSniper::selectBerry);
+        android.widget.Button berryButton = new android.widget.Button(ui); berryButton.setAllCaps(false);
+        Runnable updateBerries = () -> berryButton.setText("Berry override: " + berrySource.summary());
+        BerryPriorityPicker berryPicker = new BerryPriorityPicker(activity, updateBerries, berrySource);
+        berryButton.setOnClickListener(v -> berryPicker.show());
+        updateBerries.run();
+        body.addView(berryButton);
+        TextView berryHelp = new TextView(ui);
+        berryHelp.setText("Default tries Golden Razz, then Razz. Pick Pinap first for extra Candy. If all your choices run out, Sniper throws without a berry.");
+        body.addView(berryHelp);
         CheckBox backgroundBox = new CheckBox(ui); backgroundBox.setText("Backgrounds only");
         synchronized (LOCK) { backgroundBox.setChecked(backgroundsOnly); }
         body.addView(backgroundBox);
@@ -1674,7 +1737,7 @@ public final class ShundoSniper {
         synchronized (LOCK) { walkBox.setChecked(walkToTargets); }
         body.addView(walkBox);
         TextView walkHelp = new TextView(ui);
-        walkHelp.setText("Uses your current speed and skips targets too far away to reach in time. Changes apply to the next target.");
+        walkHelp.setText("Uses your current speed and skips targets too far away to reach in time. Autopilot can catch other Pokémon and spin stops. Changes apply to the next target.");
         body.addView(walkHelp);
         android.widget.Button gapButton = new android.widget.Button(ui); gapButton.setAllCaps(false);
         gapButton.setText(gapLabel()); body.addView(gapButton);
@@ -1815,6 +1878,7 @@ public final class ShundoSniper {
         };
         DialogLifecycle.bind(activity, dialog, () -> {
             main.removeCallbacks(refresh);
+            berryPicker.close();
             // A delayed dismiss from a previous window must not close its replacement.
             if (session.dialog == dialog) session.close();
         });
