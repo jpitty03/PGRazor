@@ -8,6 +8,12 @@ Choose the desired tasks and press **Start**. The list shows the outcome of each
 
 Buddy hearts handles treats, play and snapshots. To visit multiple buddies, enable **Cycle tagged buddies** and choose the matching tag. The option allows up to 20 swaps. The Team Leader training task is a separate daily activity.
 
+## How many Team Leader battles can I run?
+
+Check **Team Leader training** and tap **Battles per run**. Enter 1–999 and tap **Save**. The default is 1. Each selected account uses that count, including with **Fast background training**. Extra battles do not increase the daily reward limit.
+
+Training is marked done after the last confirmed battle. If you stop early, the result shows how many finished. A new run starts from the first battle. To repeat training after it's done today, select only **Team Leader training** and press **Start**.
+
 ## Which Pokémon does Free Mega Evolution choose?
 
 It checks Pokémon that have Mega Evolved before, starting with the longest rested. Each Pokémon gets one attempt per run, even if it has two Mega forms. The form must cost zero energy and be off cooldown. Deployed Pokémon and the currently active Mega are skipped.

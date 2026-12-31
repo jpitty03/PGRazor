@@ -362,6 +362,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezBuddyBattle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezLeaderFast","yes");rejects(v);
+        for(String battles:new String[]{"1","3","999"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);SettingsBackupRules.validate(v);}
+        for(String battles:new String[]{"","0","-1","1000","2.5","true"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);rejects(v);}
         v=valid();v.getJSONObject("settings").put("buddyEmotionBattle","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas","1");rejects(v);
