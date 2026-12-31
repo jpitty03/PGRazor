@@ -21,6 +21,8 @@ public final class ControlSettingsTest {
             Control.setBattleOptions(111); Control.setBattleOptions(981); // Rapid change: the newest value must win after coalescing.
             Control.setGymRepeatEnabled(true);
             Control.setRaidPremiumCatch(true);
+            Control.setPinapGuaranteedCatches(true);
+            Control.setScatterbugPinap(true);
             Control.setLocalTimeOverlay(true);
             Control.setRocketOptions(5);
             Control.setItemCatalog("1|Poke Ball|150\n101|Potion|4");
@@ -51,6 +53,8 @@ public final class ControlSettingsTest {
         if(Control.battleOptions()!=981||Control.battlesAllowed())throw new AssertionError("Other battle persistence/readiness");
         if(!Control.gymRepeatEnabled())throw new AssertionError("Gym repeat not persisted across process restart");
         if(!Control.raidPremiumCatch())throw new AssertionError("Raid premium catch not persisted across process restart");
+        if(!Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding not persisted across process restart");
+        if(!Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap not persisted across process restart");
         if(!Control.localTimeOverlay())throw new AssertionError("Local clock not persisted across process restart");
         if(Control.rocketOptions()!=5||Control.rocketAllowed())throw new AssertionError("Rocket persistence/readiness");
         if(Control.itemAccessAllowed())throw new AssertionError("Item settings bypassed readiness");
@@ -77,7 +81,7 @@ public final class ControlSettingsTest {
             // Read the file directly: this proves the daemon writer drained the newest coalesced snapshot.
             java.util.Properties saved=new java.util.Properties();
             try(java.io.FileInputStream in=new java.io.FileInputStream(new java.io.File(args[1],"pgrazor-settings-v1.properties"))){saved.load(in);}
-            if(!"981".equals(saved.getProperty("battleOptions"))||!"705".equals(saved.getProperty("berryPriority"))||!"5".equals(saved.getProperty("rocketOptions"))||!"true".equals(saved.getProperty("gymRepeatEnabled"))||!"true".equals(saved.getProperty("raidPremiumCatch")))
+            if(!"981".equals(saved.getProperty("battleOptions"))||!"705".equals(saved.getProperty("berryPriority"))||!"5".equals(saved.getProperty("rocketOptions"))||!"true".equals(saved.getProperty("gymRepeatEnabled"))||!"true".equals(saved.getProperty("raidPremiumCatch"))||!"true".equals(saved.getProperty("pinapGuaranteedCatches"))||!"true".equals(saved.getProperty("scatterbugPinap")))
                 throw new AssertionError("Queued settings were not flushed to disk before exit");
         }
         System.out.println("PASS: settings "+args[0]);

@@ -207,6 +207,9 @@ final class NearbyFeeds {
                 // Retry-After governs the provider, not the old location/session. Keep
                 // that throttle even when the result itself is no longer publishable.
                 if (rateLimited) f.rateLimit.record(SystemClock.elapsedRealtime(), f.failures + 1, wait);
+                // A refusal is provider-scoped too, even when the request's session is stale.
+                // Retain the stop until the existing explicit reset/sign-in lifecycle clears it.
+                if (stop) f.refused = true;
                 if (!f.active || !Control.nearby.current(token)) return;
                 observe();
                 if (token != session || !p.ready()) return;
@@ -215,8 +218,7 @@ final class NearbyFeeds {
                     if (Control.nearby.acceptProvider(done)) { f.error = null; viewAt = 0; }
                 } else if (failed != null && !"Cancelled".equals(failed)) {
                     f.error = failed;
-                    if (stop) f.refused = true;  // not retried until the feed is switched off and on again
-                    else f.nextAt = SystemClock.elapsedRealtime() + NearbyController.retryDelayMs(++f.failures, wait);
+                    if (!stop) f.nextAt = SystemClock.elapsedRealtime() + NearbyController.retryDelayMs(++f.failures, wait);
                 }
             });
         });
@@ -282,6 +284,7 @@ final class NearbyFeeds {
             sb.append(name).append(": ");
             Long age = v.feedAges.get(f.provider.name());
             if (!f.provider.ready()) sb.append(f.provider.notReadyReason());
+            else if (f.refused) sb.append("access refused");
             else if (f.error != null && age == null) sb.append(f.error);
             else if (age != null) { sb.append(age / 1000).append("s ago"); if (f.error != null) sb.append(" (").append(f.error).append(')'); }
             else sb.append(f.inFlight ? "loading…" : "waiting");

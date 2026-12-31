@@ -81,6 +81,7 @@ export const featureGuides = [
       'Build a looping route through nearby stops and gyms, or import and save GPX paths to walk automatically.',
     where: 'Quick Menu > Autowalk and the World Map route builder.',
     steps: [
+      "Unreleased: Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.",
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',
       'Turn on looping if you want the route to repeat; routes use direct segments between locations.',
@@ -550,6 +551,8 @@ export const featureGuides = [
     ],
     notes: [
       'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.',
+      'Pinap feeding for guaranteed catches is off by default under Settings → Berries and works with Catch berries & overlay: Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses are fed Silver Pinap, then Pinap.',
+      'Scatterbug Pinap feeding is off by default under Settings → Berries and works with Catch berries & overlay: every Scatterbug is fed Silver Pinap, then Pinap.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',

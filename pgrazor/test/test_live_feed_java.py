@@ -78,8 +78,14 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertRegex(details, r'if \(!valid && rocket != null\) \{[\s\S]*?detail\.dismiss\(\);\s*return;')
         feeds = (ROOT / 'src/dev/pgrazor/NearbyFeeds.java').read_text(encoding='utf-8')
         completion = feeds.split('main.post(() -> {', 1)[1]
-        self.assertLess(completion.index('f.rateLimit.record'), completion.index('!Control.nearby.current(token)'))
-        self.assertIn('f.rateLimit.waiting(now)', feeds)
+        stale = completion.index('if (!f.active || !Control.nearby.current(token)) return;')
+        self.assertLess(completion.index('f.rateLimit.record'), stale)
+        self.assertLess(completion.index('if (stop) f.refused = true;'), stale)
+        self.assertGreater(completion.index('f.error = failed;'), stale)
+        self.assertIn('if (f.refused || f.rateLimit.waiting(now)', feeds)
+        self.assertIn('if (!f.refused) f.error = null;', feeds)
+        self.assertIn('if (!stop) f.nextAt =', completion)
+        self.assertIn('else if (f.refused) sb.append("access refused");', feeds)
 
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
