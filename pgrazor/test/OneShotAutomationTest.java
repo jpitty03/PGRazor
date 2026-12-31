@@ -18,7 +18,77 @@ public final class OneShotAutomationTest {
     private static void event(String kind,String id,String phase,String message){
         OneShotAutomation.publish(kind,"{\"token\":\""+id+"\",\"phase\":\""+phase+"\",\"message\":\""+message+"\"}");
     }
+    private static void incenseWalk(boolean standalone,int saved,double atWalk,int expected){
+        clean();
+        Control.engine.latitude=Control.engine.longitude=0;
+        Control.engine.bearing=41;
+        EzDailies.setIncenseHeading(saved);
+        int checklist=EzDailies.steps();
+        if(standalone)EzDailies.startIncense();
+        else EzDailies.start(EzDailies.Step.INCENSE.bit());
+        require(EzDailies.standaloneIncenseRunning()==standalone,"distinguish standalone from an incense-only checklist");
+        if(standalone)require(EzDailies.steps()==checklist,"standalone preserves the checklist");
+        EzDailies.tick(false);
+        String id=EzDailies.config().split("\\|")[1];
+        // Simulate confirmation from the game. The direction can change before the walk starts.
+        Control.engine.bearing=atWalk;
+        EzDailies.publish("{\"token\":\""+id+"\",\"step\":\"7\",\"phase\":\"done\",\"message\":\"900 s\"}");
+        EzDailies.tick(false);
+        require(OneShotAutomation.incenseRunning()&&Control.walks==1,"confirmed incense starts exactly one walk");
+        require(EzDailies.overlayStatus().startsWith(standalone?"Incense ":"Dailies | "),"overlay identifies the selected mode");
+        double angle=Math.toDegrees(Math.atan2(Control.engine.targetLongitude,Control.engine.targetLatitude));
+        require(Math.abs(Math.IEEEremainder(angle-expected,360))<0.001,"wrong destination for heading "+expected);
+        require(EzDailies.displayedHeading()==expected&&EzDailies.incenseHeading()==saved,"resolved heading leaves preference intact");
+        EzDailies.stop();
+        require(!Control.engine.walking&&!EzDailies.standaloneIncenseRunning()&&EzDailies.displayedHeading()==saved,"restore saved heading after stop");
+    }
+    private static void compass(){
+        String[] points={"N","NE","E","SE","S","SW","W","NW"};
+        for(int angle=0;angle<360;angle++){
+            double radians=Math.toRadians(angle);
+            double dx=90*Math.sin(radians),dy=-90*Math.cos(radians);
+            require(CompassHeading.fromTouch(dx,dy,100,false)==angle,"drag to "+angle);
+            require(CompassHeading.fromTouch(dx/2,dy/2,100,true)==angle,"map tap at "+angle);
+            if(angle%45==0){
+                require(CompassHeading.point(angle).equals(points[angle/45]),"compass label "+angle);
+                for(int offset:new int[]{-8,8}){
+                    double tap=Math.toRadians(angle+offset);
+                    require(CompassHeading.fromTouch(90*Math.sin(tap),-90*Math.cos(tap),100,true)==angle,"label tap near "+angle);
+                }
+            }
+        }
+        require(CompassHeading.fromTouch(-.1,-100,100,false)==0,"round through north");
+        require(CompassHeading.fromTouch(0,0,100,true)==-1&&CompassHeading.fromTouch(4,5,100,false)==-1,"center ignores jitter");
+        require(CompassHeading.point(359).equals("N")&&CompassHeading.point(22).equals("N")&&CompassHeading.point(23).equals("NE"),"nearest point");
+    }
+    private static void incenseHeadings(){
+        java.util.Properties p=new java.util.Properties();
+        EzDailies.read(p);
+        require(EzDailies.incenseHeading()==-1,"old settings default to current direction");
+        require(EzDailies.incenseRoutes(),"Routes default on for existing installations");
+        EzDailies.setIncenseRoutes(false);
+        for(String bad:new String[]{"-2","360","bad","1.5"}){
+            p.setProperty("incenseHeading",bad);
+            require(EzDailies.readHeading(p)==-1,"ignore invalid stored heading");
+        }
+        rejects(IllegalArgumentException.class,()->EzDailies.setIncenseHeading(-2));
+        rejects(IllegalArgumentException.class,()->EzDailies.setIncenseHeading(360));
+        for(int h:new int[]{-1,0,45,90,135,180,225,270,315,137,359}){
+            EzDailies.setIncenseHeading(h);
+            EzDailies.write(p);
+            EzDailies.read(new java.util.Properties());
+            EzDailies.read(p);
+            require(EzDailies.incenseHeading()==h,"heading survives settings reload");
+            require(!EzDailies.incenseRoutes(),"heading-only choice survives settings reload");
+            for(boolean standalone:new boolean[]{true,false})
+                incenseWalk(standalone,h,-89.7,h==-1?270:h);
+        }
+        incenseWalk(false,-1,359.8,0);
+        incenseWalk(true,-1,Double.NaN,0);
+    }
     public static void main(String[] args){
+        compass();
+        incenseHeadings();
         clean();
         for(double h:new double[]{Double.NaN,Double.POSITIVE_INFINITY,-1,360})
             rejects(IllegalArgumentException.class,()->OneShotAutomation.startIncense(h));

@@ -30,7 +30,7 @@ using GetApiFn = const void *(*)(uint32_t);
 // ----- class / method / field tokens (distinct addresses) --------------------------
 int cls_consumption, cls_routes, cls_play, cls_shared, cls_startData, cls_bool, cls_string;
 int m_currentRoute, m_hasStarted, m_inRangeOfEnd, m_inRangeToResume, m_isCompleting, m_flagInitialized,
-    m_enabledForPlayer, m_isConsuming, m_isPaused, m_start, m_confirmComplete, m_pause, m_requestNearby,
+    m_enabledForPlayer, m_isConsuming, m_isPaused, m_start, m_confirmComplete, m_pause, m_resume, m_requestNearby,
     m_ctor;
 int f_playRoute, f_playPaused, f_playCompletedWalk, f_playAcquiredReward, f_playTravelInReverse,
     f_sharedId, f_sharedReversible, f_dataPublishedRoute, f_dataReversed;
@@ -124,7 +124,7 @@ int32_t fake_str_len(void *s) { return static_cast<FakeString *>(s)->len; }
 uint16_t *fake_str_chars(void *s) { return static_cast<FakeString *>(s)->chars; }
 
 // ----- runtime_invoke --------------------------------------------------------------
-int g_start_calls = 0, g_complete_calls = 0, g_discover_calls = 0, g_pause_calls = 0, g_ctor_calls = 0;
+int g_resume_calls = 0, g_start_calls = 0, g_complete_calls = 0, g_discover_calls = 0, g_pause_calls = 0, g_ctor_calls = 0;
 void *g_start_arg = nullptr;
 uint8_t g_pause_arg = 0xee;
 int g_throw_method = 0;                 // token (as int*) that throws; 0 = none
@@ -152,6 +152,7 @@ void *fake_runtime_invoke(const void *method, void *self, void **params, void **
   if (method == &m_start) { ++g_start_calls; g_start_arg = params ? params[0] : nullptr; return nullptr; }
   if (method == &m_confirmComplete) { ++g_complete_calls; return nullptr; }
   if (method == &m_requestNearby) { ++g_discover_calls; return nullptr; }
+  if (method == &m_resume) { assert(!params); ++g_resume_calls; return nullptr; }
   if (method == &m_pause) { ++g_pause_calls; g_pause_arg = params ? *static_cast<uint8_t *>(params[0]) : 0xff; return nullptr; }
   assert(false && "unknown method token");
   return nullptr;
@@ -159,7 +160,7 @@ void *fake_runtime_invoke(const void *method, void *self, void **params, void **
 
 PgrRoutesActionsConfig make_config() {
   PgrRoutesActionsConfig c{};
-  c.version = 1; c.size = sizeof(c);
+  c.version = PGR_RA_CONFIG_VERSION; c.size = sizeof(c);
   c.runtime_invoke = reinterpret_cast<void *>(&fake_runtime_invoke);
   c.object_get_class = reinterpret_cast<void *>(&fake_obj_class);
   c.field_get_value = reinterpret_cast<void *>(&fake_field_get);
@@ -179,7 +180,7 @@ PgrRoutesActionsConfig make_config() {
   c.m_flagInitialized = &m_flagInitialized; c.m_enabledForPlayer = &m_enabledForPlayer;
   c.m_isConsuming = &m_isConsuming; c.m_isPaused = &m_isPaused; c.m_start = &m_start;
   c.m_confirmComplete = &m_confirmComplete; c.m_pause = &m_pause; c.m_requestNearby = &m_requestNearby;
-  c.m_ctor = &m_ctor;
+  c.m_ctor = &m_ctor; c.m_resume = &m_resume;
   c.f_playRoute = &f_playRoute; c.f_playPaused = &f_playPaused; c.f_playCompletedWalk = &f_playCompletedWalk;
   c.f_playAcquiredReward = &f_playAcquiredReward; c.f_playTravelInReverse = &f_playTravelInReverse;
   c.f_sharedId = &f_sharedId; c.f_sharedReversible = &f_sharedReversible;
@@ -234,7 +235,7 @@ int main(int argc, char **argv) {
   std::printf("ABI sizes: config=%zu request=%zu output=%zu table=%zu\n",
               sizeof(PgrRoutesActionsConfig), sizeof(PgrRoutesActionsRequest),
               sizeof(PgrRoutesActionsOutput), sizeof(PgrRoutesActionsApi));
-  assert(sizeof(PgrRoutesActionsConfig) == 352 && sizeof(PgrRoutesActionsRequest) == 328 &&
+  assert(sizeof(PgrRoutesActionsConfig) == 360 && sizeof(PgrRoutesActionsRequest) == 328 &&
          sizeof(PgrRoutesActionsOutput) == 280 && sizeof(PgrRoutesActionsApi) == 40);
 
   const uint64_t tid = this_tid();
@@ -244,7 +245,7 @@ int main(int argc, char **argv) {
   // 1. Validation + not-installed + idempotence + reconfig. generation starts at 1.
   assert(api->generation() == 1);
   assert(api->install(nullptr) == PGR_RA_ERR_NULL_ARG);
-  { PgrRoutesActionsConfig bad = cfg; bad.version = 2; assert(api->install(&bad) == PGR_RA_ERR_BAD_VERSION); }
+  { PgrRoutesActionsConfig bad = cfg; bad.version = 1; assert(api->install(&bad) == PGR_RA_ERR_BAD_VERSION); }
   { PgrRoutesActionsConfig bad = cfg; bad.size = sizeof(cfg) - 1; assert(api->install(&bad) == PGR_RA_ERR_BAD_SIZE); }
   { PgrRoutesActionsConfig bad = cfg; bad.m_start = nullptr; assert(api->install(&bad) == PGR_RA_ERR_MISSING_PTR); }
   { PgrRoutesActionsRequest r = make_req(PGR_RA_ACT_CURRENT, tid, 2000, 1, 0, 0, nullptr, false);
@@ -401,6 +402,28 @@ int main(int argc, char **argv) {
       assert(api->execute(&r, &out) == PGR_RA_REFUSE && out.reason == PGR_RA_REASON_ALREADY_PAUSED); }
     cons.isPaused = 0; assert(g_pause_calls == 1); assert_no_leak(); }
 
+  // Resume is a distinct, one-shot request. Both identity and current eligibility must match.
+  { reset_invoke_state();
+    cons.hasStarted = cons.isPaused = play.paused = play.travelInReverse = 1;
+    cons.inRangeToResume = 0; play.acquiredReward = cons.isCompleting = 0;
+    auto resume = [&](const char *id, bool reverse) {
+      auto r = make_req(PGR_RA_ACT_RESUME, tid, 2000, hCons, 0, next_seq(), id, reverse);
+      return api->execute(&r, &out);
+    };
+    assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    cons.inRangeToResume = 1;
+    assert(resume("route-xyz", true) == PGR_RA_REFUSE && out.reason == PGR_RA_REASON_ID_MISMATCH);
+    assert(resume("route-abc", false) == PGR_RA_REFUSE);
+    cons.isPaused = 0; assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    cons.isPaused = 1; play.paused = 0; assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    play.paused = 1; cons.hasStarted = 0; assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    cons.hasStarted = 1; play.acquiredReward = 1; assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    play.acquiredReward = 0; cons.isCompleting = 1; assert(resume("route-abc", true) == PGR_RA_REFUSE);
+    cons.isCompleting = 0; assert(g_resume_calls == 0);
+    assert(resume("route-abc", true) == PGR_RA_SUCCESS && g_resume_calls == 1 && !g_pause_calls);
+    cons.isPaused = play.paused = play.travelInReverse = 0; assert_no_leak();
+  }
+
   // 8. Lease / gate: residual 0, expired residual, detached thread, awaiting-service, generation revoke.
   { reset_invoke_state(); cons.isConsuming = 1;
     { auto r = make_req(PGR_RA_ACT_PAUSE, tid, 0, hCons, 0, next_seq(), nullptr, false);
@@ -509,7 +532,7 @@ int main(int argc, char **argv) {
     assert(api->execute(&r, &out) == PGR_RA_FAULT && out.reason == PGR_RA_REASON_NATIVE_ERROR);
     assert(g_pause_calls == 0); assert_no_leak(); }
 
-  puts("PASS routes actions: ABI(352/328/280/40)+asserts, install/idempotent/reconfig, CURRENT "
+  puts("PASS routes actions: ABI(360/328/280/40)+asserts, install/idempotent/reconfig, CURRENT "
        "flags/empty/safeBool/relocation, DISCOVER, START full+refusals+alloc+stale-handle, COMPLETE "
        "eligibility, PAUSE, lease/residual/thread/awaiting-service/generation-revoke, stale-seq "
        "high-water, off-owner refuse, managed throw, busy reentry, revoke mid-ctor(abort) vs "

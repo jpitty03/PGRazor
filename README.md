@@ -12,15 +12,16 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
-The feature list and how-to guides live on the website, so there is one place to keep them current:
+Find feature guides, support answers and release notes here.
 
 - **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
+- **[Support guides and FAQ](docs/knowledge/README.md)** cover setup, automation and troubleshooting for this checkout.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
-**Unreleased:** **Smart Hunt** — Choose Smart Hunt in Nearby to match targets, IV rules, bonus Stardust or gaps in a local collection scan. End the hunt to clear active rules.
+**Unreleased:** **Smart Hunt** — Open Automation → Smart Hunt to monitor matches or catch them locally. Choose Walk, Teleport or mixed travel to visit timed Nearby sightings within 2 km of your starting point. Mixed travel walks up to 300 m and teleports farther. The game must load a matching encounter before a catch. Enable one catch per target species to stop automatically.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
@@ -29,6 +30,8 @@ The feature list and how-to guides live on the website, so there is one place to
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
+
+**Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 

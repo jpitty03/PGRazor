@@ -18,6 +18,7 @@ extern "C" void *fixture_symbol(void *, const char *);
 #define dlsym fixture_symbol
 #define clock_gettime fixture_clock
 #include "gym_repeat.cpp"
+#include "automation_map_fixture.h"
 #undef dlsym
 #undef clock_gettime
 
@@ -143,7 +144,7 @@ void *field_lookup(void *, const char *name) {
     if (n == "Enabled") t = "System.Boolean";
     if (n == "Latitude" || n == "Longitude") t = "System.Double";
     if (n == "RaidInfo") t = "Holoholo.Rpc.RaidInfoProto";
-    if(n=="dyka"||n=="dzdt")t="Niantic.Holoholo.Gym.IGymRootController";
+    if(n=="easx"||n=="ebmv")t="Niantic.Holoholo.Gym.IGymRootController";
     if(n=="battleButton")t="UnityEngine.UI.Button";
     if(n=="BattleStatus")t="Niantic.Holoholo.Battle.BattleStatus";
     auto it = fields.find(n);
@@ -223,7 +224,7 @@ void reset_world() {
     fixture_md.opt_handles[H_VGP_M_FORT]=method_of("fort",0);
     badge_ui=object("Niantic.Holoholo.GymBadges.GymBadgeAwardGuiController");badge_array.items[0]=badge_ui;
     player=object("Player");approach_ui=object("Niantic.Holoholo.Gym.Approach.GymApproachGuiController");prep_ui=object("Niantic.Holoholo.Gym.GymBattlePrepUIController");button_ui=object("UnityEngine.UI.Button");
-    approach_ui->data["dzdt"]=reinterpret_cast<uintptr_t>(g_root_ctrl);prep_ui->data["dyka"]=reinterpret_cast<uintptr_t>(g_root_ctrl);prep_ui->data["battleButton"]=reinterpret_cast<uintptr_t>(button_ui);
+    approach_ui->data["ebmv"]=reinterpret_cast<uintptr_t>(g_root_ctrl);prep_ui->data["easx"]=reinterpret_cast<uintptr_t>(g_root_ctrl);prep_ui->data["battleButton"]=reinterpret_cast<uintptr_t>(button_ui);
     mapgym=object("Niantic.Holoholo.Gym.MapGym");fortobj=object("Holoholo.Rpc.PokemonFortProto");fortobj->data["FortId"]=reinterpret_cast<uintptr_t>(string_obj("GYM_A"));fortobj->data["Enabled"]=1;gym_array.items[0]=mapgym;
 
     fixture_boot = {};
@@ -329,6 +330,8 @@ extern "C" int fixture_clock(clockid_t,struct timespec *t){t->tv_sec=fixture_now
 int main(){
  api=static_cast<const PgrGymRepeatApi*>(pgrazor_gym_repeat_api(1));
  reset_world();PgrGymRepeatConfig cfg{1,sizeof(cfg),self_tid(),&fixture_md};fail_validation=true;
+ assert(!map_visible());map_fixture::masked=true;map_fixture::clear_ms=500;assert(map_visible());
+ map_fixture::clear_ms=0;assert(!map_visible());map_fixture::masked=false;
  assert(api->configure(&cfg)==PGR_GR_ERR_BINDING&&hooks.empty()&&!g_ready.load());fail_validation=false;fail_hook_at=3;
  assert(api->configure(&cfg)==PGR_GR_ERR_BINDING&&!g_ready.load()&&hooks.size()==3);
  fire2(&code_ao,approach_ui);assert(live_handles==0&&state()==ST_IDLE); // partial hook calls only original
@@ -366,7 +369,8 @@ int main(){
  reset_session();start_round();fr->data["BattleStatus"]=4;fire_results(st,fr,1);api->observe_scope(0,self_tid());tick();assert(state()==ST_IDLE&&back_calls==0);fr->data["BattleStatus"]=2;
  reset_session();win_round();neutral=true;fixture_now+=4500;tick();assert(g_last_end==END_DEFEATED&&tapped_calls==0&&live_handles==0);
  reset_session();win_round();fixture_now+=4500;tr_enabled=0;tick();assert(state()==ST_IDLE&&tapped_calls==0);
- reset_session();win_round();fixture_now+=4500;tr_fresh=false;tick();assert(state()==ST_IDLE&&tapped_calls==0);
+ reset_session();win_round();fixture_now+=kGateGraceMs;tr_fresh=false;tick();assert(state()==ST_WON&&tapped_calls==0);
+ ++fixture_now;tick();assert(state()==ST_IDLE&&g_last_end==END_STALE&&tapped_calls==0);
  reset_session();win_round();fixture_now+=4500;player_id="ACCOUNT_B";tick();assert(g_last_end==END_ACCOUNT&&tapped_calls==0);
  reset_session();win_round();fixture_now+=4500;++tr_generation;tick();assert(g_last_end==END_ACCOUNT&&tapped_calls==0);
  reset_session();win_round();fixture_now+=4500;reads_until_callback=2;on_player_read=[](){tr_enabled=0;};tick();assert(tapped_calls==0&&state()==ST_IDLE);

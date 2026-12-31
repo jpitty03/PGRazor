@@ -46,8 +46,12 @@ public final class AutomationPanel {
         final java.util.List<View> group = new java.util.ArrayList<>();
         category(ui, body, group, "Daily", recolor);
         task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
-            EzDailies.running(), () -> EzDailiesDialog.show(activity));
+            EzDailies.running() && !EzDailies.standaloneIncenseRunning(), () -> EzDailiesDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walk nearby Routes or follow a heading",
+            EzDailies.standaloneIncenseRunning(), () -> showIncense(activity));
         category(ui, body, group, "Catching", recolor);
+        task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Smart Hunt", "Catch matches locally or travel to feed sightings",
+            SmartHunt.running(), () -> HuntDialog.show(activity));
         task(ui, group, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper.active(), () -> ShundoSniper.show(activity));
         task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
@@ -62,7 +66,7 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
         category(ui, body, group, "Exploring", recolor);
-        task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
+        task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally.running(), () -> StampRallyDialog.show(activity));
         category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
         task(ui, group, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
@@ -182,6 +186,7 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
+        if(SmartHunt.running()){HuntDialog.show(activity);return;}
         MultiAccount.Kind multi = MultiAccount.overlayVisible() ? MultiAccount.kind() : null;
         if (multi == MultiAccount.Kind.RAID) AutoRaidDialog.show(activity);
         else if (multi == MultiAccount.Kind.GYM) AutoGymDialog.show(activity);
@@ -189,6 +194,7 @@ public final class AutomationPanel {
         else if (multi == MultiAccount.Kind.MAX) AutoMaxDialog.show(activity);
         else if (multi == MultiAccount.Kind.DAILIES) EzDailiesDialog.show(activity);
         else if (Trade.overlayVisible()) TradeDialog.show(activity);
+        else if (EzDailies.standaloneIncenseRunning()) showIncense(activity);
         else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
@@ -200,9 +206,12 @@ public final class AutomationPanel {
         else show(activity);
     }
 
-    // While the incense is being started the walk isn't running yet: show the step's own progress.
+    // A skipped incense step never starts a walk, so its result lives in the dailies controller.
     private static String incenseStatus() {
-        return EzDailies.running() && !OneShotAutomation.incenseRunning() ? EzDailies.status() : OneShotAutomation.incenseStatus();
+        if (OneShotAutomation.incenseRunning()) return OneShotAutomation.incenseStatus();
+        if (EzDailies.running()) return EzDailies.status();
+        String result = EzDailies.result(EzDailies.Step.INCENSE);
+        return result.isEmpty() ? OneShotAutomation.incenseStatus() : result;
     }
 
     public static void showIncense(Activity activity) {
@@ -211,16 +220,17 @@ public final class AutomationPanel {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
-        description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
-            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
+        description.setText("Starts or resumes Daily Adventure Incense and walks at 10.5 km/h. "
+            + "Finishes the last Route even if the incense ends first. "
+            + "Follows your heading while looking for a Route, or for the whole walk if Routes are off.");
         body.addView(description);
+        Button heading = IncenseHeadingPicker.button(activity, ui);
+        CheckBox routes = IncenseHeadingPicker.routes(ui, heading);
+        body.addView(routes);
+        body.addView(heading);
         CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
         birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
-        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
-        TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
-        EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);
-        headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
-        body.addView(headingInput);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("The walk pauses for Galarian birds and resumes when the map returns. Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available."); body.addView(birdHelp);
         TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
@@ -229,23 +239,27 @@ public final class AutomationPanel {
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
-            boolean running = OneShotAutomation.incenseRunning() || EzDailies.running();
-            SettingsUi.enabled(headingInput, !running);
+            boolean standalone = EzDailies.standaloneIncenseRunning();
+            boolean dailies = MultiAccount.running(MultiAccount.Kind.DAILIES) || (EzDailies.running() && !standalone);
+            boolean running = dailies || standalone || OneShotAutomation.incenseRunning();
+            IncenseHeadingPicker.refresh(routes, heading, !running);
             SettingsUi.enabled(birdAuto, !running);
-            start.setEnabled(!running); stop.setEnabled(running||OneShotAutomation.idleBlocked());
-            status.setText(incenseStatus());
+            start.setEnabled(!running);
+            stop.setEnabled(!dailies && (running || OneShotAutomation.idleBlocked()));
+            status.setText(dailies ? "EZ Button Dailies is running." : incenseStatus());
         };
         Runnable refresh = new Runnable() { public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } } };
         start.setOnClickListener(v -> {
-            int heading;
-            try { heading = parseHeading(headingInput.getText().toString()); }
-            catch (IllegalArgumentException invalid) { headingInput.setError(invalid.getMessage()); return; }
             // Starts the incense, or picks up the one running, and walks for the time it has left (EZ Dailies' step).
-            try { EzDailies.startIncense(heading); }
+            try { EzDailies.startIncense(); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { EzDailies.stop(); OneShotAutomation.stopIncense(); update.run(); });
+        stop.setOnClickListener(v -> {
+            if (EzDailies.standaloneIncenseRunning()) EzDailies.stop();
+            if (!EzDailies.running() && OneShotAutomation.idleBlocked()) OneShotAutomation.stopIncense();
+            update.run();
+        });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
@@ -321,20 +335,6 @@ public final class AutomationPanel {
     private static EditText numberField(Context ui, String initial) {
         EditText field = new EditText(ui); field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_NUMBER); field.setText(initial); return field;
-    }
-
-    /** The current engine bearing is the sensible default, falling back to due north if non-finite. */
-    private static String defaultHeading() {
-        double bearing = Control.engine.bearing;
-        if (!Double.isFinite(bearing)) return "0";
-        int heading = (((int) Math.round(bearing)) % 360 + 360) % 360;
-        return String.valueOf(heading);
-    }
-
-    private static int parseHeading(String value) {
-        try { int n = Integer.parseInt(value.trim()); if (n >= 0 && n <= 359) return n; }
-        catch (NumberFormatException ignored) {}
-        throw new IllegalArgumentException("Enter a heading from 0 to 359.");
     }
 
     private static int parseReserve(String value) {

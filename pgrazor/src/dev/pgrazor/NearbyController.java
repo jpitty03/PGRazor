@@ -95,6 +95,7 @@ final class NearbyController {
     synchronized String config(boolean allowed) { return "Y1|" + session + "|" + (active() && allowed ? 1 : 0); }
 
     synchronized long session() { return session; }
+    synchronized boolean current(long token){return active()&&session==token;}
     synchronized boolean isOpen() { return active(); }
 
     private boolean active() {

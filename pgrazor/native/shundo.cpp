@@ -1,5 +1,6 @@
 #include "shundo.h"
-#include "shundo_map_policy.h"
+#include "automation_map.h"
+#include "shundo_search.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
@@ -90,36 +91,39 @@ double distance_m(double lat1,double lon1,double lat2,double lon2){
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));}
 
-struct Config {uint64_t request=0,id=0;int dex=0,keep=-1;double lat=0,lon=0;bool go=false,running=false,active=false,map=false,bg=false;};
+struct Config {
+ uint64_t request=0,id=0;int dex=0,keep=-1,floor=100;double lat=0,lon=0;
+ bool go=false,running=false,active=false,map=false,bg=false;
+ shundo_search::BerryOrder berries;
+};
 // "S1|<request>|<encounter id>|<go>|<running>|<keep>|<bg>", or for a spawn a feed lists without an encounter id (a
-// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>": that species' wild Pokemon nearest the point.
+// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>": that species' wild Pokemon nearest the
+// point, when it has at least floor percent IV (0..100: the lowest the feed lists, which tells it from another one there).
 // keep is -1 to catch shinies only, else the lowest IV percent (0..100) at which a non-shiny is caught too.
 // bg 1: only a Pokemon with a background is caught (shiny, or a non-shiny when keep allows one).
-// request 0 means no spawn to check (running still says whether the sniper is on, for the tap block);
+// Request 0 with a destination reserves it during a walk. Only a nonzero request starts an encounter.
 // anything malformed or stale means off. go turns 1 once a found shiny can be caught without cooldown;
 // until then the encounter is held.
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(19,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- s[n]=0;unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1,bg=0;double lat=0,lon=0;char tail=0;
+ s[n]=0;if(!c.berries.extract(s))return {};
+ unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1,bg=0,floor=100;double lat=0,lon=0;char tail=0;
  if(std::sscanf(s,"S1|%llu|%llu|%d|%d|%d|%d%c",&request,&id,&go,&running,&keep,&bg,&tail)==6){
   if(!id)request=0;
- }else if(std::sscanf(s,"S2|%llu|%d|%lf|%lf|%d|%d|%d|%d%c",&request,&dex,&lat,&lon,&go,&running,&keep,&bg,&tail)==8){
-  if(dex<=0||dex>2000||!(lat>=-90&&lat<=90)||!(lon>=-180&&lon<=180))request=0;
+ }else if(shundo_search::parse_spot(s,request,dex,lat,lon,go,running,keep,bg,floor)){
+  if(dex<=0||dex>2000||!(lat>=-90&&lat<=90)||!(lon>=-180&&lon<=180))return {};
  }else return c;
  if((go!=0&&go!=1)||(running!=0&&running!=1)||(bg!=0&&bg!=1)||keep<-1||keep>100)return c;
- c.running=running==1;if(!request)return c;
+ c.running=running==1;c.id=id;c.dex=dex;c.lat=lat;c.lon=lon;if(!request)return c;
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- c.request=request;c.id=id;c.dex=dex;c.keep=keep;c.bg=bg==1;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
+ c.request=request;c.keep=keep;c.floor=floor;c.bg=bg==1;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
 }
 
-constexpr uint64_t kFindMs=75000,kResponseMs=15000,kBerryMs=10000;
+constexpr uint64_t kResponseMs=15000,kBerryMs=10000;
 // A search walks every wild Pokemon in the scene on the Unity thread. Short hops show up within 6 s, and after
 // a jump the server holds wild Pokemon back for about 30 s, so search slowly in between.
 constexpr uint64_t kFindFastMs=750,kFindSlowMs=3000,kFindSlowFromMs=6000,kFindSlowToMs=28000;
-// Once wild Pokemon that were not on the map at the teleport have arrived, the requested one gets this
-// long to arrive too before the search gives up on it (it is usually in the same batch).
-constexpr uint64_t kAfterOthersMs=10000;
 // The server sends the new area's wild Pokemon about 30 s after a jump (measured overnight: 136 of 152
 // finds at 30-35 s, the rest at 60-65 s). Some Pokemon often show up within a second or two of the
 // jump and some vanish again; those come before this point and count as already there, so they never
@@ -134,7 +138,7 @@ enum Step {IDLE,FIND,ENCOUNTER,HOLD,BERRY,BERRY_WAIT,THROW_WAIT,DONE};
 struct State {
  uint64_t request=0,id=0,started=0,since=0,next=0;Step step=IDLE;
  // A spot: no encounter id until find_target matches species and place (id stays 0 until then).
- bool spot=false;int dex=0;double lat=0,lon=0,matched_m=0;
+ bool spot=false;int dex=0,floor=100;double lat=0,lon=0,matched_m=0;
  // From the config: whether a non-shiny is caught too, and from which IV percent (-1: shinies only).
  int keep=-1;
  // From the config: only a Pokemon with a background is caught.
@@ -157,6 +161,7 @@ struct State {
  Root map_content;uint64_t next_refresh=0;unsigned refreshes=0;bool throttle_logged=false;
  // The direct encounter request for a spawn with a known id, sent without waiting for its map Pokemon.
  Root probe;uint64_t probe_since=0;unsigned probes=0;bool probe_off=false;std::string token;double player_lat=0,player_lon=0;
+ shundo_search::Replies replies;
 } st;
 Root probe_rpc,probe_reflection;void *probe_method=nullptr;
 
@@ -304,8 +309,8 @@ void read_encounter(){
  st.species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId"));
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  const std::string facts=",\"ms\":"+std::to_string(clock_ms()-st.started)+",\"refreshes\":"+std::to_string(st.refreshes)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
- // A spot was matched by species and place only: make sure it really is the 100% IV one.
- if(st.spot&&(a!=15||d!=15||s!=15)){finish("not-hundo","Not 100% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
+ // A spot was matched by species and place only: make sure it has the IVs the feed lists (100%, or the Sniper's Min IV).
+ if(st.spot&&!keeps(st.floor,a,d,s)){finish("not-hundo","Not "+std::to_string(st.floor)+"% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
  const bool zorua=disguised(st.species,st.spot,st.dex),scene=!zorua&&background(display.get()),fits=!st.bg||scene;
  const bool found=shiny&&!zorua&&fits;
  if(!found&&!(fits&&keeps(st.keep,a,d,s))){finish("checked",passed_over(zorua,shiny&&!zorua&&!fits),facts+background_fact(scene));return;}
@@ -336,9 +341,9 @@ Root send(void *sender,const char *method_name,void *request){
 // Whether the map Pokemon is still there. A held encounter outlives its spawn timer, but the game takes
 // the map Pokemon away when it despawns; then the berry and throws go straight to the game's RPCs.
 bool on_map(){return st.target&&!unbox<bool>(call(st.target.get(),"get_Destroyed"));}
-// A Golden Razz Berry, else a Razz Berry, before each throw; none on hand goes straight to the throw.
-void feed_berry(uint64_t now){
- int berry=item_id("GoldenRazzBerry");if(!count(berry)){berry=item_id("RazzBerry");if(!count(berry))berry=0;}
+// Recheck stock on each attempt, including escapes and held encounters.
+void feed_berry(uint64_t now,const shundo_search::BerryOrder &order){
+ int berry=order.choose(count,item_id);
  if(!berry){throw_ball(now);return;}
  void *sender=rpc_sender("UseItemEncounterProto","UseItemEncounterOutProto",st.berry_reflection,st.berry_method);
  Root request=new_request("UseItemEncounterProto");
@@ -390,8 +395,8 @@ void read_catch(Root &response,uint64_t now){
 // 1.6-1.9 s after jumps of 2-9000 km). So a spawn listed with its id is asked for directly, with the spawn
 // point id computed from the player position (the sniper teleports onto the spawn; the id is the level 20
 // S2 cell there, which matched the game's own on all 25). Each answer is reported as a "probe" event; a
-// successful one is the check, "fled" ends the search, and anything else leaves it to the map search, which
-// runs alongside as before. adb shell setprop debug.pgrazor.shundo.direct 0 turns it off for comparison.
+// successful one is the check. "Fled" ends the search immediately. Repeated "closed" replies can end
+// it early too. Otherwise the map search continues. The debug property can disable direct checks.
 int probe_level(){
  static int level=20;static uint64_t read_at=0;const uint64_t now=clock_ms();
  if(!read_at||now-read_at>5000){char b[PROP_VALUE_MAX]{};level=__system_property_get("debug.pgrazor.shundo.direct",b)>0&&b[0]=='0'&&!b[1]?0:20;read_at=now;}
@@ -470,6 +475,12 @@ bool probe_read(void *response,uint64_t now){
  void *k=nullptr;const int status=enum_field(response,"Status",&k);const std::string name=literal_name(k,status);
  char place[96];std::snprintf(place,sizeof(place),",\"lat\":%.6f,\"lon\":%.6f",st.player_lat,st.player_lon);
  std::string extra=",\"n\":"+std::to_string(st.probes)+",\"sent_ms\":"+std::to_string(st.probe_since-st.started)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(name)+",\"token\":"+quote(st.token)+place;
+ if(st.replies.record(st.spot,name=="EncounterClosed",name=="EncounterAlreadyHappened")){
+  event("probe",extra);
+  finish("missing",st.replies.completed?"Already gone":"Encounter closed repeatedly",",\"direct\":true,\"closed_replies\":"+std::to_string(st.replies.closed)
+         +",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen));
+  return true;
+ }
  if(name=="EncounterPokemonFled"){
   event("probe",extra);
   finish("missing","Already gone",",\"ms\":"+std::to_string(now-st.started)+",\"direct\":true,\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"ids\":[]");
@@ -511,7 +522,10 @@ bool probe_step(uint64_t now){
    PgrVgpResultsResult out{};const int rc=vr->poll(st.probe.get(),PGR_VR_PHASE_ENCOUNTER,owner,&out);Root value;value.h=out.value_handle;
    if(rc==PGR_VR_PENDING&&now-st.probe_since<=kResponseMs)return false;
    st.probe.reset();
-   if(rc!=PGR_VR_DONE||!value){event("probe",",\"n\":"+std::to_string(st.probes)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(rc==PGR_VR_PENDING?"no answer":"failed")+",\"token\":"+quote(st.token));return false;}
+   if(rc!=PGR_VR_DONE||!value){
+    st.replies.record(st.spot,false);
+    event("probe",",\"n\":"+std::to_string(st.probes)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(rc==PGR_VR_PENDING?"no answer":"failed")+",\"token\":"+quote(st.token));return false;
+   }
    return probe_read(value.get(),now);
   }
   if(st.probes<sizeof(at_ms)/sizeof(at_ms[0])&&now-st.started>=at_ms[st.probes])probe_send(now,level);
@@ -536,9 +550,9 @@ void step(const Config &c,uint64_t now){
  if(st.step==FIND&&probe_step(now))return;
  if(st.step==FIND){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
-  if(now-st.started>kFindMs){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
-  if(st.fresh_at&&now-st.fresh_at>=kAfterOthersMs){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
-  if(now<st.next||!shundo_map_ready(c.active,c.map))return;
+  if(now-st.started>shundo_search::find_ms){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
+  if(shundo_search::waited_for_target(st.spot,st.fresh_at,now)){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
+  if(now<st.next||!pgr_automation_map_ready(c.active,c.map))return;
   {const uint64_t elapsed=now-st.started;st.next=now+(elapsed>=kFindSlowFromMs&&elapsed<kFindSlowToMs?kFindSlowMs:kFindFastMs);}
   // After a jump the server leaves wild Pokemon out of map objects for about 30 s however often the game
   // asks (measured: found at 31-33 s with refreshes every 3 s or every 10 s). So one refresh 2 s after the
@@ -571,7 +585,7 @@ void step(const Config &c,uint64_t now){
  if(st.step==HOLD){if(!c.go)return;st.step=BERRY;st.next=now;}
  if(st.step==BERRY&&now>=st.next){
   if(!st.items)st.items=resolve(cls("Niantic.Holoholo","IItemBag"));require(bool(st.items),"item bag unavailable");
-  feed_berry(now);
+  feed_berry(now,c.berries);
  }
 }
 
@@ -626,6 +640,31 @@ void install_block(){
 }
 }  // namespace
 
+ShundoReservation pgr_shundo_reservation(){
+ const Config c=configured();
+ if(!c.running)return {};
+ ShundoReservation result;
+ result.throwing=c.request&&c.go;
+ // A spot has no ID on the walk. Narrow it to the actual spawn as soon as find_target resolves it.
+ const uint64_t id=c.id?c.id:(c.request&&c.request==st.request?st.id:0);
+ if(id)std::snprintf(result.key,sizeof(result.key),"p%llu",static_cast<unsigned long long>(id));
+ else if(c.dex){result.dex=c.dex;result.lat=c.lat;result.lon=c.lon;}
+ return result;
+}
+
+bool ShundoReservation::covers_spot(void *candidate)const{
+ if(!initialized||owner!=uint64_t(gettid())||busy||!candidate)return true;
+ try{
+  Root wild(candidate);
+  if(klass(wild.get())!=cls("Niantic.Holoholo.Map","WildMapPokemon"))return false;
+  const int species=unbox<int32_t>(call(wild.get(),"get_PokemonId"));
+  if(species!=dex&&dex!=kZorua)return false;
+  struct LatLng{double lat,lon;};
+  const auto pos=unbox<LatLng>(call(wild.get(),"get_Location"));
+  return distance_m(lat,lon,pos.lat,pos.lon)<=(species==dex?kSpotRadiusM:kMaskedRadiusM);
+ }catch(...){return true;} // Defer this candidate if we cannot rule out a match.
+}
+
 void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
@@ -641,8 +680,8 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(c.running&&!hooks_tried)install_block();
   if(!c.request){if(st.step!=IDLE){reset();st.request=0;}return;}
   if(c.request!=st.request){
-   reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
-   st.step=FIND;st.started=now;st.next=0;event("looking");
+   reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.floor=c.floor;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
+   st.replies={};st.step=FIND;st.started=now;st.next=0;event("looking");
   }
   st.keep=c.keep;st.bg=c.bg;
   if(st.step==DONE||st.step==IDLE)return;

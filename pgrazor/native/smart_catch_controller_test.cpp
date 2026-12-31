@@ -5,7 +5,12 @@
 #include "smart_catch.h"
 #include "smart_catch_binding.h"
 #include "runtime_transport.h"
+#include "shundo.h"
 #include <chrono>
+
+static ShundoReservation reservation;
+ShundoReservation pgr_shundo_reservation(){return reservation;}
+bool ShundoReservation::covers_spot(void *candidate)const{return candidate==candObj.p()&&dex==25;}
 
 namespace {
 std::string smart_text="1;1;3;0;1;1500;30;3;1;";
@@ -88,6 +93,36 @@ int main(){
  api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));assert(api);tid=gettid();
  smart_transport.version=1;smart_transport.size=sizeof(smart_transport);smart_transport.get_string=smart_string;smart_transport.emit=smart_emit;
  auto cfg=makeConfig();assert(api->install(&cfg)==0);pgr_vgp_smart_escape_status(2);
+ // A walking Sniper owns the destination from selection through cooldown. Its reservation
+ // leaves other spawns and stops eligible, including with ordinary Autopilot catches.
+ CND.inspect=[](const PgrVgpCandidateRequest *req,PgrVgpCandidateResult *out){
+  int rc=cnd_inspect(req,out);
+  if(req->action!=PGR_VC_ACTION_SPIN){std::strcpy(out->key,"p18446744073709551615");out->key_len=21;}
+  return rc;
+ };
+ for(bool smart:{false,true}){
+  resetScenario();smart_text=smart?"1;1;3;0;1;1500;30;3;1;":"1;0;3;0;1;1500;30;3;1;";
+  std::strcpy(reservation.key,"p18446744073709551615");
+  assert(step().phase==PGR_VGC_PH_NONE&&g_seen.empty());assert_clean();
+  reservation={};reservation.dex=25;
+  assert(step().phase==PGR_VGC_PH_NONE&&g_seen.empty());assert_clean();
+  reservation={};std::strcpy(reservation.key,"p1844674407370955161");
+  assert(step().phase==PGR_VGC_PH_ENCOUNTER);
+  // Sniper selected this spawn while the encounter was pending. No berry or ball can follow.
+  std::strcpy(reservation.key,"p18446744073709551615");g_pollRc=PGR_VR_DONE;
+  assert(step().phase==PGR_VGC_PH_NONE&&selected_calls==0&&berry_calls==0);assert_clean();
+ }
+ resetScenario();reservation.throwing=true;
+ auto both=smart_tick();both.mask=3;
+ assert(run(both).flags&PGR_VGC_EV_SPIN_ISSUED);
+ assert(g_seen.count("p18446744073709551615")&&g_touchMs["p18446744073709551615"]==30000);
+ g_pollRc=PGR_VR_DONE;g_due=false;run(both);assert_clean();
+ reservation={};g_due=true;
+ assert(step().phase==PGR_VGC_PH_NONE);assert_clean(); // caught spawn still on map
+ reservation={};begin_wait();
+ std::strcpy(reservation.key,"p18446744073709551615");
+ assert(step().phase==PGR_VGC_PH_NONE&&selected_calls==0&&berry_calls==0);assert_clean();
+ reservation={};CND.inspect=cnd_inspect;
  // Visible map uses active-only discovery; menus retain inactive discovery.
  // Ordinary VGP remains active-only in either state.
  resetScenario();g_count=0;DSC.enumerate=idle_enumerate;

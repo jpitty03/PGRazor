@@ -74,6 +74,18 @@ int main(){
  tr.sample=sample;tr.get_string=str;tr.get_bool=boolean;tr.emit=emit;
  // Reproduction of the first live failure: inactive slot-12 v1 is normal, not a running job.
  for(auto raw:{"","1|0|0|0|0|0|0|0","1|99|0|10|5|1|3|0"})assert(map_command_idle(raw,strlen(raw)));
+ for(auto raw:{"1|99|0|10|5|1|3|1","1|99|0|10|5|1|3|2"}){
+  assert(map_command_idle(raw,strlen(raw),"99"));
+  assert(!map_command_idle(raw,strlen(raw),"98")&&!map_command_idle(raw,strlen(raw)));
+  reset();
+  auto allowed=[&]{return map_command_idle(raw,strlen(raw),"99");};
+  assert(tap(0,allowed()));tick(!allowed());tick(!allowed());
+  assert(mon[0].encounters==1&&mon[0].captures==1);
+  mon[0].rc=PGR_VR_DONE;tick(!allowed());
+  assert(transfers==1&&map_taps.empty()&&roots.empty());
+ }
+ for(auto raw:{"1|99|1|0|0|0|0|1","1|99|0|0|0|0|0|3","1|99|0|0|0|0|0|4","R2|99|1"})
+  assert(!map_command_idle(raw,strlen(raw),"99"));
  for(auto raw:{"1|0|1|0|0|0|0|0","1|0|0|0|0|0|0|1","R2|1|1","1|0|0|0|0|0|0|0|junk","1||0|0|0|0|0|0"})assert(!map_command_idle(raw,strlen(raw)));
  for(auto raw:{"C1|1|0|75","C2|1|0|75|0|0","C3|1|0|75|0|0|1|0"}){auto c=pgr_parse_catch_chance(raw);assert(c.valid&&!c.onmap);}
  assert(pgr_parse_catch_chance(settings.c_str()).onmap);

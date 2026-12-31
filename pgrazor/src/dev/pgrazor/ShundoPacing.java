@@ -4,6 +4,35 @@ package dev.pgrazor;
 final class ShundoPacing {
     private ShundoPacing() {}
 
+    /** Normalize signed and unsigned 64-bit feed IDs. Coordinate keys aren't encounter IDs. */
+    static String encounterId(String id) {
+        if (id == null) return null;
+        String digits = id.startsWith("pokemon:") ? id.substring(8) : id.startsWith("shiny:") ? id.substring(6) : id;
+        if (digits.isEmpty() || digits.length() > 20 || digits.startsWith("+")) return null;
+        try {
+            long value = digits.startsWith("-") ? Long.parseLong(digits) : Long.parseUnsignedLong(digits);
+            return value == 0 ? null : Long.toUnsignedString(value);
+        } catch (NumberFormatException e) { return null; }
+    }
+
+    enum Timer {
+        UNKNOWN, PROVIDER, SPOT, ESTIMATED, REPORTED;
+
+        static Timer fromFeed(String label, long expiry) {
+            if (expiry <= 0) return UNKNOWN;
+            if ("reported".equals(label)) return REPORTED;
+            if ("estimated".equals(label)) return ESTIMATED;
+            if ("spot".equals(label)) return SPOT;
+            return PROVIDER;
+        }
+
+        // A game report can correct an estimate in either direction. Among reports
+        // for the same encounter, keep the earliest deadline.
+        boolean replaces(Timer current, long currentExpiry, long expiry) {
+            return this == REPORTED && expiry > 0 && (current != REPORTED || expiry < currentExpiry);
+        }
+    }
+
     // The feed lists about 3500-4000 spawns. A spawn that carries an encounter id is checked directly,
     // one every 4 s (measured 2026-12-18: 273 checks in 20 minutes, about 820 an hour); one without an id
     // waits for the map to load first, about 90 an hour. Either way a full queue outlasts 5 minutes
@@ -104,6 +133,22 @@ final class ShundoPacing {
         double km = pogoRadius(maxKm, selectedSpecies);
         if (Double.isInfinite(km)) return "worldwide";
         return (int) km + (maxKm > 0 ? " km from start" : " km around you");
+    }
+
+    // PogoMap.fr sends every match in the box it is asked for. A max distance is searched in full, whatever
+    // the IV floor; without one, 100% IV asks for all the site has and a lower floor for the area around the player.
+    static final long POGOMAP_MS = 60_000;
+
+    static String pogoMapCoverage(int minIv, int maxKm) {
+        if (maxKm > 0) return maxKm + " km from start";
+        return minIv < 100 ? "up to " + LIVE_LOCAL_KM + " km around you" : "France";
+    }
+
+    /** The box a PogoMap.fr read asks for; it always holds the whole of {@link #pogoMapCoverage}. */
+    static double[] pogoMapBox(int minIv, int maxKm, double startLat, double startLon, double lat, double lon) {
+        if (minIv >= 100 || maxKm > 0 && Double.isFinite(startLat) && Double.isFinite(startLon)) return liveBox(LIVE_WORLD, maxKm, startLat, startLon);
+        double dLat = LIVE_LOCAL_KM / KM_PER_DEGREE, dLon = dLat / Math.max(Math.cos(Math.toRadians(lat)), 1e-6);
+        return new double[]{lat - dLat, lat + dLat, lon - dLon, lon + dLon};
     }
 
     /** A saved region list in LIVE_AREAS order ("na,eu"); none, all or anything unknown is the whole world. */

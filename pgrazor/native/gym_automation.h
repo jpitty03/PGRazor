@@ -15,7 +15,11 @@ constexpr size_t kMaxConfig=96;
 bool parse(const char*,size_t,Settings&);
 double distance(double,double,double,double);
 bool within_interaction_range(double meters);
-struct Defender {uint64_t id=0;int species=0,cp=0;bool eligible=false,tagged=false,protected_fallback=false;};
+struct Defender {
+ uint64_t id=0;int species=0,cp=0;
+ bool eligible=false,tagged=false,protected_fallback=false,favorite=false;
+ bool can_place(bool fallback) const;
+};
 // No request was sent. Give other gyms priority until this one's defenders can be checked again.
 constexpr int64_t kNoMatchMs=60000;
 uint64_t choose(const std::vector<Defender>&,const std::vector<int>&,bool fallback);

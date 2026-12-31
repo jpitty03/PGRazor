@@ -9,6 +9,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.RadioGroup;
+import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,26 +24,56 @@ final class HuntDialog {
     private final Context ui;
     private final NearbyFeeds feeds;
     private final List<AlertDialog> children;
-    private final Runnable changed;
     private final String profile=AccountProfiles.currentId();
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Map<Integer,CheckBox> rules=new LinkedHashMap<>();
     private final LinearLayout body;
-    private CheckBox focus;
+    private CheckBox focus,automatic,oneEach;
+    private SmartHunt.Travel mode=SmartHunt.travel();
+    static void show(Activity activity){
+        NearbyFeeds feeds=NearbyFeeds.get(activity);
+        feeds.reloadTargets();
+        new HuntDialog(activity,Theme.wrap(activity),feeds).show();
+    }
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
     private String targets=Control.nearbyTargets;
 
-    HuntDialog(Activity activity,Context ui,NearbyFeeds feeds,List<AlertDialog> children,Runnable changed){
-        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=children;this.changed=changed;
+    private HuntDialog(Activity activity,Context ui,NearbyFeeds feeds){
+        this.activity=activity;this.ui=ui;this.feeds=feeds;this.children=new java.util.ArrayList<>();
         body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(18),dp(6),dp(18),dp(14));
     }
 
     void show(){
-        boolean active=Control.nearbyHunt!=0;
+        boolean active=SmartHunt.running();
+        automatic=check("Catch matches automatically",!SmartHunt.running()||SmartHunt.automatic());
+        note("May spend Golden Razz Berries and Ultra Balls. Uncheck to monitor without moving or catching.");
+        section("Travel for this run");
+        RadioGroup choices=new RadioGroup(ui);
+        body.addView(choices,-1,-2);
+        String[] labels={"Stay here · "+Hunt.RANGE+" m","Walk to matches","Teleport to matches",
+            "Walk up to "+(int)NearbyController.TELEPORT_METERS+" m, otherwise teleport"};
+        for(SmartHunt.Travel option:SmartHunt.Travel.values()){
+            RadioButton row=new RadioButton(ui);row.setId(View.generateViewId());
+            row.setText(labels[option.ordinal()]);row.setMinHeight(dp(48));
+            choices.addView(row,-1,-2);
+            if(mode==option)choices.check(row.getId());
+            row.setOnClickListener(v->mode=option);
+        }
+        choices.setVisibility(automatic.isChecked()?View.VISIBLE:View.GONE);
+        automatic.setOnCheckedChangeListener((v,on)->choices.setVisibility(on?View.VISIBLE:View.GONE));
+        note("Nearby feeds receive your map location for travel, monitoring and alerts. Travel searches within 2 km of your start. It skips unreachable spawns, waits for cooldown and continues after each encounter. Shiny status is checked after arrival. Stop ends travel.");
+
+        if(!SniperAccess.signedIn(activity)){
+            Button login=button("Discord sign-in for automatic catching");
+            login.setOnClickListener(v->SniperAccess.signIn(activity));body.addView(login,-1,-2);
+            note("Signing in also links your Discord name on the Live map.");
+        }
+        section("Targets");
         focus=check("Only saved targets",feeds.focused());
+        oneEach=check("Stop after one matching catch per target species",SmartHunt.collecting());
         Button edit=button("Choose species");
         body.addView(edit,-1,-2);
         edit.setOnClickListener(v->PokemonSpeciesDialog.show(activity,"Hunt targets","species",Control.NEARBY_TARGET_LIMIT,
@@ -71,19 +103,18 @@ final class HuntDialog {
         rule(Hunt.COSTUME,"Costume reported");
         rule(Hunt.SHINY,"Shiny confirmed in my encounter");
         rule(Hunt.LOADED,"Loaded on my game map");
-        note("Unknown traits don’t match. IV rules need all three stats. Feed reports can be wrong. Nearby’s minimum IV is "+feeds.minIv()+"%.");
+        note("Unknown traits don’t match. IV rules need all three stats. Feed reports can be wrong. The game must confirm the encounter before throwing.");
         section("Alerts");
         rule(Hunt.ALERT,"Notify me about new matches");
-        note("Hunting runs while Nearby or its overlay is open.");
+        note("The movable status shows each target. Leaving the game stops Smart Hunt.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
+        AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart Hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
-        if(active)builder.setNeutralButton("End hunt",(d,w)->{if(sameProfile()){feeds.focus(false);feeds.hunt(0);changed.run();}});
+        if(active)builder.setNeutralButton("Stop",(d,w)->{if(sameProfile()){SmartHunt.stop();feeds.focus(false);feeds.hunt(0);}});
         dialog=builder.create();
-        if(children!=null)children.add(dialog);
-        dialog.setOnDismissListener(d->{
+        DialogLifecycle.bind(activity,dialog,()->{
             handler.removeCallbacksAndMessages(null);
-            if(children!=null)children.remove(dialog);
+            for(AlertDialog child:new java.util.ArrayList<>(children))child.dismiss();
         });
         dialog.setOnShowListener(d->{
             dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ui,Theme.surface(),12,Theme.border()));
@@ -109,6 +140,7 @@ final class HuntDialog {
                 android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
             message=(message.isEmpty()?"":message+"\n")+bag.total+" stored · "+bag.size()+" species · "+time;
         }
+        if(SmartHunt.running())message=SmartHunt.status()+"\n"+message;
         status.setText(message.isEmpty()?"Storage hasn’t been read this session.":message);
         handler.postDelayed(this::refresh,1000);
     }
@@ -119,10 +151,25 @@ final class HuntDialog {
         for(Map.Entry<Integer,CheckBox> entry:rules.entrySet())if(entry.getValue().isChecked())mask|=entry.getKey();
         if(focus.isChecked()&&targets.isEmpty()){message("Choose target species first.");return;}
         if((mask&Hunt.STORAGE)!=0&&PokemonDumpSettings.inventory()==null){message("Read storage first.");return;}
-        if((mask&Hunt.ZERO)!=0&&feeds.minIv()>0){message("Set Minimum IV to Any in Nearby first.");return;}
-        if((feeds.show()&NearbyItem.SHOW_POKEMON)==0){message("Enable Pokémon in Nearby filters first.");return;}
+        if(!Control.nearbyLive()){message("Return to the game map first.");return;}
+        if(automatic.isChecked()){
+            if(!SniperAccess.signedIn(activity)){message("Sign in first or turn off automatic catching.");return;}
+            String busy=SmartHunt.conflict();
+            if(!busy.isEmpty()){message("Stop "+busy+" first.");return;}
+            if(!focus.isChecked()&&(oneEach.isChecked()||(mask&~(Hunt.ACTIVE|Hunt.LOADED|Hunt.ALERT))==0)){
+                message("Choose target species or a matching rule first.");return;
+            }
+            if(mode!=SmartHunt.Travel.LOCAL){
+                String block=SmartHunt.travelBlock();
+                if(!block.isEmpty()){message(block);return;}
+                if(mode==SmartHunt.Travel.WALK&&Control.engine.speedKmh<=0){message("Set a walking speed first.");return;}
+            }
+        }
         if(!targets.equals(Control.nearbyTargets))feeds.saveTargets(targets);
-        feeds.focus(focus.isChecked());feeds.hunt(mask);changed.run();dialog.dismiss();
+        if(focus.isChecked()&&feeds.targetCount()==0){message("Select valid target species first.");return;}
+        feeds.focus(focus.isChecked());feeds.hunt(mask);
+        SmartHunt.start(mask,automatic.isChecked(),mode,oneEach.isChecked()?feeds.targetCount():0);
+        dialog.dismiss();
     }
 
     private void targetLabel(){focus.setText("Only saved targets · "+(targets.isEmpty()?0:targets.split(",").length));}

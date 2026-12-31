@@ -20,18 +20,26 @@ public final class BuddyEmotionSettings {
     private static volatile String status="Off", savedHistory="", metric="EP: waiting";
     public static String status(){return metric+"\n"+status;}
     public static String history(){return savedHistory;}
-    public static void publish(String json){try{
-        org.json.JSONObject event=new org.json.JSONObject(json);status=event.optString("message","Waiting");
+    /** Returns only the status fields suitable for the diagnostic log. */
+    public static String publish(String json){try{
+        org.json.JSONObject event=new org.json.JSONObject(json);
+        int retry=event.optInt("feedRetrySeconds",0),gameWait=event.optInt("gameFeedSeconds",0);
+        if(gameWait>=1&&gameWait<=86400)status="Game feeding cooldown "+BuddyEmotionPreferences.formatDelay(gameWait);
+        else if(retry>=1&&retry<=1800)status="Feeding retry in "+BuddyEmotionPreferences.formatDelay(retry);
+        else status=event.optString("message","Waiting");
         int ep=event.optInt("ep",-1);metric=ep<0?"EP: waiting":"EP: "+ep+(event.optBoolean("excited",false)?" | Excited":"");
         long seconds=event.optLong("maintenanceSeconds",0);
         if(seconds>0)metric+=" | Maintenance ~"+(seconds/60)+"m "+(seconds%60)+"s";
         String account=event.optString("account",""), h=event.optString("history","");
-        if(AccountProfiles.matchesAutomationIdentity(account)&&h.matches("[0-9]+(;[0-9]+){5}")&&!h.startsWith("0;")&&h.length()<=256){
-            String next=account+"|"+h;if(!next.equals(savedHistory)){savedHistory=next;Control.saveSettings();}
+        String next=account+"|"+h;
+        if(next.length()<=256&&AccountProfiles.matchesAutomationIdentity(account)&&BuddyEmotionPreferences.historyFields(h)>0){
+            if(!next.equals(savedHistory)){savedHistory=next;Control.saveSettings();}
         }
-    }catch(Exception ignored){}}
-    public static void read(Properties p){preferences.read(p);String h=p.getProperty("buddyEmotionHistory","");savedHistory=h.length()<=256?h:"";status="Waiting for buddy data";metric="EP: waiting";}
-    public static void write(Properties p){preferences.write(p);p.setProperty("buddyEmotionHistory",savedHistory);}
+        event.remove("account");event.remove("history");
+        return event.toString();
+    }catch(Exception ignored){return "Buddy status unavailable";}}
+    public static void read(Properties p){preferences.read(p);savedHistory=BuddyEmotionPreferences.readHistory(p);status="Waiting for buddy data";metric="EP: waiting";}
+    public static void write(Properties p){preferences.write(p);BuddyEmotionPreferences.writeHistory(p,savedHistory);}
     public static String config(){return preferences.config();}
     public static boolean enabled(){return preferences.enabled();}
     public static boolean overlayEnabled(){return preferences.enabled()&&preferences.overlay();}
@@ -41,26 +49,29 @@ public final class BuddyEmotionSettings {
     public static Runnable populate(Activity activity,LinearLayout body){
         Context ui=body.getContext();
         TextView description=new TextView(ui);
-        description.setText("Builds buddy mood with snapshots and petting while the game is in the foreground, including menus when buddy services are available. EP comes from the game; maintenance is an estimate. Walking and battles remain manual.");body.addView(description);
-        CheckBox master=new CheckBox(ui);master.setText("Run the Buddy Emotion Engine");body.addView(master);
+        description.setText("Pets your buddy and takes snapshots while the game is open.");body.addView(description);
+        CheckBox master=new CheckBox(ui);master.setText("Enable buddy care");body.addView(master);
         TextView progress=new TextView(ui);body.addView(progress);
         TextView priority=button(body,"");
         TextView reserve=button(body,"");
-        CheckBox gifts=new CheckBox(ui);gifts.setText("Open gifts your buddy brings back");body.addView(gifts);
+        CheckBox gifts=new CheckBox(ui);gifts.setText("Open buddy gifts");body.addView(gifts);
+        CheckBox battle=new CheckBox(ui);battle.setText("Background buddy battles");body.addView(battle);
         CheckBox overlay=new CheckBox(ui);overlay.setText("Show EP overlay");body.addView(overlay);
-        TextView explanation=new TextView(ui);explanation.setText("Feeds the first selected berry with stock above its reserve. The reserve applies separately to every berry. Golden Razz and Silver Pinap are optional premium choices; none are selected by default. Clear the list to disable feeding.");body.addView(explanation);
+        TextView explanation=new TextView(ui);explanation.setText("Uses the first berry above its reserve. On the map, feeding starts when two bars are empty and a treat heart is available. Clear the list to turn feeding off.");body.addView(explanation);
         final boolean[] refreshing={false};
         Runnable refresh=()->{
             refreshing[0]=true;
             boolean on=preferences.enabled();master.setChecked(on);gifts.setChecked(preferences.gifts());
+            battle.setChecked(preferences.battle());
             overlay.setChecked(preferences.overlay());
             progress.setText(status());priority.setText("Feeding priority: "+priorityLabel(preferences.berries()));
             reserve.setText("Reserve per berry: "+preferences.reserve());
-            for(android.view.View v:new android.view.View[]{priority,reserve,gifts,overlay,explanation}){v.setEnabled(on);v.setAlpha(on?1f:0.45f);}
+            for(android.view.View v:new android.view.View[]{priority,reserve,gifts,battle,overlay,explanation}){v.setEnabled(on);v.setAlpha(on?1f:0.45f);}
             refreshing[0]=false;
         };
         master.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("Enabled",on);refresh.run();}});
         gifts.setOnCheckedChangeListener((v,on)->{if(!refreshing[0])set("Gifts",on);});
+        battle.setOnCheckedChangeListener((v,on)->{if(!refreshing[0])set("Battle",on);});
         overlay.setOnCheckedChangeListener((v,on)->{if(!refreshing[0])set("Overlay",on);});
         priority.setOnClickListener(v->priorityPicker(activity,refresh));
         reserve.setOnClickListener(v->reservePicker(activity,refresh));
@@ -94,7 +105,7 @@ public final class BuddyEmotionSettings {
         java.util.ArrayList<String> order=new java.util.ArrayList<>();
         if(!preferences.berries().isEmpty())java.util.Collections.addAll(order,preferences.berries().split(","));
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        TextView help=new TextView(ui);help.setText("Tap berries in the order to try them. Uncheck and reselect a berry to move it to the end. Premium berries require an explicit selection.");body.addView(help);
+        TextView help=new TextView(ui);help.setText("Select berries in feeding order. Deselect and reselect to move one to the end.");body.addView(help);
         CheckBox[] rows=new CheckBox[BERRIES.length];boolean[] syncing={false};
         Runnable redraw=()->{syncing[0]=true;for(int i=0;i<rows.length;i++){
             int position=order.indexOf(String.valueOf(BERRIES[i]));rows[i].setChecked(position>=0);

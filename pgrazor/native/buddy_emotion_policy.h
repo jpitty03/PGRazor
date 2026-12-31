@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 #include <string>
 
@@ -13,14 +14,25 @@ struct Settings {
     int reserve = 50;
     bool gifts = false;
     int berries[5] = {703, 701, 705, 0, 0};
+    bool battle = false;
 };
 
-enum Action { None = -1, Snapshot = 0, Pet = 1, Feed = 2, Gift = 3 };
+enum Action { None = -1, Snapshot = 0, Pet = 1, Feed = 2, Gift = 3, Battle = 4 };
+
+constexpr uint64_t kActionCooldownMs = 30 * 60 * 1000;
+constexpr int kFeedLimit = 3;
+
+struct FeedProgress {
+    int remaining = 0;
+    int minimum = 0; // First thousandth above the meter before the last request.
+    int open = 0;    // Open treat hearts, or zero for a buddy off the map.
+};
 
 struct History {
     uint64_t buddy = 0;
-    uint64_t action[4]{};
+    uint64_t action[5]{};
     uint64_t interaction = 0;
+    FeedProgress feeding{};
 };
 
 namespace detail {
@@ -58,7 +70,7 @@ inline bool due(uint64_t now, uint64_t last, uint64_t interval) {
 
 inline bool parse(const char* text, size_t size, Settings& out) {
     if (!text || size < 2 || size > 64 || text[1] != ';') return false;
-    uint64_t f[9]{};
+    uint64_t f[10]{};
     Settings parsed;
     for (int& berry : parsed.berries) berry = 0;
     if (text[0] == '1') {
@@ -69,9 +81,10 @@ inline bool parse(const char* text, size_t size, Settings& out) {
         parsed.berries[0] = static_cast<int>(f[2]);
         parsed.reserve = static_cast<int>(f[3]);
         parsed.gifts = f[4] != 0;
-    } else if (text[0] == '2') {
-        if (!detail::fields(text, size, f, 9) ||
-            f[1] > 1 || f[7] > 1000 || f[8] > 1) return false;
+    } else if (text[0] == '2' || text[0] == '3') {
+        const size_t expected = text[0] == '3' ? 10 : 9;
+        if (!detail::fields(text, size, f, expected) ||
+            f[1] > 1 || f[7] > 1000 || f[8] > 1 || (expected == 10 && f[9] > 1)) return false;
         bool ended = false;
         for (size_t i = 0; i < 5; ++i) {
             const uint64_t berry = f[i + 2];
@@ -85,6 +98,7 @@ inline bool parse(const char* text, size_t size, Settings& out) {
         parsed.enabled = f[1] != 0;
         parsed.reserve = static_cast<int>(f[7]);
         parsed.gifts = f[8] != 0;
+        parsed.battle = expected == 10 && f[9] != 0;
     } else return false;
     parsed.berry = parsed.berries[0];
     out = parsed;
@@ -101,25 +115,39 @@ inline int select_berry(const Settings& s, const int counts[5]) {
 }
 
 inline std::string encode(const History& h) {
-    return std::to_string(h.buddy) + ";" + std::to_string(h.action[Snapshot]) + ";" +
+    std::string value = std::to_string(h.buddy) + ";" + std::to_string(h.action[Snapshot]) + ";" +
         std::to_string(h.action[Pet]) + ";" + std::to_string(h.action[Feed]) + ";" +
-        std::to_string(h.action[Gift]) + ";" + std::to_string(h.interaction);
+        std::to_string(h.action[Gift]) + ";" + std::to_string(h.interaction) + ";" +
+        std::to_string(h.action[Battle]);
+    if (h.feeding.remaining)
+        value += ";" + std::to_string(h.feeding.remaining) + ";" +
+            std::to_string(h.feeding.minimum) + ";" + std::to_string(h.feeding.open);
+    return value;
 }
 
 inline bool parse_history(const std::string& text, History& out) {
-    uint64_t f[6]{};
-    if (text.size() > 256 || !detail::fields(text.data(), text.size(), f, 6)) return false;
+    uint64_t f[10]{};
+    if (text.size() > 256) return false;
+    const bool has_feeding = detail::fields(text.data(), text.size(), f, 10);
+    const bool has_battle = has_feeding || detail::fields(text.data(), text.size(), f, 7);
+    if (!has_battle && !detail::fields(text.data(), text.size(), f, 6)) return false;
     History h;
+    if (has_feeding) {
+        if (!f[0] || !f[3] || !f[7] || f[7] >= kFeedLimit || !f[8] || f[8] > 999 || f[9] > 16)
+            return false;
+        h.feeding = {int(f[7]), int(f[8]), int(f[9])};
+    }
     h.buddy = f[0];
     for (size_t i = 0; i < 4; ++i) h.action[i] = f[i + 1];
     h.interaction = f[5];
+    h.action[Battle] = has_battle ? f[6] : 0;
     out = h;
     return true;
 }
 
 inline Action choose(const Settings& s, const History& h, uint64_t now,
-                     bool hungry, int stock, bool has_gift) {
-    constexpr uint64_t cooldown = 30 * 60 * 1000;
+                     bool hungry, int stock, bool has_gift, bool can_battle = false) {
+    constexpr uint64_t cooldown = kActionCooldownMs;
     constexpr uint64_t maintenance = 20 * 60 * 1000;
     if (!s.enabled) return None;
     if (s.gifts && has_gift && detail::due(now, h.action[Gift], cooldown)) return Gift;
@@ -131,26 +159,112 @@ inline Action choose(const Settings& s, const History& h, uint64_t now,
     if (detail::due(now, h.action[Pet], cooldown)) return Pet;
     if (s.berry != 0 && hungry && stock > s.reserve &&
         detail::due(now, h.action[Feed], cooldown)) return Feed;
+    if (s.battle && can_battle && detail::due(now, h.action[Battle], cooldown)) return Battle;
     return None;
 }
 
-// Resolve a pending feed burst (armed when a hunger cycle starts feeding) against the live
-// hunger and stock state. Returns true when another Feed should be issued this tick. The burst
-// is the retry bound: it is never grown here and is decremented by the caller on a confirmed
-// feed. It is cleared only when the cycle is genuinely over -- feeding turned off, or the buddy
-// no longer hungry (full, or in the game's confirmed feeding cooldown, both surfaced via the
-// caller's hungry check). A merely transient out-of-stock / below-reserve berry keeps the burst
-// alive so restocking resumes feeding at once instead of stalling on the 30-minute retry cooldown.
-inline bool resume_feed_burst(const Settings& s, int& burst, bool hungry, int stock) {
+// BuddyShownHeartType describes a displayed slot. While excited, the second
+// heart in a single slot is still available. Count hearts so a gain also
+// invalidates a pending refill when the same slot stays visible.
+inline int open_treat_hearts(const int32_t* slots, int count, bool excited) {
+    if (!slots || count <= 0 || count > 16) return -1;
+    int open = 0;
+    for (int i = 0; i < count; ++i) {
+        switch (slots[i]) {
+        case 0: open += excited ? 2 : 1; break; // BuddyHeartUnset
+        case 1: open += excited ? 1 : 0; break; // BuddyHeartSingle
+        case 2: break;                          // BuddyHeartDouble
+        default: return -1;
+        }
+    }
+    return open <= 16 ? open : -1;
+}
+
+enum class Appetite { Unknown, Cooldown, Full, HeartsFull, WaitForBars, Ready };
+struct FeedReading {
+    Appetite state = Appetite::Unknown;
+    int fill = 0;
+    int open = 0;
+};
+
+// Use the active meter on the map and the pre-map percentage elsewhere.
+inline FeedReading appetite(bool cooldown, float remaining, float fill, int open) {
+    if (cooldown) return {Appetite::Cooldown};
+    if (!std::isfinite(remaining) || !std::isfinite(fill) || fill < 0 || fill > 1) return {};
+    if (fill >= 0.999f) return {Appetite::Full};
+    if (remaining > 0) {
+        if (fill == 0 || open < 0 || open > 16) return {};
+        if (!open) return {Appetite::HeartsFull};
+        if (fill > 2.f / 3.f) return {Appetite::WaitForBars, int(fill * 1000), open};
+    }
+    return {Appetite::Ready, int(fill * 1000), remaining > 0 ? open : 0};
+}
+
+// Display only. The game's own cooldown check always controls eligibility.
+inline int game_wait_seconds(int64_t expiration, int64_t server_now) {
+    constexpr int64_t day_ms = 24 * 60 * 60 * 1000;
+    if (server_now <= 0 || expiration <= server_now || expiration - server_now > day_ms) return 0;
+    return int((expiration - server_now + 999) / 1000);
+}
+
+struct FeedDecision {
+    int budget = 0;
+    int retry_seconds = 0;
+    const char* reason = nullptr;
+};
+
+inline FeedDecision check_feed(const Settings& s, History& h, const FeedReading& r,
+                               uint64_t now, int stock) {
+    const uint64_t last = h.action[Feed];
+    const bool due = detail::due(now, last, kActionCooldownMs);
+    if (due || now < last || !s.enabled || !s.berry) h.feeding = {};
+    if (r.state != Appetite::Unknown && h.feeding.open != r.open) h.feeding = {};
+    if (r.state == Appetite::Cooldown || r.state == Appetite::Full || r.state == Appetite::HeartsFull)
+        h.feeding = {};
+    if (!s.enabled || !s.berry) return {0, 0, "No feeding berries selected"};
+    if (stock <= s.reserve) return {0, 0, "Berries at or below reserve"};
+    switch (r.state) {
+    case Appetite::Unknown: return {0, 0, "Waiting for buddy hunger data"};
+    case Appetite::Cooldown: return {0, 0, "Game feeding cooldown"};
+    case Appetite::Full: return {0, 0, "Buddy is full"};
+    case Appetite::HeartsFull: return {0, 0, "All treat hearts earned"};
+    case Appetite::WaitForBars:
+    case Appetite::Ready: break;
+    }
+    // The two-bar threshold starts a refill. A confirmed partial refill can
+    // finish even when the first berry takes the meter past that threshold.
+    if (h.feeding.remaining && r.fill >= h.feeding.minimum) return {h.feeding.remaining};
+    if (r.state == Appetite::WaitForBars) return {0, 0, "Waiting for two empty bars"};
+    if (due) return {kFeedLimit};
+    if (now < last) return {0, 0, "Waiting for device clock"};
+    return {0, int((kActionCooldownMs - (now - last) + 999) / 1000), "Waiting to feed"};
+}
+
+// Debit before dispatch. Even if the reply is lost, continuing needs a higher
+// meter on the same buddy, in the same feeding phase, with the same open hearts.
+inline void reserve_feed(History& h, const FeedReading& r, int budget) {
+    h.feeding = budget > 1 ? FeedProgress{budget - 1, r.fill + 1, r.open} : FeedProgress{};
+}
+
+// How many battles to run in this cycle to fill open daily battle hearts (up to 3), or 1 for EP
+// maintenance once all hearts are already earned. open_hearts < 0 means heart counts were unread.
+inline int battle_burst_count(int open_hearts, bool first_battle) {
+    if (open_hearts > 0) return open_hearts < 3 ? open_hearts : 3;
+    if (open_hearts < 0 && first_battle) return 3;
+    return 1;
+}
+
+// Resolve a pending battle burst (armed when a battle cycle starts) against the live state.
+// Returns true when another Battle should be issued this tick. Cleared when disabled, battles
+// are turned off, all battle hearts are already filled, or the buddy cannot battle.
+inline bool resume_battle_burst(const Settings& s, int& burst, bool can_battle, bool hearts_open = true) {
     if (burst <= 0) return false;
-    if (!s.enabled) { burst = 0; return false; }
-    if (s.berry != 0 && hungry && stock > s.reserve) return true;
-    if (s.berry == 0 || !hungry) burst = 0;
-    return false;
+    if (!s.enabled || !s.battle || !can_battle || !hearts_open) { burst = 0; return false; }
+    return true;
 }
 
 inline void mark_attempt(History& h, Action action, uint64_t now) {
-    if (action >= Snapshot && action <= Gift) h.action[static_cast<int>(action)] = now;
+    if (action >= Snapshot && action <= Battle) h.action[static_cast<int>(action)] = now;
 }
 
 inline void mark_success(History& h, uint64_t now) { h.interaction = now; }

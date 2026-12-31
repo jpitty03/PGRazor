@@ -9,9 +9,31 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Hunt {
+    static final int RANGE=80;
+    static boolean inRange(NearbyData.NativeRow row,double lat,double lon,long now){
+        return row.encounterId!=null&&!"0".equals(row.encounterId)&&row.accuracy==NearbyData.Accuracy.EXACT
+            &&!row.expired(now)&&NearbyData.validPosition(lat,lon)
+            &&NearbyData.distanceMeters(lat,lon,row.lat,row.lon)<=RANGE;
+    }
+    static boolean candidate(int rules,NearbyItem item,Inventory bag){
+        if(item.row==null||!matches(rules&~(SHINY|ZERO|PERFECT|UPGRADE),item,bag))return false;
+        if((rules&UPGRADE)!=0&&(bag==null||bag.get(item.dexId())==null))return false;
+        NearbyData.Details own=item.row.base.own;
+        if(own==null)return true;
+        if((rules&SHINY)!=0&&Boolean.FALSE.equals(own.shiny))return false;
+        NearbyData.Ivs iv=own.ivs;
+        return iv==null||confirmed(rules&~SHINY,item.dexId(),false,iv.attack,iv.defense,iv.stamina,bag);
+    }
+    static boolean confirmed(int rules,int dex,boolean shiny,int a,int d,int s,Inventory bag){
+        if((rules&ACTIVE)==0||NearbyData.Ivs.of(a,d,s)==null||((rules&SHINY)!=0&&!shiny))return false;
+        if(((rules&PERFECT)!=0&&a+d+s!=45)||((rules&ZERO)!=0&&a+d+s!=0))return false;
+        return storageMatches(rules,dex,a+d+s,bag);
+    }
+
     static final int ACTIVE=1, LOADED=2, SHINY=4, COSTUME=8, PERFECT=16, ZERO=32, DUST=64,
         MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024;
     static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
+    static boolean usesStorage(int rules){return (rules&STORAGE)!=0;}
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
     static final class Owned {
@@ -88,9 +110,12 @@ final class Hunt {
             sum=iv.attack+iv.defense+iv.stamina;
             if((rules&PERFECT)!=0&&sum!=45||(rules&ZERO)!=0&&sum!=0)return false;
         }
+        return storageMatches(rules,item.dexId(),sum,bag);
+    }
+    private static boolean storageMatches(int rules,int dex,int sum,Inventory bag){
         if((rules&STORAGE)==0)return true;
         if(bag==null||bag.captured==0)return false;
-        Owned owned=bag.get(item.dexId());
+        Owned owned=bag.get(dex);
         if((rules&MISSING)!=0&&owned!=null)return false;
         if((rules&MISSING_SHINY)!=0&&owned!=null&&!owned.needsShiny())return false;
         return (rules&UPGRADE)==0||owned!=null&&sum>owned.best;

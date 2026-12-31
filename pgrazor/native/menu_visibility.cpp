@@ -18,6 +18,13 @@ bool attempted=false,ready=false;
 uint64_t last_emit=0;
 // CLOCK_BOOTTIME of the first sample in the current run of clear samples (0: not clear), and of the last sample.
 uint64_t clear_since=0,last_sample=0;
+constexpr uint64_t kMenuFreshMs=1000;
+void record_map_controls(bool clear,uint64_t t){
+ // Never join clear samples across a suspension or a stalled Unity thread.
+ if(!clear)clear_since=0;
+ else if(!clear_since||t<last_sample||t-last_sample>kMenuFreshMs)clear_since=t;
+ last_sample=t;
+}
 uint64_t boot_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 const void *getter=nullptr;
 const void *top_getter=nullptr,*visible_getter=nullptr,*open_getter=nullptr;
@@ -37,12 +44,14 @@ enum Reason{R_CLEAR=0,R_UNSUPPORTED,R_MENU_OPEN,R_NO_MAP_CONTROLS,R_READ_FAILED,
  R_OTHER_GUI,R_SCREEN_UNDER_TOAST,R_TOAST_UNCONFIRMED};
 const char *const kReasons[]={"clear","unsupported","menu-open","no-map-controls","read-failed",
  "map-controls-hidden","map-controls-closed","other-gui-on-top","screen-under-toast","toast-before-map-seen"};
-const int kToastMax=16,kLayerSpanMax=16;
+const int kToastMax=16;
 struct ToastClass{const void *klass;bool research;};
 ToastClass toast_classes[kToastMax]={};
 int toast_count=0;
 const void *layer_service_field=nullptr,*layer_service_class=nullptr;
 const void *top_gui_method=nullptr,*any_guis_method=nullptr,*layer_getter=nullptr;
+const void *registered_method=nullptr,*enumerator_method=nullptr,*next_method=nullptr,*current_method=nullptr;
+const void *(*virtual_method)(void*,const void*)=nullptr;
 void (*field_get)(void*,const void*,void*)=nullptr;
 void *(*object_class)(void*)=nullptr;
 bool (*assignable)(const void*,const void*)=nullptr;
@@ -73,6 +82,104 @@ bool is_toast(const void *klass,bool research_only=false){
  }
  return false;
 }
+// GuiLayer values are sorting orders, not consecutive indices. MuMu reported
+// Screens=300 and Toast=600. Bound the number of declared layers, not the gap.
+struct GuiLayers{
+ static constexpr int capacity=32;
+ int32_t ids[capacity]{};
+ int count=0;
+ bool contains(int32_t value)const{
+  for(int i=0;i<count;++i)if(ids[i]==value)return true;
+  return false;
+ }
+};
+GuiLayers gui_layers;
+using NextField=const void*(*)(const void*,void**);
+GuiLayers read_gui_layers(const PgrBootBinding &b,const void *klass,NextField next){
+ const auto is_enum=reinterpret_cast<bool(*)(const void*)>(b.meta.class_is_enum);
+ const auto size=reinterpret_cast<int(*)(const void*,int*)>(b.meta.class_value_size);
+ const auto flags=reinterpret_cast<int(*)(const void*)>(b.meta.field_get_flags);
+ const auto parent=reinterpret_cast<const void*(*)(const void*)>(b.meta.field_get_parent);
+ const auto field_type=reinterpret_cast<const void*(*)(const void*)>(b.meta.field_get_type);
+ const auto type_class=reinterpret_cast<const void*(*)(const void*)>(b.meta.class_from_type);
+ const auto get=reinterpret_cast<void(*)(const void*,void*)>(b.runtime.field_static_get_value);
+ int align=0;
+ if(!klass||!next||!is_enum||!size||!flags||!parent||!field_type||!type_class||!get||
+    !is_enum(klass)||size(klass,&align)!=sizeof(int32_t))return {};
+ GuiLayers layers;
+ void *iter=nullptr;
+ // Allow the enum's instance storage field as well as its static literals.
+ for(int i=0;i<=GuiLayers::capacity+1;++i){
+  const void *field=next(klass,&iter);
+  if(!field)return layers;
+  const int bits=flags(field);
+  if(!(bits&0x10))continue;
+  const void *type=field_type(field);
+  if((bits&0x8050)!=0x8050||parent(field)!=klass||!type||type_class(type)!=klass)return {};
+  int32_t id=INT32_MIN;
+  get(field,&id);
+  if(id==INT32_MIN||layers.count==GuiLayers::capacity)return {};
+  if(!layers.contains(id))layers.ids[layers.count++]=id;
+ }
+ return {}; // Never use an incomplete list.
+}
+enum class LayerGap{Clear,Occupied,Unknown,ReadFailed};
+LayerGap check_layers_between(void *service,int32_t lower,int32_t upper,int32_t &blocker){
+ blocker=-1;
+ if(lower>=upper||!gui_layers.contains(lower)||!gui_layers.contains(upper))return LayerGap::Unknown;
+ for(int i=0;i<gui_layers.count;++i){
+  int32_t layer=gui_layers.ids[i];
+  if(layer<=lower||layer>=upper)continue;
+  void *ex=nullptr,*args[]={&layer};
+  void *boxed=invoke(any_guis_method,service,args,&ex);
+  void *any=(!ex&&boxed)?unbox(boxed):nullptr;
+  if(!any)return LayerGap::ReadFailed;
+  if(*static_cast<bool*>(any)){blocker=layer;return LayerGap::Occupied;}
+ }
+ return LayerGap::Clear;
+}
+// The top notification alone cannot tell us what is behind it. Check the actual
+// registrations on both layers. Unknown, changing or crowded stacks must wait.
+struct LayerRoot{
+ void *handle;
+ explicit LayerRoot(void *o):handle(o?gc_new(o,0):nullptr){}
+ LayerRoot(const LayerRoot&)=delete;
+ ~LayerRoot(){if(handle)gc_free(handle);}
+ void *get()const{return handle?gc_target(handle):nullptr;}
+};
+bool layer_contains_only(void *service,int32_t layer,void *expected,bool research,PgrResearchCheck &check){
+ check.reason=research?"notification-list-unavailable":"screen-list-unavailable";
+ void *ex=nullptr,*args[]={&layer};
+ void *items=invoke(registered_method,service,args,&ex);
+ if(ex||!items)return false;
+ LayerRoot collection(items);
+ auto call=[&](const LayerRoot &root,const void *method)->void*{
+  void *self=root.get();
+  const void *impl=self?virtual_method(self,method):nullptr;
+  if(!impl)return nullptr;
+  void *answer=invoke(impl,self,nullptr,&ex);
+  return ex?nullptr:answer;
+ };
+ LayerRoot iter(call(collection,enumerator_method));
+ bool found=false;
+ for(int i=0;i<=16;++i){
+  void *boxed=call(iter,next_method);
+  void *more=boxed?unbox(boxed):nullptr;
+  if(!more)return false;
+  if(!*static_cast<bool*>(more)){
+   check.reason=found?"verified":research?"notification-missing":"screen-missing";
+   return found;
+  }
+  void *item=call(iter,current_method);
+  if(!item)return false;
+  if(research){
+   const void *klass=object_class(item);
+   if(!klass||!is_toast(klass,true)){check.reason="mixed-notifications";return false;}
+  }else if(found||item!=expected){check.reason="mixed-screens";return false;}
+  if(item==expected)found=true;
+ }
+ check.reason="too-many-entries";return false;
+}
 void *top_gui(void *self,void *&service){
  if(!toast_ready||!self)return nullptr;
  field_get(self,layer_service_field,&service);
@@ -92,19 +199,14 @@ Reason toast_over_map_controls(void *self){
  // A screen opened beneath the toast sits in a layer between the map controls and the toast.
  int32_t own=0,toast=0;
  if(!read_layer(self,own)||!read_layer(top,toast))return R_READ_FAILED;
- if(toast>own&&toast-own<=kLayerSpanMax)for(int32_t layer=own+1;layer<toast;++layer){
-  void *args[]={&layer};bool any=true;
-  void *exception=nullptr;
-  void *boxed=invoke(any_guis_method,service,args,&exception);
-  void *value=(!exception&&boxed)?unbox(boxed):nullptr;
-  if(!value)return R_READ_FAILED;
-  any=*static_cast<bool*>(value);
-  if(any){blocking_layer=layer;return R_SCREEN_UNDER_TOAST;}
- }
+ const auto gap=check_layers_between(service,own,toast,blocking_layer);
+ if(gap==LayerGap::Occupied)return R_SCREEN_UNDER_TOAST;
+ if(gap!=LayerGap::Clear)return R_READ_FAILED;
  return top_confirmed?R_CLEAR:R_TOAST_UNCONFIRMED;
 }
 void retain_controller(void *self){
  if(controller_handle&&gc_target(controller_handle)==self)return;
+ clear_since=0;
  if(controller_handle)gc_free(controller_handle);
  controller_handle=self?gc_new(self,0):nullptr;
 }
@@ -151,6 +253,16 @@ bool resolve_method(const PgrMetaApi *api,const void *owner,const char *name,con
  q.is_static=0;
  return api->validate_method(&q,&out)==0;
 }
+// Accept only these two exact renderings of IEnumerable<IGuiLayerable>.
+// A lookup or validation failure other than a type mismatch is final.
+int resolve_registry(const PgrMetaApi *api,PgrMetaMethodQuery q,PgrMetaMethodResult &result){
+ q.name="GetRegisteredGuisForLayer";
+ q.return_type="System.Collections.Generic.IEnumerable`1<Niantic.Zeppelin.UI.IGuiLayerable>";
+ int rc=api->validate_method(&q,&result);
+ if(rc!=PGR_MD_ERR_TYPE)return rc;
+ q.return_type="System.Collections.Generic.IEnumerable<Niantic.Zeppelin.UI.IGuiLayerable>";
+ return api->validate_method(&q,&result);
+}
 // Optional: resolved by name only, no hook. A miss keeps the earlier behaviour (a toast hides).
 void install_toasts(const PgrMetaApi *api,const PgrBootBinding &b,const void *base){
  struct ToastType{const char *ns,*name;bool research=false;};
@@ -189,7 +301,24 @@ void install_toasts(const PgrMetaApi *api,const PgrBootBinding &b,const void *ba
  layer_service_field=field;layer_service_class=service.klass;
  top_gui_method=top.method;any_guis_method=any.method;layer_getter=layer.method;
  toast_ready=true;
- __android_log_print(ANDROID_LOG_INFO,"PGRazor","menu-visibility: %d toast kinds ignored",toast_count);
+ PgrMetaClassQuery lq{1,sizeof(lq),"Niantic.Zeppelin.UI","GuiLayer",nullptr,PGR_MD_MATCH_EXACT,0};
+ PgrMetaClassResult layers{};
+ if(b.handle&&api->resolve_class(&lq,&layers)==0)
+  gui_layers=read_gui_layers(b,layers.klass,reinterpret_cast<NextField>(dlsym(b.handle,"il2cpp_class_get_fields")));
+ __android_log_print(ANDROID_LOG_INFO,"PGRazor","menu-visibility: %d toast kinds, %d GUI layers",toast_count,gui_layers.count);
+ // Optional. If unavailable we keep waiting for the level-up to be on top.
+ PgrMetaClassQuery eq{1,sizeof(eq),"System.Collections","IEnumerable",nullptr,PGR_MD_MATCH_EXACT,0};
+ PgrMetaClassResult enumerable{},iterator{};
+ PgrMetaMethodResult registered{},enumerate{},move{},current{};
+ if(!b.handle||resolve_registry(api,aq,registered)!=0||api->resolve_class(&eq,&enumerable)!=0)return;
+ eq.name="IEnumerator";
+ if(api->resolve_class(&eq,&iterator)!=0||
+    !resolve_method(api,enumerable.klass,"GetEnumerator","System.Collections.IEnumerator",enumerate)||
+    !resolve_method(api,iterator.klass,"MoveNext","System.Boolean",move)||
+    !resolve_method(api,iterator.klass,"get_Current","System.Object",current))return;
+ registered_method=registered.method;enumerator_method=enumerate.method;
+ next_method=move.method;current_method=current.method;
+ virtual_method=reinterpret_cast<decltype(virtual_method)>(dlsym(b.handle,"il2cpp_object_get_virtual_method"));
 }
 void install(){
  const auto *boot=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));
@@ -249,11 +378,31 @@ bool pgr_menu_research_toast_on_top(void *gui){
  const void *klass=top?object_class(top):nullptr;
  return klass&&is_toast(klass,true);
 }
+bool pgr_menu_only_research_above(void *gui,PgrResearchCheck *detail){
+ PgrResearchCheck local;
+ auto &check=detail?*detail:local;
+ check={};
+ if(!virtual_method||!registered_method||!toast_ready||!gui){check.reason="registry-unavailable";return false;}
+ void *service=nullptr;
+ void *toast=top_gui(gui,service);
+ const void *klass=toast?object_class(toast):nullptr;
+ int32_t &own=check.screen,&above=check.notification;
+ if(!klass||!is_toast(klass,true)){check.reason="top-changed";return false;}
+ if(!read_layer(gui,own)||!read_layer(toast,above)){check.reason="layer-unavailable";return false;}
+ switch(check_layers_between(service,own,above,check.blocker)){
+  case LayerGap::Occupied:check.reason="another-layer";return false;
+  case LayerGap::Unknown:check.reason=above<=own?"layer-order":"unknown-layer";return false;
+  case LayerGap::ReadFailed:check.reason="layer-unreadable";return false;
+  case LayerGap::Clear:break;
+ }
+ return layer_contains_only(service,own,gui,false,check)&&layer_contains_only(service,above,toast,true,check);
+}
 int64_t pgr_menu_map_clear_ms(){
  if(attempted&&!ready)return -1;
+ if(menu_open.load(std::memory_order_acquire))return 0;
  const uint64_t t=boot_ms();
- if(!clear_since||!last_sample||t-last_sample>1000)return 0;
- return int64_t(t-clear_since);
+ if(!clear_since||!last_sample||t-last_sample>kMenuFreshMs)return 0;
+ return int64_t(last_sample-clear_since);
 }
 void pgr_menu_visibility_tick(uint64_t now_ms){
  if(!attempted)install();
@@ -263,7 +412,7 @@ void pgr_menu_visibility_tick(uint64_t now_ms){
  // The map controls are sampled even while the menu is open, so a toast cannot hide a change.
  Reason reason=ready?map_controls_state():R_UNSUPPORTED;
  if(ready&&menu_open.load(std::memory_order_acquire))reason=R_MENU_OPEN;
- {const uint64_t t=boot_ms();last_sample=t;if(reason!=R_CLEAR)clear_since=0;else if(!clear_since)clear_since=t;}
+ record_map_controls(reason==R_CLEAR,boot_ms());
  char detail[64];snprintf(detail,sizeof(detail),"%llu|%d",static_cast<unsigned long long>(now_ms),reason==R_CLEAR?1:0);
  PgrRuntimeTransportString strings[]={{"joystick-menu",13},{detail,uint32_t(strlen(detail))}};
  if(tr->emit(19,nullptr,0,strings,2)==0)last_emit=now_ms;

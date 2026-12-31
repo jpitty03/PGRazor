@@ -152,6 +152,11 @@ public final class VgpControllerTest {
         Control.setItemReady(true,"Ready"); Control.setVgpReady(true,"Ready");
         Control.connect(); foreground(true); Control.setVgpOverlay(true); Control.setVgpEnabled(true);
         check(Control.vgpAllowed(),"Off-map foreground may run VGP");
+        int lanes=Control.vgpRunningLanes();
+        ShundoSniper.enabled=true;
+        check(!Control.vgpAllowed() && Control.vgpEnabled(),"Teleport Sniper pauses Autopilot without switching it off");
+        ShundoSniper.walking=true;
+        check(Control.vgpAllowed() && lanes!=0 && Control.vgpRunningLanes()==lanes,"Walking Sniper preserves the selected Autopilot lanes");
         foreground(false); check(!Control.vgpAllowed(),"Background blocks permission"); foreground(true);
         Control.setVgpReady(false,"Unavailable"); check(!Control.vgpAllowed(),"Native readiness blocks permission");
         Control.setVgpReady(true,"Ready");

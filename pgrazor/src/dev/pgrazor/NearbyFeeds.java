@@ -79,6 +79,8 @@ final class NearbyFeeds {
         Thread t = new Thread(task, "pgrazor-nearby"); t.setDaemon(true); return t;
     });
     private final Feed[] feeds;
+    /** The one pogomap.fr client, shared with its sign-in dialog so signing out there stops the feed here. */
+    final PogoMapClient pogoMap;
     private final LiveFeedIcons pokemonIcons;
     private final LruCache<String, Bitmap> placeIcons = new LruCache<>(24);
     /** Pokémon sprites cropped to what is drawn (the bundled art has wide transparent margins), by species. */
@@ -107,7 +109,8 @@ final class NearbyFeeds {
     private NearbyFeeds(Context app) {
         this.app = app;
         // Every feed is always used (no per-feed switches).
-        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)) };
+        pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
+        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)), new Feed(pogoMap) };
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
             try (InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
@@ -135,6 +138,7 @@ final class NearbyFeeds {
         try { value = prefs().getString(KEY_TARGETS, ""); }
         catch (ClassCastException damaged) { value = ""; }
         if (value.equals(lastSelection)) return;
+        if(SmartHunt.running())SmartHunt.stop();
         loadTargets(value);
         focus(false);
     }
@@ -156,12 +160,7 @@ final class NearbyFeeds {
     void focus(boolean enabled) { focused = enabled && !targets.isEmpty(); }
     boolean focused() { return focused; }
     int targetCount() { return targets.cardinality(); }
-    boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
-    boolean includes(NearbyItem item) {
-        return (!focused||item.isPokemon()&&matches(item.dexId()))&&
-            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
-    }
-
+    boolean huntSpecies(int dex) { return !focused || dex > 0 && targets.get(dex); }
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
     int overlay() { int m = readInt(KEY_OVERLAY, OVERLAY_OFF); return m == OVERLAY_ON || m == OVERLAY_RETIRED_VERTICAL ? OVERLAY_ON : OVERLAY_OFF; }
@@ -206,8 +205,16 @@ final class NearbyFeeds {
         }
     }
 
-    /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
+    NearbyController.View huntView(boolean reports){
+        if(reports&&Control.desiredEnabled())tick();
+        else{
+            Control.nearby.touch();
+            Control.nearby.observe(AccountProfiles.currentId(),Control.engine.latitude,Control.engine.longitude);
+        }
+        return view();
+    }
     void release() {
+        if(SmartHunt.running())return;
         if (overlay() != OVERLAY_OFF) return;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
@@ -270,7 +277,7 @@ final class NearbyFeeds {
         List<NearbyItem> out = new ArrayList<>();
         for (NearbyItem item : v.items) {
             NearbyItem kept = NearbyItem.filter(item, show, minIv, now);
-            if (kept != null && includes(kept)) out.add(kept);
+            if (kept != null) out.add(kept);
         }
         return out;
     }

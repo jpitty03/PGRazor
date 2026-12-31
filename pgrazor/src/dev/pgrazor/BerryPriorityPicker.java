@@ -14,7 +14,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 
-/** Shared persistent, ordered berry editor: catch berries on the map or in an encounter, and the VGP+ standard berries. */
+/** Shared berry editor for encounters, Autopilot and Shiny Sniper. */
 final class BerryPriorityPicker {
     static final int[] IDS={0,701,703,705,706,708};
     static final String[] NAMES={"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"};
@@ -25,13 +25,17 @@ final class BerryPriorityPicker {
         Source(String title,int[] ids,String[] names,Supplier<String> load,IntPredicate valid,IntConsumer select){
             this.title=title;this.ids=ids;this.names=names;this.load=load;this.valid=valid;this.select=select;
         }
+        Source(String title,String emptyLabel,Supplier<String> load,IntConsumer select){
+            this(title,IDS,NAMES.clone(),load,BerryPriority::validVgpId,select);
+            names[0]=emptyLabel;
+        }
         int[] priority(){return BerryPriority.parse(load.get(),valid);}
         String summary(){
             StringBuilder out=new StringBuilder();
             for(int id:priority())for(int i=1;i<ids.length;i++)if(ids[i]==id){
                 if(out.length()>0)out.append(" \u2192 ");out.append(names[i]);break;
             }
-            return out.length()==0?"Off":out.toString();
+            return out.length()==0?names[0]:out.toString();
         }
     }
     static final Source CATCH=new Source("Berry priority",IDS,NAMES,Control::berryPriority,BerryPriority::validId,Control::selectBerryPriority);
@@ -56,9 +60,11 @@ final class BerryPriorityPicker {
     private int pickerDp(float n){return Theme.dp(pickerContext,n);}
     void close(){if(picker!=null)picker.dismiss();}
     static String summary(){return CATCH.summary();}
-    void show(){
+    void show(){show(Control.settingsScalePercent());}
+    void showFromOverlay(){show(Control.uiScalePercent());}
+    private void show(int percent){
         if(picker!=null||activity.isFinishing()||activity.isDestroyed())return;
-        float scale=Control.uiScalePercent()/100f;
+        float scale=percent/100f;
         android.view.ContextThemeWrapper ui=new android.view.ContextThemeWrapper(activity,Control.darkTheme()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
         android.content.res.Configuration density=new android.content.res.Configuration();
         density.densityDpi=Math.max(1,Math.round(activity.getResources().getDisplayMetrics().densityDpi*scale));

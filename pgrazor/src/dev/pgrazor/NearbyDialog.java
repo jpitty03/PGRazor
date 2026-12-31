@@ -24,7 +24,7 @@ import java.util.List;
 
 /**
  * Nearby: one list combining what the game itself has loaded (wild Pokémon, gyms, stops, raids, Team GO
- * Rocket) with every enabled feed (iFlowGo, LivePokeMap). Feeds, the kinds shown, a minimum IV and the
+ * Rocket) with every enabled feed (iFlowGo, LivePokeMap, PogoMap.fr). Feeds, the kinds shown, a minimum IV and the
  * on-screen overlay are chosen here. Opening, refreshing or tapping a row never starts an encounter, a catch
  * or movement; Walk and Teleport are explicit buttons in a row's details, as in the other feeds.
  */
@@ -80,19 +80,13 @@ final class NearbyDialog {
         private void build() {
             int pad = dp(14);
             root.setPadding(pad, dp(4), pad, 0);
-            root.addView(label("Wild Pokémon, raids and places around you, from the game's own map and the iFlowGo and LivePokeMap feeds. "
+            root.addView(label("Wild Pokémon, raids and places around you, from the game's own map and the iFlowGo, LivePokeMap and PogoMap.fr feeds. "
                 + "Feeds send your map location, and their numbers are other players' sightings (unverified).", 12));
 
             showButtons = toggles(SHOW_LABELS, i -> { feeds.setShow(feeds.show() ^ SHOW_BITS[i]); highlight(); render(); });
             root.addView(row("Show", showButtons, 0, 3));
             root.addView(row("", showButtons, 3, 6));
 
-            Button hunt = button("Smart Hunt");
-            hunt.setOnClickListener(v -> {
-                feeds.reloadTargets();
-                new HuntDialog(activity,ui,feeds,children,this::render).show();
-            });
-            root.addView(hunt);
             minIvButton = button("");
             minIvButton.setOnClickListener(v -> pickMinIv());
             overlayButton = button("");
@@ -237,7 +231,6 @@ final class NearbyDialog {
             if (closed || gameStatus == null) return;
             NearbyController.View view = feeds.view();
             items = feeds.shown(view);
-            feeds.notifyMatches(view,items);
             adapter.notifyDataSetChanged();
             gameStatus.setText(feeds.gameStatus(view));
             feedStatus.setText(feeds.feedStatus(view));

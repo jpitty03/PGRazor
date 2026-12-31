@@ -16,10 +16,6 @@ public final class SmartCatchPreferences {
     private static boolean flag(Properties p,String key,boolean fallback){
         String s=p.getProperty("smartCatch"+key);return "true".equals(s)?true:"false".equals(s)?false:fallback;
     }
-    /** A stored berry list, or off when it is invalid. "0" is the stored off of the single-berry setting. */
-    private static String berryList(String value){
-        try{BerryPriority.parse(value,BerryPriority::validVgpId);return value;}catch(IllegalArgumentException e){return "";}
-    }
     public static String normalizeSpecies(String value){
         if(value==null||value.length()>10000)throw new IllegalArgumentException("Enter at most 200 species IDs.");
         if(value.trim().isEmpty())return "";
@@ -39,7 +35,7 @@ public final class SmartCatchPreferences {
     public synchronized void read(Properties p){
         // Autopilot (formerly VGP+) is the only mode: plain VGP is gone, so a stored false is ignored.
         enabled=true;ball=number(p,"Ball",1,1,3);maxBall=number(p,"MaxBall",3,1,3);
-        berries=berryList(p.getProperty("smartCatchBerry",""));
+        berries=BerryPriority.standardOrEmpty(p.getProperty("smartCatchBerry",""));
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
         premiumIv=flag(p,"PremiumIv",premium);premiumRare=flag(p,"PremiumRare",true);

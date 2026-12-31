@@ -29,7 +29,7 @@ int set(uint64_t h,int allowed,int parsed,uint64_t seq,uint32_t nextAction,doubl
   if(allowed!=1){revoke();return PGR_RG_NOT_ALLOWED;}
   if(parsed!=1){if(parsed==0&&pending)cancelled=true;return parsed==0?PGR_RG_NO_COMMAND:PGR_RG_INVALID_COMMAND;}
   // JS numbers represent the bridge sequence. Reject values beyond exact integer precision.
-  if(seq==0||seq>9007199254740991ULL||nextAction<PGR_RG_DISCOVER||nextAction>PGR_RG_PAUSE)
+  if(seq==0||seq>9007199254740991ULL||nextAction<PGR_RG_DISCOVER||nextAction>PGR_RG_RESUME)
     return PGR_RG_INVALID_COMMAND;
   if(seq<=last)return PGR_RG_STALE_SEQ;
   last=seq;pending=seq;action=nextAction;cancelled=false;
