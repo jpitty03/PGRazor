@@ -1052,6 +1052,7 @@ final class SettingsPanel {
         caption(tasks, "Each task runs when you start it.");
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
         travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
+        launch(tasks, "Smart Hunt", () -> {hide();HuntDialog.show(activity);});
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));

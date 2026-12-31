@@ -15,6 +15,8 @@ from test_control_java import java_tools
 ROOT = Path(__file__).resolve().parents[1]
 
 STUBS = {
+    'dev.pgrazor.AccountProfiles': 'class AccountProfiles { static String currentId(){return "test";} }',
+    'dev.pgrazor.Control': 'class Control { static boolean nearbyLive(){return true;} }',
     'android.content.Context': 'public class Context { public Context getApplicationContext(){return this;} }',
     'android.app.Activity': 'public class Activity extends android.content.Context {}',
     'android.net.Uri': 'public class Uri {}',
@@ -55,7 +57,8 @@ class PokemonDumpJavaTests(unittest.TestCase):
                 target.write_text(f'package {package}; {body}', encoding='utf-8')
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / name for name in
-                        ('PokemonDump.java', 'PokemonDumpSettings.java', 'VerifiedExport.java')]
+                        ('Hunt.java', 'CatchDust.java', 'NearbyData.java', 'NearbyItem.java', 'PokemonTypes.java',
+                         'PokemonDump.java', 'PokemonDumpSettings.java', 'VerifiedExport.java')]
             sources += [ROOT / 'test/PokemonDumpTest.java', ROOT / 'test/PokemonDumpSettingsTest.java']
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)

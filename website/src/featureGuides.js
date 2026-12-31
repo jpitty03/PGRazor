@@ -711,6 +711,7 @@ export const featureGuides = [
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Open Automation → Smart Hunt to monitor matches or catch them locally. Choose Walk, Teleport or mixed travel to visit timed Nearby sightings within 2 km of your starting point. Mixed travel walks up to 300 m and teleports farther. The game must load a matching encounter before a catch. Enable one catch per target species to stop automatically.",
       "Unreleased: Reopen PoGoCoordinates to refresh the filter choices for bosses, tasks and rewards.",
       "Unreleased: A missing despawn time stays unknown. Starting another search drops sightings with no known expiry.",
       "Unreleased: Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.",

@@ -85,14 +85,25 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
+                        ('MotionEngine', 'Hunt', 'CatchDust', 'NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
                          'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
+            sources.append(ROOT / 'test/HuntTest.java')
+            sources.extend([ROOT / 'src/dev/pgrazor/SmartHunt.java', ROOT / 'test/SmartHuntTest.java'])
+            for stub, body in {
+                'Activity': 'package android.app; public class Activity {}',
+                'SystemClock': 'package android.os; public class SystemClock {public static long now=1; public static long elapsedRealtime(){return now;}}',
+                'Toast': 'package android.widget; public class Toast {public static int LENGTH_LONG=1; public static Toast makeText(Object a,String s,int i){return new Toast();} public void show(){}}'
+            }.items():
+                source = work / (stub + '.java')
+                source.write_text(body, encoding='utf-8')
+                sources.append(source)
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.NearbyTest'], capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in ('NearbyTest', 'HuntTest', 'SmartHuntTest'):
+                result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.' + name], capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

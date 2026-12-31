@@ -21,6 +21,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
+**Unreleased:** **Smart Hunt** — Open Automation → Smart Hunt to monitor matches or catch them locally. Choose Walk, Teleport or mixed travel to visit timed Nearby sightings within 2 km of your starting point. Mixed travel walks up to 300 m and teleports farther. The game must load a matching encounter before a catch. Enable one catch per target species to stop automatically.
+
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.

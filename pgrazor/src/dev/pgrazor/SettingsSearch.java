@@ -239,6 +239,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
         put(DESCRIPTIONS, "Feeding priority", "Choose the berry order used by the buddy engine.");
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
+        put(DESCRIPTIONS, "Smart Hunt", "Monitor matches or catch them locally, on foot or by teleporting to feed sightings.");
         put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
@@ -333,6 +334,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
+        put(SYNONYMS, "Smart Hunt", "auto catch species collection missing shiny perfect zero iv stardust feed walk teleport");
         put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background berry override berries pinap silver candy");
     }
 }

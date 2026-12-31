@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Smart Hunt** can monitor or catch matching Pokémon. Optional travel walks or teleports to feed sightings after checking cooldown and expiry. Read storage to target collection gaps.
+
 ### Improvements & fixes
 
 - **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.

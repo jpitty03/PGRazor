@@ -524,6 +524,10 @@ public final class ShundoSniper {
      * starting an encounter until arrival. Active targets can append |B= followed by the ordered berry IDs.
      */
     public static String config() {
+        if(!enabled&&SmartHunt.automatic()){
+            String hunt=SmartHunt.config();
+            if(hunt!=null)return hunt;
+        }
         synchronized (LOCK) {
             if (!enabled) return "S1|0|0|0|0|-1|0";
             Target selected = target;
@@ -655,6 +659,7 @@ public final class ShundoSniper {
     public static void publish(String detail) {
         try {
             JSONObject o = new JSONObject(detail);
+            if(SmartHunt.running()&&SmartHunt.publish(o))return;
             if ("blocked".equals(o.optString("phase"))) { blockedToast(o.optString("what")); return; }
             synchronized (LOCK) {
                 if (target == null || o.optLong("request") != request) return;

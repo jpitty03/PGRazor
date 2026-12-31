@@ -50,6 +50,8 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walk nearby Routes or follow a heading",
             EzDailies.standaloneIncenseRunning(), () -> showIncense(activity));
         category(ui, body, group, "Catching", recolor);
+        task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Smart Hunt", "Catch matches locally or travel to feed sightings",
+            SmartHunt.running(), () -> HuntDialog.show(activity));
         task(ui, group, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper.active(), () -> ShundoSniper.show(activity));
         task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
@@ -184,6 +186,7 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
+        if(SmartHunt.running()){HuntDialog.show(activity);return;}
         MultiAccount.Kind multi = MultiAccount.overlayVisible() ? MultiAccount.kind() : null;
         if (multi == MultiAccount.Kind.RAID) AutoRaidDialog.show(activity);
         else if (multi == MultiAccount.Kind.GYM) AutoGymDialog.show(activity);

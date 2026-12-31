@@ -30,6 +30,16 @@ public final class PokemonDumpSettingsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        PokemonDumpSettings.scan(activity);
+        String scan=PokemonDumpSettings.config().substring(2);
+        PokemonDumpSettings.publish("{token:"+scan+",phase:part,index:0,count:2,pokemon:[{dex:25,atk:15,def:15,hp:15}]}");
+        assert PokemonDumpSettings.inventory()==null : "partial storage escaped";
+        PokemonDumpSettings.publish("{token:"+scan+",phase:done,index:1,count:2,pokemon:[]}");
+        assert PokemonDumpSettings.inventory().get(25).best==45 : "verified scan missing";
+        PokemonDumpSettings.scan(activity);
+        assert PokemonDumpSettings.inventory()==null : "previous scan used during refresh";
+        PokemonDumpSettings.reset();
+        assert PokemonDumpSettings.config().isEmpty();
         FutureTask<Void> dispatch = new FutureTask<>(() -> { export(); return null; });
         new Thread(dispatch, "test-transport").start();
         try {
