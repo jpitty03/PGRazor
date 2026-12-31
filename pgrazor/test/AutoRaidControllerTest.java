@@ -559,10 +559,13 @@ public final class AutoRaidControllerTest {
         require("false".equals(MultiAccount.dailies(8).getProperty("ezIncludeMaxMegas")),"default excludes Max Level Megas");
         require("false".equals(MultiAccount.dailies(8).getProperty("ezBuddyBattle")),"default excludes background buddy battle");
         require("false".equals(MultiAccount.dailies(8).getProperty("ezLeaderFast")),"default excludes fast leader training");
+        require("1".equals(MultiAccount.dailies(128).getProperty("ezLeaderBattles")),"default trains once");
         EzDailies.selectedMax=true;
         EzDailies.selectedBattle=true;
         EzDailies.selectedLeaderFast=true;
-        MultiAccount.start(daily,MultiAccount.dailies(256 | 16 | 8));
+        EzDailies.selectedLeaderBattles=5;
+        MultiAccount.start(daily,MultiAccount.dailies(256 | 128 | 16 | 8));
+        EzDailies.selectedLeaderBattles=2;
         EzDailies.selectedMax=false;
         EzDailies.selectedBattle=false;
         EzDailies.selectedLeaderFast=false;
@@ -578,6 +581,7 @@ public final class AutoRaidControllerTest {
         require(EzDailies.runMax,"Max Level Megas option belongs to the run");
         require(EzDailies.runBattle,"background buddy battle option belongs to the run");
         require(EzDailies.runLeaderFast,"fast leader training option belongs to the run");
+        require(EzDailies.runLeaderBattles==5,"leader battle count belongs to the run");
         pollRun();
         require(AccountSwitcher.switches==0,"no account switch while Auto Throw owns the walk");
         EzDailies.active=false;OneShotAutomation.bird=true;
@@ -586,6 +590,7 @@ public final class AutoRaidControllerTest {
         OneShotAutomation.bird=false;pollRun();pollRun();
         require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
         EzDailies.runHeading=-1;
+        EzDailies.runLeaderBattles=0;
         EzDailies.runRoutes=false;
         AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;EzDailies.runMax=false;EzDailies.runBattle=false;EzDailies.runLeaderFast=false;
         pollRun();pollRun();
@@ -596,6 +601,7 @@ public final class AutoRaidControllerTest {
         require(EzDailies.runMax&&!EzDailies.selectedMax,"second account keeps its own Mega preference");
         require(EzDailies.runBattle&&!EzDailies.selectedBattle,"second account keeps its own buddy battle preference");
         require(EzDailies.runLeaderFast&&!EzDailies.selectedLeaderFast,"second account keeps its own leader training preference");
+        require(EzDailies.runLeaderBattles==5&&EzDailies.leaderBattles()==2,"second account keeps its own battle count preference");
         MultiAccount.stop(daily);
     }
 

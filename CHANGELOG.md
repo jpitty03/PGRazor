@@ -10,7 +10,7 @@
 - **Session stats** now shows a timer and your gains since opening the app.
 - **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser.
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
-- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **EZ Button Dailies** lets you choose how many Team Leader battles to run per account (default 1). **Fast background training** and **Battle hearts (background)** are optional and off by default.
 - **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
 
 ### Improvements & fixes

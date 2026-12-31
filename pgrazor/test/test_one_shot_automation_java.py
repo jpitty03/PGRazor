@@ -99,7 +99,7 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                         ROOT / 'src/dev/pgrazor/DailyProgress.java', ROOT / 'src/dev/pgrazor/TimeZoneLookup.java',
                         ROOT / 'src/dev/pgrazor/LocalTimeClock.java', ROOT / 'src/dev/pgrazor/CompassHeading.java',
                         ROOT / 'src/dev/pgrazor/GameRoutesController.java', ROOT / 'test/IncenseRoutesTest.java',
-                        ROOT / 'test/OneShotAutomationTest.java']
+                        ROOT / 'test/LeaderTrainingTest.java', ROOT / 'test/OneShotAutomationTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work),
                                        *map(str, sources)], capture_output=True, text=True, timeout=45)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
@@ -108,6 +108,10 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             self.assertIn('PASS OneShotAutomation:', tested.stdout)
+            tested = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.LeaderTrainingTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn('PASS Team Leader training', tested.stdout)
             tested = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.IncenseRoutesTest'],
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
