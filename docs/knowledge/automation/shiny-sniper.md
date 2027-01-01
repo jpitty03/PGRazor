@@ -14,7 +14,7 @@ Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one 
 
 ## Which sources and filters can I set?
 
-Sources include the PGRazor feed, LivePokeMap with sign-in, the slower PoGoCoordinates, and iPlateau for 100 percent IV sightings. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
+Sources include the PGRazor feed, LivePokeMap with sign-in, PoGoCoordinates, and PogoMap.fr for sightings in France. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
 
 ## Can I run Autopilot while Shiny Sniper walks?
 

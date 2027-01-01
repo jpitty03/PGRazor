@@ -19,8 +19,6 @@ Find feature guides, support answers and release notes here.
 - **[Support guides and FAQ](docs/knowledge/README.md)** cover setup, automation and troubleshooting for this checkout.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
-
 **Unreleased:** Build World Map routes with up to 500 stops. Turn on the PokéStops layer, tap a stop, and choose **Add to route**.
 
 **Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.

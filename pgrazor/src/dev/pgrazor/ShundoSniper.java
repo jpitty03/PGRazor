@@ -86,10 +86,7 @@ public final class ShundoSniper {
 
     private static final Object LOCK = new Object();
     private static volatile boolean enabled;
-    private static boolean useFeed = true, useLive = true, usePogo = true, usePogoMap = true, usePlateau;
-    private static String plateauNote = "";
-    private static IPlateauData plateauSnapshot;
-    private static long plateauGeneration;
+    private static boolean useFeed = true, useLive = true, usePogo = true, usePogoMap = true;
     // The species to search for (dex numbers); empty means every species.
     private static final ShundoSpeciesFilter filter = new ShundoSpeciesFilter(MAX_SPECIES);
     private static final java.util.TreeSet<Integer> species = filter.chosen;
@@ -183,7 +180,6 @@ public final class ShundoSniper {
             useLive = !"false".equals(p.getProperty("shundoLive"));
             usePogo = !"false".equals(p.getProperty("shundoPogo"));
             usePogoMap = !"false".equals(p.getProperty("shundoPogoMap"));
-            usePlateau = "true".equals(p.getProperty("shundoIPlateau"));
             species.clear(); species.addAll(parseSpecies(p.getProperty("shundoSpecies", "")));
             excluded.clear(); excluded.addAll(parseSpecies(p.getProperty("shundoExcludeSpecies", "")));
             excludeCaught = "true".equals(p.getProperty("shundoExcludeCaught"));
@@ -207,7 +203,6 @@ public final class ShundoSniper {
             p.setProperty("shundoLive", String.valueOf(useLive));
             p.setProperty("shundoPogo", String.valueOf(usePogo));
             p.setProperty("shundoPogoMap", String.valueOf(usePogoMap));
-            p.setProperty("shundoIPlateau", String.valueOf(usePlateau));
             p.setProperty("shundoSpecies", speciesList());
             p.setProperty("shundoExcludeSpecies", excludedList());
             p.setProperty("shundoExcludeCaught", String.valueOf(excludeCaught));
@@ -303,7 +298,7 @@ public final class ShundoSniper {
         int count;
         synchronized (LOCK) {
             species.clear(); species.addAll(parseSpecies(value)); count = species.size();
-            liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
+            liveNote = feedNote = pogoNote = pogoMapNote = "";
             if (count > 0) candidates.values().removeIf(t -> !species.contains(t.dex));
             lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
@@ -319,7 +314,7 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (!filter.editExcluded(parseSpecies(opened), parseSpecies(saved))) return false;
             count = excluded.size();
-            liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
+            liveNote = feedNote = pogoNote = pogoMapNote = "";
             candidates.values().removeIf(t -> excluded.contains(t.dex));
             if (walk != null && destination != null && excluded.contains(destination.dex)) {
                 walk.cancel(Control.engine); walk = null; destination = null;
@@ -350,7 +345,7 @@ public final class ShundoSniper {
             if (minIv == value) { if (after != null) after.run(); return; }
             if (catchAll && value < minIv) offerPassed();
             minIv = value; candidates.clear();
-            liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
+            liveNote = feedNote = pogoNote = pogoMapNote = "";
             lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
@@ -364,7 +359,7 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (maxKm == value) return;
             maxKm = value;
-            liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
+            liveNote = feedNote = pogoNote = pogoMapNote = "";
             candidates.values().removeIf(t -> t.located() && outOfRange(t.lat, t.lon));
             lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
@@ -596,8 +591,7 @@ public final class ShundoSniper {
         dark = false; readinessWait = "";
         serverSeen = moonaniSeen = sharedSeen = sharedBelowFloor = 0;
         sharedDown = moonaniDown = false;
-        plateauSnapshot = null;
-        liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
+        liveNote = feedNote = pogoNote = pogoMapNote = "";
         holding = go = heldShiny = heldBackground = false; targetSince = 0;
         if (walk != null) walk.cancel(Control.engine);
         walk = null; destination = target = null;
@@ -877,70 +871,7 @@ public final class ShundoSniper {
     }
 
     private static boolean hasSource() {
-        synchronized (LOCK) { return useFeed || useLive || usePogo || usePogoMap || (usePlateau && IPlateauFeed.connected()); }
-    }
-
-    static void plateauDisconnected() {
-        synchronized (LOCK) { if (!usePlateau) return; }
-        selectPlateau(false);
-    }
-
-    private static void selectPlateau(boolean on) {
-        synchronized (LOCK) {
-            usePlateau = on && IPlateauFeed.connected();
-            plateauSnapshot = null;
-            plateauNote = "";
-            if (!usePlateau) {
-                candidates.values().removeIf(t -> IPlateauData.NAME.equals(t.source));
-                if (destination != null && IPlateauData.NAME.equals(destination.source)) {
-                    if (walk != null) walk.cancel(Control.engine);
-                    walk = null; destination = null;
-                }
-                if (target != null && IPlateauData.NAME.equals(target.source) && !go)
-                    done("iPlateau switched off");
-                if (!hasSource() && (enabled || resumeAt != 0)) stopLocked("No connected sources selected.");
-            }
-        }
-        Control.saveSettings();
-    }
-
-    // Read only the monitor. The world map uses opaque IDs unsuitable for native encounters.
-    private static void readPlateau(SniperSharing run, long now) {
-        IPlateauData data;
-        long generation;
-        synchronized (LOCK) {
-            if (!usePlateau || !IPlateauFeed.connected() || session != run || !run.allowed() || !LiveShare.ready()) return;
-            IPlateauFeed.refresh(app);
-            data = IPlateauFeed.latest();
-            if (data == null || data.stale) {
-                if (plateauSnapshot != null) {
-                    candidates.values().removeIf(t -> IPlateauData.NAME.equals(t.source));
-                    plateauSnapshot = null;
-                }
-                plateauNote = "iPlateau: " + IPlateauFeed.message();
-                return;
-            }
-            generation = liveGen;
-            if (plateauSnapshot == data && plateauGeneration == generation) return;
-            // Drop disappeared rows when the monitor rolls over. Other feeds own their own targets.
-            candidates.values().removeIf(t -> IPlateauData.NAME.equals(t.source));
-        }
-        int matched = 0;
-        for (IPlateauData.Spawn row : data.rows) {
-            if (row.expires <= now + MIN_LEFT_MS) continue;
-            String name = speciesName(row.dex, row.name);
-            synchronized (LOCK) {
-                if (session != run || generation != liveGen || !usePlateau || !IPlateauFeed.connected()
-                        || !LiveShare.ready() || data != IPlateauFeed.latest()) return;
-                matched += add(run, row.id, row.dex, name, IPlateauData.NAME, row.lat, row.lon, row.expires, null);
-            }
-        }
-        synchronized (LOCK) {
-            if (session != run || generation != liveGen || !usePlateau || data != IPlateauFeed.latest()) return;
-            plateauSnapshot = data;
-            plateauGeneration = generation;
-            plateauNote = "iPlateau: " + matched + " matched of " + data.rows.size() + (data.limited ? " · limited" : "");
-        }
+        synchronized (LOCK) { return useFeed || useLive || usePogo || usePogoMap; }
     }
 
     // Both PGRazor checks precede third-party requests, even when candidates are already queued.
@@ -995,7 +926,6 @@ public final class ShundoSniper {
             if (!run.allowed()) status = looking();
             run.accepted();
         }
-        readPlateau(run, now);
         if (wantLive && liveClient != null && now >= liveDue && (!localSearch || liveClient.localWaitMs() == 0)) {
             try {
                 if (!liveClient.signedIn()) {
@@ -1385,7 +1315,6 @@ public final class ShundoSniper {
             // The player can stop, restart, or change settings while this is queued on the UI thread.
             if (destination != chosen) return;
             if (!ready || !LiveShare.ready() || busy || walking != walkToTargets || candidates.get(chosen.encounter) != chosen
-                    || (IPlateauData.NAME.equals(chosen.source) && (plateauSnapshot == null || plateauSnapshot != IPlateauFeed.latest()))
                     || (walking && !ShundoWalk.reachable(km, Control.engine.speedKmh,
                         System.currentTimeMillis(), chosen.expiresAt, MIN_LEFT_MS))) {
                 destination = null;
@@ -1547,7 +1476,6 @@ public final class ShundoSniper {
             if (!status.isEmpty()) b.append(status);
             if (enabled && useLive && !liveNote.isEmpty()) b.append('\n').append(liveNote);
             if (enabled && useFeed && !feedNote.isEmpty()) b.append('\n').append(feedNote);
-            if (enabled && usePlateau && !plateauNote.isEmpty()) b.append('\n').append(plateauNote);
             if (enabled && usePogo && !pogoNote.isEmpty()) b.append('\n').append(pogoNote);
             if (enabled && usePogoMap && !pogoMapNote.isEmpty()) b.append('\n').append(pogoMapNote);
             b.append(b.length() > 0 ? "\n" : "").append("This session: checked ").append(checked).append(" · shiny ").append(shinies).append(" · caught ").append(caught);
@@ -1631,20 +1559,6 @@ public final class ShundoSniper {
         synchronized (LOCK) { feedBox.setChecked(useFeed); liveBox.setChecked(useLive); pogoBox.setChecked(usePogo); mapBox.setChecked(usePogoMap); }
         TextView sources = new TextView(ui); sources.setText("Sources"); sources.setPadding(0, pad / 2, 0, 0);
         body.addView(sources); body.addView(feedBox); body.addView(liveBox); body.addView(pogoBox); body.addView(mapBox);
-        IPlateauFeed.recheck(activity);
-        CheckBox plateauBox = new CheckBox(ui);
-        body.addView(plateauBox);
-        Runnable updatePlateau = () -> {
-            boolean linked = IPlateauFeed.connected();
-            boolean selected;
-            synchronized (LOCK) { selected = linked && usePlateau; }
-            plateauBox.setEnabled(linked);
-            plateauBox.setChecked(selected);
-            String label = "iPlateau (100% IV only)" + (linked ? "" : " · " + IPlateauFeed.message());
-            if (!label.contentEquals(plateauBox.getText())) plateauBox.setText(label);
-        };
-        updatePlateau.run();
-        plateauBox.setOnClickListener(v -> selectPlateau(plateauBox.isChecked()));
         android.widget.Button liveIntervalButton = new android.widget.Button(ui); liveIntervalButton.setAllCaps(false);
         android.widget.Button liveAreaButton = new android.widget.Button(ui); liveAreaButton.setAllCaps(false);
         TextView distanceHelp = new TextView(ui);
@@ -1882,7 +1796,6 @@ public final class ShundoSniper {
                 if (!dialog.isShowing()) return;
                 on.setText(startLabel());
                 state.setText(statusText());
-                updatePlateau.run();
                 excludeButton.setText(excludedLabel());  // a catch can add to it while this is open
                 boolean signedIn = SniperAccess.signedIn(activity);
                 access.setText(signedIn ? "" : SniperAccess.status(activity));

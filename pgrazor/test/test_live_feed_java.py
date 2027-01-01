@@ -36,8 +36,6 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
             sources.append(ROOT / 'src/dev/pgrazor/SavedPlaces.java')
-            sources += [ROOT / 'src/dev/pgrazor/IPlateauData.java', ROOT / 'src/dev/pgrazor/IPlateauSession.java',
-                        ROOT / 'test/IPlateauDataTest.java']
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedClient.java', ROOT / 'test/LiveFeedClientTest.java']
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', *gpx_store_sources(work), ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
                         ROOT / 'src/dev/pgrazor/PogoFeedData.java', ROOT / 'src/dev/pgrazor/PogoFeedFilters.java', ROOT / 'test/PogoFeedDataTest.java', ROOT / 'test/PogoFeedFiltersTest.java',
@@ -50,9 +48,17 @@ class LiveFeedJavaTests(unittest.TestCase):
             if (ROOT / 'test/LiveFeedFiltersTest.java').exists(): sources.append(ROOT / 'test/LiveFeedFiltersTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for main in ['dev.pgrazor.IPlateauDataTest','LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
+            for main in ['LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
                 result = subprocess.run([str(runtime), '-cp', str(work), main], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_retired_feed_is_absent(self):
+        """Legacy backup validation must be the only remaining reference in the app."""
+        for path in (ROOT / 'src').rglob('*.java'):
+            source = path.read_text(encoding='utf-8')
+            if path.name == 'SettingsBackupRules.java':
+                source = source.replace('shundoIPlateau', '')
+            self.assertNotIn('iplateau', source.lower(), str(path))
 
     def test_one_rocket_lineup_download(self):
         """Smart battling and the stop details must not disagree after a rotation."""

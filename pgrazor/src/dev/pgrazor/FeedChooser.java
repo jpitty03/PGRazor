@@ -11,7 +11,6 @@ final class FeedChooser {
         String[] labels = {"Nearby\nPokémon, raids and places from the game and supported feeds; optional overlay",
                            "LivePokeMap\nNearby Pokémon, stops, gyms, raids and power spots",
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
-                           "iPlateau\nWorld map and Hundo Monitor · sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
                            "PogoMap.fr\nPokémon in France, with IVs; sign in to list them and add them to Nearby"};
         AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
@@ -20,8 +19,7 @@ final class FeedChooser {
                 if (which == 0) NearbyDialog.show(activity);
                 else if (which == 1) LiveFeedDialog.show(activity);
                 else if (which == 2) PogoFeedDialog.show(activity);
-                else if (which == 3) IPlateauDialog.show(activity);
-                else if (which == 4) HotRaidsDialog.show(activity);
+                else if (which == 3) HotRaidsDialog.show(activity);
                 else LiveFeedDialog.show(activity, PogoMapClient.NAME, new PogoMapFeed(NearbyFeeds.get(activity).pogoMap));
             });
         DialogNavigation.bind(activity, choose, DialogNavigation.Page.FEEDS, scroll, null);

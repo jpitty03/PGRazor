@@ -431,7 +431,6 @@ export const featureGuides = [
       'Read the warning first: constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.',
       'Open Automation and choose Shiny Sniper.',
       'Under Sources, pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
-      'Unreleased — For iPlateau, sign in through Quick Menu > Feeds > iPlateau first. Select iPlateau (100% IV only) to check Hundo Monitor sightings with encounter IDs. Your species and distance limits still apply. World map markers stay in the map.',
       'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust LivePokeMap refresh and Extra wait after cooldown (2 minutes by default).',
       'Unreleased — If you switch apps while picking species, Shiny Sniper reopens with your search and selections intact. Tap Save to apply them or Cancel to keep the previous list.',
       'Unreleased — Use Exclude species to skip Pokémon you do not want, with all species or your own selection. Turn on Exclude a species after catching it to add each catch and its whole evolution family to that list.',
@@ -709,7 +708,7 @@ export const featureGuides = [
   },
   {
     id: 'livepokemap-feeds',
-    title: 'Feeds: LivePokeMap, PoGoCoordinates & iPlateau (unreleased)',
+    title: 'Feeds: LivePokeMap and PoGoCoordinates',
     category: 'Feeds',
     summary:
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
@@ -723,12 +722,10 @@ export const featureGuides = [
       'LivePokeMap: subscribe separately, sign in with your own account, and browse remote Pokémon, stops, gyms, raids, and stations around you. Open Filters to set species, IV/level ranges, size, always-show exceptions, PvP ranks, and shiny/background controls; presets are saved locally. PvP only lists just Pokémon within your max rank in the leagues you tick, ignoring the IV, level, and size filters.',
       'PoGoCoordinates: sign in with Discord for higher result limits, or continue as a guest, then search Pokémon, raids, quests, weather, Rocket, and power spots by IV, level, PvP rank, and more.',
       'Select a result for Map, Walk, or Teleport.',
-      'Unreleased — Choose iPlateau and sign in with Discord. Use the World map filters or open Hundo Monitor. Tap View on map on a sighting to open PGRazor’s World map with a pin there. Tap Directions or a map pin’s navigation button to walk, teleport or save a Favorite.',
     ],
     notes: [
       'LivePokeMap needs a separate, active, paid subscription; it is not included. Its My Shinies tab was removed because LivePokeMap no longer offers it.',
       'LivePokeMap stores its session token using Android Keystore. Logout removes the token.',
-      'iPlateau uses the in-app browser session. Access depends on your iPlateau membership. If Discord shows a blank page, update Android System WebView.',
       'Refresh stops when the feed closes or the app leaves the foreground; in unreleased builds, automatic refresh also pauses on Global so Global refreshes only when you tap Refresh. Remote sightings can expire and are separate from locations the game loads.',
       'Each service controls its own access and can change its web interface.',
     ],

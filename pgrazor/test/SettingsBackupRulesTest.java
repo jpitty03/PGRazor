@@ -424,6 +424,8 @@ public class SettingsBackupRulesTest {
         }
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
+        if(Arrays.asList(SettingsBackupRules.SETTINGS).contains("shundoIPlateau"))
+            throw new AssertionError("Retired feed must not be restored or exported");
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoIPlateau",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoIPlateau","1");rejects(v);
         for(String ok:new String[]{"","129","447,448,2000"}){v=valid();v.getJSONObject("settings").put("shundoExcludeSpecies",ok);SettingsBackupRules.validate(v);}
