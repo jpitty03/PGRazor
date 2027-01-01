@@ -24,7 +24,7 @@ import java.util.List;
 
 /**
  * Nearby: one list combining what the game itself has loaded (wild Pokémon, gyms, stops, raids, Team GO
- * Rocket) with every enabled feed (iFlowGo, LivePokeMap, PogoMap.fr). Feeds, the kinds shown, a minimum IV and the
+ * Rocket) with every enabled feed (PGRazor Live, iFlowGo, LivePokeMap, PogoMap.fr). Feeds, the kinds shown, a minimum IV and the
  * on-screen overlay are chosen here. Opening, refreshing or tapping a row never starts an encounter, a catch
  * or movement; Walk and Teleport are explicit buttons in a row's details, as in the other feeds.
  */
@@ -80,7 +80,7 @@ final class NearbyDialog {
         private void build() {
             int pad = dp(14);
             root.setPadding(pad, dp(4), pad, 0);
-            root.addView(label("Wild Pokémon, raids and places around you, from the game's own map and the iFlowGo, LivePokeMap and PogoMap.fr feeds. "
+            root.addView(label("Wild Pokémon, raids and places around you from the game, PGRazor Live, iFlowGo, LivePokeMap and PogoMap.fr. "
                 + "Feeds send your map location, and their numbers are other players' sightings (unverified).", 12));
 
             showButtons = toggles(SHOW_LABELS, i -> { feeds.setShow(feeds.show() ^ SHOW_BITS[i]); highlight(); render(); });

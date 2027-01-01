@@ -47,9 +47,38 @@ public final class NearbyTest {
         merging();
         fixtures();
         iflow();
+        sharedEncounters();
         combined();
         controller();
         System.out.println("NearbyTest: " + checks + " checks passed");
+    }
+
+    static void sharedEncounters() throws Exception {
+        JSONObject request = new JSONObject(SharedEncounters.request(Collections.singletonList(415), 0, LAT, LON, 2));
+        check(request.getInt("min_iv") == 0 && request.getJSONArray("species").getInt(0) == 415, "Any IV Combee");
+        JSONArray box = request.getJSONArray("bbox");
+        check(box.getDouble(0) < LON && box.getDouble(1) < LAT && box.getDouble(2) > LON && box.getDouble(3) > LAT,
+            "Nearby requests an area around the player");
+        check(!new JSONObject(SharedEncounters.request(Collections.emptyList(), 90, LAT, LON, 0)).has("bbox"),
+            "An unlimited Sniper search stays worldwide");
+        JSONArray rows = new JSONArray();
+        rows.put(new JSONArray(Arrays.asList("1", 415, 0, LAT, LON, NOW / 1000, 0, 0, 0)));
+        rows.put(new JSONArray(Arrays.asList("18446744073709551615", 415, 0, LAT, LON, NOW / 1000 - 1200, 10, 4, 7, NOW + 60000)));
+        rows.put(new JSONArray(Arrays.asList("3", 415, 0, LAT, LON, NOW / 1000, 12, 10, 1, NOW - 1)));
+        rows.put(new JSONArray(Arrays.asList("4", 415, 0, LAT, LON, NOW / 1000 - 960, 12, 10, 1)));
+        rows.put(new JSONArray(Arrays.asList("5", 415, 0, LAT + 1, LON, NOW / 1000, 15, 15, 15)));
+        rows.put(new JSONArray(Arrays.asList("6", 415, 0, LAT, LON, NOW / 1000, -1, 10, 1)));
+        String reply = new JSONObject().put("v", 1).put("rows", rows).toString();
+        List<SharedEncounters.Sighting> sightings = SharedEncounters.parse(reply, NOW);
+        check(sightings.size() == 3 && sightings.get(0).ivs.percent() == 0 && sightings.get(1).reported,
+            "Sniper keeps non-hundos and older active spawns, skips expired and invalid sightings");
+        NearbyData.ProviderSnapshot shared = SharedEncounters.nearby(reply, NOW, 7, 43, LAT, LON, 2);
+        check(shared.records.size() == 2 && shared.records.get(0).details.shiny == null, "Only local, account-neutral reports");
+        List<NearbyData.ProviderSnapshot> feeds = Collections.singletonList(shared);
+        check(NearbyCombiner.reported(Collections.emptyList(), feeds, NOW).size() == 2, "Two Combee together keep distinct IDs");
+        NearbyData.NativeRow loaded = nat("1", 415, LAT, LON, null);
+        check(NearbyCombiner.reported(Collections.singletonList(loaded), feeds, NOW).size() == 1, "Only the loaded Combee is deduplicated");
+        check(NearbyCombiner.enrich(snap(loaded), feeds, NOW).get(0).match == NearbyData.Match.EXACT_ID, "Match by encounter ID in a nest");
     }
 
     static void ids() {
@@ -484,7 +513,7 @@ public final class NearbyTest {
         check(c.config(true).endsWith("|0") && c.session() != leased && !c.accept(json(leased, 2, "ready", one("1", 25, LAT, LON))), "Lapsed lease: reader off, old session rejected");
         c.touch();
         check(c.view(LAT, LON).state == NearbyController.NativeState.WAITING && c.config(true).endsWith("|1"), "A new lease starts clean");
-        check(NearbyController.PRIORITY.equals(java.util.Arrays.asList(IflowNearbyClient.NAME, NearbyLivePokeMap.NAME)), "Feed priority names");
+        check(NearbyController.PRIORITY.equals(java.util.Arrays.asList(SharedEncounters.NAME, IflowNearbyClient.NAME, NearbyLivePokeMap.NAME)), "Feed priority names");
 
         // Sorting: by distance in 25 m steps, then stable by encounter ID, so walking does not reshuffle rows.
         double[] n5 = at(5, 0), n20 = at(20, 0), n40 = at(40, 0);

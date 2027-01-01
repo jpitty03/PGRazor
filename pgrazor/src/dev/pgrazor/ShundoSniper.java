@@ -57,11 +57,8 @@ public final class ShundoSniper {
     // unless a max distance is set: it then searches all of it.
     static final int[] MIN_IVS = {100, 90, 80, 0};
     static final String[] MIN_IV_LABELS = {"100% only", "90% or more", "80% or more", "Any IV"};
-    // The PGRazor feed also takes the wild encounters Live map sharers reported in the last 12 minutes (any IV at or above the
-    // floor). Shininess is rolled per player, so a spawn someone else saw as not shiny may be shiny here. The
-    // optional last column is an absolute despawn time. Older rows use first report + 15 minutes.
-    static final long SHARED_MS = 60_000, SHARED_LIFE_MS = 15 * 60_000L;
-    static final int SHARED_MAX_AGE_S = 720;
+    // Nearby can also poll the shared endpoint four times a minute.
+    static final long SHARED_MS = 60_000;
     // The PGRazor feed: one server polls LivePokeMap's whole-map 100% IV list and publishes it as a compact
     // file, {"v":1,"fetched_ms":..,"interval_s":..,"hundos":[[encounter_id,dex,form,lat,lon,despawn_ms,cp,level],..]},
     // so no LivePokeMap sign-in is needed. About 130 KB gzipped; ShundoPacing decides how often it is read.
@@ -104,7 +101,7 @@ public final class ShundoSniper {
     private static boolean walkToTargets;
     private static volatile boolean encounterIdOnly;
     private static int maxKm;
-    private static int minIv = 100;
+    private static int minIv;
     // Minutes waited past the cooldown estimate before a held catch: the estimate is not the server's timer,
     // and a catch on the dot fled (Community Day report). Only the sniper uses it.
     static final int[] EXTRA_MINS = {0, 1, 2, 3, 5};
@@ -129,7 +126,7 @@ public final class ShundoSniper {
     // blocks server addresses); both are counted and shown as one feed.
     private static volatile String feedNote = "";
     // With the Live map sharers' encounters, also counted in the same feed.
-    private static volatile int serverSeen, moonaniSeen, sharedSeen;
+    private static volatile int serverSeen, moonaniSeen, sharedSeen, sharedBelowFloor;
     private static volatile boolean moonaniDown, sharedDown;
     private static volatile String readinessWait = "";
     // The spawn being checked: the request number and encounter id native reads, and when it was sent.
@@ -193,8 +190,8 @@ public final class ShundoSniper {
             walkToTargets = "true".equals(p.getProperty("shundoWalk"));
             applyEncounterIdOnly("true".equals(p.getProperty("shundoEncounterIdOnly")));
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
-            minIv = minIv(p.getProperty("shundoMinIv", "100"));
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
+            minIv = minIv(p.getProperty("shundoMinIv", catchAll ? "100" : "0"));
             berryOverride = BerryPriority.standardOrEmpty(p.getProperty("shundoBerries", ""));
             extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
             backgroundsOnly = "true".equals(p.getProperty("shundoBackgrounds"));
@@ -591,6 +588,8 @@ public final class ShundoSniper {
     // Under LOCK: forget the spawn in progress and every timer, as a fresh start does.
     private static void resetRunLocked() {
         dark = false; readinessWait = "";
+        serverSeen = moonaniSeen = sharedSeen = sharedBelowFloor = 0;
+        sharedDown = moonaniDown = false;
         plateauSnapshot = null;
         liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
         holding = go = heldShiny = heldBackground = false; targetSince = 0;
@@ -1183,26 +1182,25 @@ public final class ShundoSniper {
     }
     /** Reads the wild encounters Live map sharers reported and adds those that pass the floor; returns how many were taken. Worker only. */
     private static int readShared(SniperSharing run, long now) throws Exception {
-        JSONObject ask = new JSONObject(); int floor; List<Integer> ids;
-        synchronized (LOCK) { floor = minIv; ids = filter.searchIds(); }
-        if (ids == null) ids = new ArrayList<>();  // still ask: this read is also a sharing check; add() drops the rows
-        ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
-        JSONObject root = new JSONObject(SniperAccess.readEncounters(app, ask.toString()));
-        if (root.optInt("v") != 1) throw new java.io.IOException("unknown list version");
-        JSONArray rows = root.optJSONArray("rows");
-        int added = 0;
-        for (int i = 0; rows != null && i < rows.length(); i++) {
-            JSONArray r = rows.optJSONArray(i);
-            if (r == null || r.length() < 9) continue;
-            int dex = r.optInt(1, 0), sum = r.optInt(6, -1) + r.optInt(7, -1) + r.optInt(8, -1);
-            long reported = r.optLong(9, 0);
-            long expires = reported > 0 ? reported : r.optLong(5, 0) * 1000 + SHARED_LIFE_MS;
-            if (sum < 0 || expires <= now) continue;
-            boolean ok; synchronized (LOCK) { ok = ivOk(true, sum * 100.0 / 45); }
-            if (ok) added += add(run, "pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
-                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null,
-                reported > 0 ? ShundoPacing.Timer.REPORTED : ShundoPacing.Timer.ESTIMATED);
+        String body;
+        synchronized (LOCK) {
+            List<Integer> ids = filter.searchIds();
+            if (ids == null) ids = new ArrayList<>(); // Still check sharing. wanted() rejects all excluded species.
+            // A single-species search can explain why the nest shows sightings but none pass Min IV.
+            body = SharedEncounters.request(ids, ids.size() == 1 ? 0 : minIv, startLat, startLon, maxKm);
         }
+        String reply = SniperAccess.readEncounters(app, body);
+        int added = 0, below = 0;
+        for (SharedEncounters.Sighting s : SharedEncounters.parse(reply, now)) {
+            synchronized (LOCK) {
+                if (session != run || !useFeed) return 0;
+                if (!wanted(s.dex) || outOfRange(s.lat, s.lon)) continue;
+                if (!ivOk(true, s.ivs.percent())) { below++; continue; }
+            }
+            added += add(run, "pokemon:" + s.id, s.dex, speciesName(s.dex, "#" + s.dex), SharedEncounters.NAME,
+                s.lat, s.lon, s.expires, null, s.reported ? ShundoPacing.Timer.REPORTED : ShundoPacing.Timer.ESTIMATED);
+        }
+        sharedBelowFloor = below;
         return added;
     }
     // One status line for the PGRazor feed: the server file, moonani and the shared encounters together.
@@ -1210,8 +1208,10 @@ public final class ShundoSniper {
         boolean includeSpots = !encounterIdOnly;
         int seen = Math.max(0, serverSeen) + (includeSpots && !moonaniDown ? moonaniSeen : 0) + (sharedDown ? 0 : sharedSeen);
         if (serverSeen < 0 && (!includeSpots || moonaniDown) && sharedDown) return "PGRazor feed: unavailable";
-        boolean partial = serverSeen < 0 || (includeSpots && moonaniDown) || sharedDown;
-        return "PGRazor feed: " + seen(seen) + (partial ? " (part unavailable)" : "");
+        boolean partial = serverSeen < 0 || (includeSpots && moonaniDown);
+        String shared = sharedDown ? "Live unavailable" : sharedSeen + " shared"
+            + (sharedBelowFloor > 0 ? ", " + sharedBelowFloor + " below Min IV" : "");
+        return "PGRazor feed: " + seen(seen) + " · " + shared + (partial ? " (part unavailable)" : "");
     }
     /** Reads the PGRazor feed and adds its rows; returns how many were taken. Worker thread only. */
     // Reads the feed through SniperAccess (signed-in PGRazor Discord members only); use = false only checks access.
@@ -1654,7 +1654,7 @@ public final class ShundoSniper {
             boolean use = liveBox.isChecked();
             boolean regions = ShundoPacing.regionsEnabled(use, floor, limit);
             String coverage = ShundoPacing.liveCoverage(floor, limit, area);
-            feedBox.setText("PGRazor feed · " + ShundoPacing.feedCoverage(limit));
+            feedBox.setText("PGRazor feed · " + ShundoPacing.feedCoverage(limit) + " · " + minIvLabel());
             liveBox.setText("LivePokeMap (sign-in) · " + coverage);
             pogoBox.setText("PoGoCoordinates (slow) · " + ShundoPacing.pogoCoverage(limit, selected, searchable));
             mapBox.setText("PogoMap.fr (sign-in) · " + ShundoPacing.pogoMapCoverage(floor, limit));

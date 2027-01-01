@@ -88,7 +88,8 @@ final class NearbyFeeds {
         this.app = app;
         // Every feed is always used (no per-feed switches).
         pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
-        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)), new Feed(pogoMap) };
+        feeds = new Feed[] { new Feed(new SharedFeed()), new Feed(new IflowNearbyClient()),
+            new Feed(new LivePokeMapFeed(app)), new Feed(pogoMap) };
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
             try (InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
@@ -145,7 +146,11 @@ final class NearbyFeeds {
         boolean moved = Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude);
         for (Feed f : feeds) {
             f.active = true;
-            if (moved) { if (f.failures == 0) f.nextAt = 0; f.error = null; }
+            if (moved) {
+                // Frequent Sniper jumps must leave room in the shared encounter quota for Sniper itself.
+                if (f.failures == 0 && !(f.provider instanceof SharedFeed)) f.nextAt = 0;
+                f.error = null;
+            }
             maybeFetch(f, now);
         }
     }
@@ -162,7 +167,10 @@ final class NearbyFeeds {
         NearbyProvider p = f.provider;
         if (f.inFlight) return;
         // Signed out (LivePokeMap clears its sign-in on a 401): wait without asking; a new sign-in starts afresh.
-        if (!p.ready()) { f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return; }
+        if (!p.ready()) {
+            if (f.nextAt != 0) { Control.nearby.clearProvider(p.name()); viewAt = 0; }
+            f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return;
+        }
         if (f.refused || (f.nextAt != 0 && now < f.nextAt)) return;
         List<NearbyData.NativeRow> natives = Control.nearby.nativeRows();
         // A fixture answer is made from the loaded rows, so it waits for them; a networked feed does not.
@@ -181,7 +189,7 @@ final class NearbyFeeds {
             final long wait = retryAfter; final boolean stop = refusal;
             main.post(() -> {
                 f.inFlight = false;
-                if (!f.active) return;  // switched off meanwhile
+                if (!f.active || !p.ready() || token != Control.nearby.beginFetch()) return;
                 if (done != null) {
                     f.failures = 0;
                     if (Control.nearby.acceptProvider(done)) { f.error = null; viewAt = 0; }
@@ -475,6 +483,30 @@ final class NearbyFeeds {
         long total = Math.max(0, millis) / 1000;
         if (total >= 3600) return String.format(Locale.US, "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60);
         return String.format(Locale.US, "%d:%02d", total / 60, total % 60);
+    }
+
+    private final class SharedFeed implements NearbyProvider {
+        public String name() { return SharedEncounters.NAME; }
+        public boolean networked() { return true; }
+        public NearbyData.Capabilities capabilities() { return SharedEncounters.CAPABILITIES; }
+        public boolean ready() { return SniperAccess.signedIn(app) && LiveShare.ready(); }
+        public String notReadyReason() {
+            return SniperAccess.signedIn(app) ? LiveShare.unavailable() : "sign in under Shiny Sniper";
+        }
+        public void cancel() {} // The Nearby session discards a late response.
+        public NearbyData.ProviderSnapshot fetch(long generation, double lat, double lon, double radiusKm,
+                List<NearbyData.NativeRow> natives, long nowUnixMs, long nowMonotonicMs) throws Exception {
+            String body = SharedEncounters.request(java.util.Collections.emptyList(), 0, lat, lon, radiusKm);
+            try {
+                String json = SniperAccess.readEncounters(app, body);
+                return SharedEncounters.nearby(json, nowUnixMs, generation, nowMonotonicMs, lat, lon, radiusKm);
+            } catch (SniperAccess.Denied e) {
+                throw new Failure("sign in under Shiny Sniper", 401, 0);
+            } catch (SniperAccess.Status e) {
+                if (e.shareFirst) LiveShare.requestReport();
+                throw new Failure(e.shareFirst ? "waiting for Live map sharing" : "unavailable", e.code, e.retryMs);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ LivePokeMap

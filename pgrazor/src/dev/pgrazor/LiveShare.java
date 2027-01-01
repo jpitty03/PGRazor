@@ -671,7 +671,7 @@ final class LiveShare {
         + "• your spoofed position (every ~15 s) and current activity\n"
         + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n"
         + "• raids at gyms on your map (gym, place, tier, boss, times) and Auto-Raid lobby sizes, for the Hot raids list\n"
-        + "• wild Pokémon you come across (species, IVs, place and encounter ID, nothing about you) are shared with Shiny Sniper users\n\n"
+        + "• wild Pokémon you come across (species, IVs, place and encounter ID, nothing about you) are shared with Nearby and Shiny Sniper users\n\n"
         + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
         + "set a nickname or sign in to Shiny Sniper with Discord, which shows your Discord name. "
         + "Only the PGRazor developer sees the map. Catches are kept 7 days.";
