@@ -46,6 +46,7 @@ public final class AutoRocketDialog {
         final TextView grunts = button(body, "");
         final TextView maxBattles = button(body, "");
         final TextView travel = button(body, "");
+        final TextView spins = button(body, "");
         final TextView distance = button(body, "");
         final TextView catches = button(body, "");
         final TextView species = button(body, "");
@@ -58,7 +59,7 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, grunts, maxBattles, travel, distance, catches, species};
+        final View[] config = {targets, grunts, maxBattles, travel, spins, distance, catches, species};
         final Runnable update = () -> {
             boolean running = AutoRocket.running() || multi.running();
             status.setText(multi.status(AutoRocket.status()));
@@ -67,6 +68,7 @@ public final class AutoRocketDialog {
             grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
+            spins.setText("Skip spins at Rocket targets: " + (draft.skipTargetSpins ? "On" : "Off"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
             catches.setText("Caught Pokémon: " + (draft.useTransferRules ? "Use my transfer rules" : "Keep all"));
             species.setText("Catch only: " + AutoMaxDialog.bossSummary(draft.species, names[0]));
@@ -87,6 +89,7 @@ public final class AutoRocketDialog {
             "Walk\nMove there at walking speed",
             "Teleport\nJump straight to the stop (waits for cooldown before battling)"
         }, i -> { draft.walk = i == 0; apply(activity, draft, update); }));
+        spins.setOnClickListener(v -> { draft.skipTargetSpins = !draft.skipTargetSpins; apply(activity, draft, update); });
         distance.setOnClickListener(v -> {
             final int[] choices = AutoRocketPreferences.DISTANCE_CHOICES_KM;
             String[] labels = new String[choices.length];

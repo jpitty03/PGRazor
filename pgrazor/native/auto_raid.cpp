@@ -257,6 +257,7 @@ struct ActiveSession {
     const char* outcome = "none";
     int throws_made = 0;
     bool resolve_confirmed = false;
+    bool rejoin_sent = false;
     bool boss_shiny = false;
     bool uncertain_action = false;
     bool completion_shiny = false;
@@ -266,6 +267,7 @@ struct ActiveSession {
     std::string last_message;
 
     void release_roots() {
+        rejoin_sent = false;
         encounter_missing_ms = 0;
         berry_promise.reset();
         berry_interaction.reset();
@@ -412,6 +414,8 @@ struct RaidBerrySnapshot {
     bool can_feed = false;
 };
 enum RaidBerryResult { BerryAccepted = 0, BerryNoStock = 1, BerryRefused = 2 };
+enum class RaidRejoin { Hidden, Visible, Pressed };
+
 struct RuntimeAdapter {
     bool (*ensure_ready)() = nullptr;
     std::string (*read_account_id)() = nullptr;
@@ -460,6 +464,7 @@ struct RuntimeAdapter {
     // true when it tapped. Optional: a null entry does nothing.
     bool (*press_invasion_dialogue)() = nullptr;
     bool (*target_approach_open)() = nullptr;
+    RaidRejoin (*poll_battle_rejoin)(bool already_sent) = nullptr;
 };
 
 RuntimeAdapter* g_test_adapter = nullptr;
@@ -471,7 +476,7 @@ void* resolve_raid_class(const char* name) {
     return nullptr;
 }
 
-Root find_live_unity_object(void* klass) {
+Root find_live_unity_object(void* klass, bool open_only = false) {
     if (!klass) return {};
     require(fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(resolve_class("UnityEngine","Object"),klass),
             "FindObjectsOfType requires a UnityEngine.Object subclass");
@@ -488,7 +493,8 @@ Root find_live_unity_object(void* klass) {
     for (size_t i = 0; i < n; ++i) {
         void** elems = reinterpret_cast<void**>(static_cast<char*>(arr.get()) + 32);
         Root candidate(elems[i]);
-        if (candidate && unity_obj_alive(candidate.get())) {
+        if (candidate && unity_obj_alive(candidate.get()) &&
+            (!open_only || unbox_val<bool>(call_obj(candidate.get(), "get_IsOpen", 0)))) {
             return candidate;
         }
     }
@@ -554,6 +560,7 @@ RuntimeAdapter kRealAdapter = {
     real_clear_raid_berry,
     real_press_invasion_dialogue,
     real_target_approach_open,
+    real_poll_battle_rejoin,
 };
 
 RuntimeAdapter& adapter() {
@@ -1112,12 +1119,10 @@ void step_lobby(int64_t now_ms) {
 
 void step_resolve(int64_t now_ms);
 
-// True when the raid was lost, and then it is already handled. Reading a loss closes its results
-// screen, so whoever reads one must act on it: the next poll finds nothing.
+// A party defeat can lead to the same raid's replacement-team screen.
 bool take_raid_loss(int battle_status, int64_t now_ms) {
-    const bool timed_out = battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT;
-    if (!timed_out && battle_status != pgr_auto_raid::BATTLE_STATUS_DEFEAT) return false;
-    handle_raid_loss(timed_out ? "timed out" : "defeat", now_ms);
+    if (battle_status != pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) return false;
+    handle_raid_loss("timed out", now_ms);
     return true;
 }
 
@@ -1156,13 +1161,36 @@ void step_battle(const TransportPermission& perm, int64_t now_ms) {
 
     int battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
     bool advanced = false;
-    if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
+    const bool resolving = adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced);
+    if (resolving && battle_status != pgr_auto_raid::BATTLE_STATUS_DEFEAT &&
+        battle_status != pgr_auto_raid::BATTLE_STATUS_ACTIVE) {
         const char* ambiguous = ambiguous_result_message(battle_status);
         transition_stage(RaidStage::Resolve, now_ms, "rewards",
                          ambiguous ? ambiguous : "Raid battle finished; resolving outcome");
         if (ambiguous) return;
         if (!take_raid_loss(battle_status, now_ms)) step_resolve(now_ms);
         return;
+    }
+
+    if (adapter().poll_battle_rejoin) {
+        const auto rejoin = adapter().poll_battle_rejoin(session.rejoin_sent);
+        if (rejoin == RaidRejoin::Pressed) {
+            session.rejoin_sent = true;
+            emit_status(session.command.token, "battle", "Rejoining the raid with the selected party",
+                        tracker.completed_raids);
+        } else if (rejoin == RaidRejoin::Hidden) {
+            session.rejoin_sent = false;
+        }
+        if (rejoin != RaidRejoin::Hidden) {
+            session.gym_return_since_ms = 0;
+            maybe_emit_heartbeat(now_ms);
+            return;
+        }
+    }
+    if (resolving && battle_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT) {
+        constexpr const char* message = "Party defeated; waiting for the raid to offer Rejoin";
+        if (session.last_message != message)
+            emit_status(session.command.token, "battle", message, tracker.completed_raids);
     }
 
     // The lobby can signal BattleStarted and then return to the raid entry screen.

@@ -166,9 +166,15 @@ struct FakeWorld {
     bool battle_active = false;
     bool target_approach_open = false;
     unsigned approach_checks = 0;
+    bool rejoin_visible = false;
+    bool rejoin_enabled = false;
+    unsigned rejoin_presses = 0;
     bool resolve_open = false;
     int resolve_status = pgr_auto_raid::BATTLE_STATUS_VICTORY;
     bool resolve_advance = true;
+    bool faint_prompt = false;
+    bool faint_prompt_opened = false;
+    unsigned faint_prompt_confirms = 0;
 
     bool encounter_open = false;
     bool encounter_shiny = false;
@@ -276,19 +282,34 @@ void fake_leave_lobby(void*, void*) {
 bool fake_is_battle_active() { return world.battle_active; }
 bool fake_target_approach_open() { ++world.approach_checks; return world.target_approach_open; }
 
+RaidRejoin fake_poll_battle_rejoin(bool already_sent) {
+    if (!world.rejoin_visible) return RaidRejoin::Hidden;
+    if (!world.rejoin_enabled || already_sent) return RaidRejoin::Visible;
+    ++world.rejoin_presses;
+    return RaidRejoin::Pressed;
+}
+
 bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool& out_advanced) {
     ++world.resolve_polls;
     if (!world.resolve_open) return false;
     out_resolve_ui = Root(&dummy_resolve_ui_obj);
     out_battle_status = world.resolve_status;
     out_advanced = world.resolve_advance;
+    if (world.faint_prompt) {
+        out_battle_status = world.faint_prompt_opened ? pgr_auto_raid::BATTLE_STATUS_DEFEAT
+                                                      : pgr_auto_raid::BATTLE_STATUS_ACTIVE;
+        if (world.faint_prompt_opened) {
+            ++world.faint_prompt_confirms;
+            world.faint_prompt = false;
+            world.resolve_open = false;
+        }
+    }
     if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_VICTORY && world.resolve_advance) {
         world.resolve_open = false;
         world.encounter_open = true;
     }
-    // The game's adapter closes a lost raid's results as it reads them, so they are there only once.
-    if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT ||
-        world.resolve_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
+    // Only a timed-out battle is automatically dismissed as a confirmed loss.
+    if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
         world.resolve_open = false;
     }
     return true;
@@ -370,6 +391,7 @@ RuntimeAdapter g_fake_adapter = {
     fake_clear_berry,
     fake_press_dialogue,
     fake_target_approach_open,
+    fake_poll_battle_rejoin,
 };
 
 pgr_auto_raid::RaidCandidate make_active_raid(const std::string& fort_id,
@@ -801,8 +823,7 @@ int main() {
         assert(session.stage == RaidStage::Battle);
 
         world.resolve_open = true;
-        world.resolve_status = loss_num == 1 ? pgr_auto_raid::BATTLE_STATUS_TIMED_OUT
-                                             : pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+        world.resolve_status = pgr_auto_raid::BATTLE_STATUS_TIMED_OUT;
         test_clock_override_ms += 600;
         const bool cont = pgr_auto_raid_tick(tid, &metadata); // Battle -> Resolve -> Defeat
         if (loss_num == 1) {
@@ -1075,6 +1096,7 @@ int main() {
         t_command = "R1|1104|1|0|3|1|45|0|1|0|0||0";
         assert(tick());
         session.target = make_active_raid("gym-a", 123, t_lat, t_lon);
+        session.target_key = pgr_auto_raid::make_raid_key(session.target.fort_id, session.target.raid_seed);
         session.lobby_ui = Root(&dummy_lobby_ui_obj);
         transition_stage(RaidStage::Lobby, test_clock_override_ms);
         world.battle_active = true; // Lobby flag remains set even after the gym returns.
@@ -1120,6 +1142,23 @@ int main() {
         assert(!session.gym_return_since_ms && world.modal_confirms == 0 && world.join_presses == 0);
         pgr_auto_raid_stop(tid);
     }
+    // The live game reports Quit while opening the fainted-party prompt.
+    start_interrupted_battle();
+    world.target_approach_open = false;
+    world.resolve_open = true;
+    world.resolve_status = pgr_auto_raid::BATTLE_STATUS_QUIT;
+    world.faint_prompt = true;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+    assert(world.faint_prompt_confirms == 0);
+    world.faint_prompt_opened = true;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+    assert(world.faint_prompt_confirms == 1 && !world.resolve_open);
+    world.rejoin_visible = world.rejoin_enabled = true;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+    assert(world.rejoin_presses == 1 && world.faint_prompt_confirms == 1);
+    assert(tracker.consecutive_losses == 0 && world.join_presses == 0);
+    pgr_auto_raid_stop(tid);
+
     // A stale loss screen must not consume a bonus encounter that is already visible.
     start_interrupted_battle();
     world.resolve_open = true;
@@ -1127,6 +1166,45 @@ int main() {
     world.encounter_open = true;
     assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
     assert(world.resolve_polls == 0 && tracker.consecutive_losses == 0);
+    pgr_auto_raid_stop(tid);
+
+    // Party faints can happen repeatedly in a single raid. Wait for the game's
+    // Rejoin button, send one press per appearance and continue to the bonus catch.
+    for (bool defeat_screen : {false, true}) {
+        start_interrupted_battle();
+        world.target_approach_open = false;
+        for (unsigned attempt = 1; attempt <= 2; ++attempt) {
+            world.resolve_open = defeat_screen;
+            world.resolve_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+            assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+            assert(world.rejoin_presses == attempt - 1 && tracker.consecutive_losses == 0);
+            world.rejoin_visible = true;
+            world.rejoin_enabled = false;
+            assert(advance_battle(kActionStepMs) && world.rejoin_presses == attempt - 1);
+            world.rejoin_enabled = true;
+            assert(advance_battle(kActionStepMs) && world.rejoin_presses == attempt);
+            assert(advance_battle(kActionStepMs) && world.rejoin_presses == attempt);
+            world.rejoin_visible = false;
+            world.resolve_open = false;
+            assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+        }
+        world.rejoin_visible = true;
+        world.encounter_open = true;
+        assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Encounter);
+        assert(world.rejoin_presses == 2 && tracker.consecutive_losses == 0);
+        assert(world.join_presses == 0 && world.modal_confirms == 0);
+        pgr_auto_raid_stop(tid);
+    }
+    start_interrupted_battle();
+    world.resolve_open = true;
+    world.resolve_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+    world.target_approach_open = false;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Battle);
+    world.resolve_status = pgr_auto_raid::BATTLE_STATUS_TIMED_OUT;
+    world.rejoin_visible = world.rejoin_enabled = true;
+    assert(advance_battle(kActionStepMs) && session.stage == RaidStage::Leave);
+    assert(tracker.consecutive_losses == 1);
+    assert(world.rejoin_presses == 0 && world.join_presses == 0);
     pgr_auto_raid_stop(tid);
 
     for (int status : {pgr_auto_raid::BATTLE_STATUS_ERROR, pgr_auto_raid::BATTLE_STATUS_QUIT}) {
