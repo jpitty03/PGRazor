@@ -24,6 +24,7 @@ STUBS = {
     "dev/pgrazor/ShundoSniper.java": "package dev.pgrazor; class ShundoSniper {static boolean active(){return false;}}",
     "dev/pgrazor/GymAutomationPreferences.java": "package dev.pgrazor; class GymAutomationPreferences {static String normalizedTag(String tag){return tag;}}",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
+    "dev/pgrazor/ShowcaseHunter.java": "package dev.pgrazor; public class ShowcaseHunter {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
     'android/os/Looper.java': 'package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}',
     'android/os/Handler.java': 'package android.os; public class Handler {public Handler(Looper l){} public boolean post(Runnable r){r.run();return true;} public boolean postDelayed(Runnable r,long ms){r.run();return true;}}',

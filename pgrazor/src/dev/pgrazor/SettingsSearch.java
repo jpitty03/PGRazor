@@ -221,6 +221,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Daily Incense Session", "Walk nearby Routes or follow a heading during Daily Adventure Incense.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
+        put(DESCRIPTIONS, "Showcase Hunter (Experimental)", "Enter nearby Showcases where your best Pokémon would place in the top 3.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto charged attack", "Use charged attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto Max attack", "Use Max attacks automatically in Dynamax battles.");
@@ -287,6 +288,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Daily Incense Session", "adventure walk routes fallback heading direction compass bearing galarian birds");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
+        put(SYNONYMS, "Showcase Hunter (Experimental)", "showcase contest pokestop leaderboard size rank");
         put(SYNONYMS, "Autoball", "ball by catch chance pokeball great ultra catch rate");
         put(SYNONYMS, "Autoball threshold", "target");
         put(SYNONYMS, "Ultra Ball by CP", "high CP threshold");

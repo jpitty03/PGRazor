@@ -75,6 +75,7 @@ static std::unordered_map<int, std::string> g_rocket_keys;
 #include "auto_max.h"
 #include "auto_gym.h"
 #include "stamp_rally.h"
+#include "showcase.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "radius_spin.h"
@@ -2872,11 +2873,14 @@ static int api_tick(uint64_t proven_tid) {
   // VGP+ off for a teleporting rally).
   const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&!gym_only&&pgr_stamp_rally_tick(os_tid,&g_md);
   PGR_LAP(lap,"stamp_rally");
-  const bool max_block=max_only||stamp_block||gym_only;
+  // Showcase Hunter owns the map only while a scan or entry job runs (Java keeps VGP+ off while it runs).
+  const bool showcase_block=!raid_block&&!rocket_block&&!max_only&&!gym_only&&!stamp_block&&pgr_showcase_tick(os_tid,&g_md);
+  PGR_LAP(lap,"showcase");
+  const bool max_block=max_only||stamp_block||showcase_block||gym_only;
   const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
   PGR_LAP(lap,"incense_guard");
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
-  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||((max_only||stamp_block)&&!pgr_auto_max_vgp_window())||
+  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||((max_only||stamp_block||showcase_block)&&!pgr_auto_max_vgp_window())||
                               (gym_only&&!pgr_auto_gym_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
@@ -3012,6 +3016,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_max_stop(tid);
     pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
+    pgr_showcase_stop(tid);
     pgr_map_auto_throw_stop();
     pgr_radius_spin_stop(tid);
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {

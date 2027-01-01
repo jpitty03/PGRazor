@@ -464,7 +464,7 @@ public final class MultiAccount {
 
     static boolean otherRunning(Kind except) {
         for (Kind k : Kind.values()) if (k != except && automationRunning(k)) return true;
-        return StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running() && except != Kind.DAILIES || Friends.running()
+        return StampRally.running() || ShowcaseHunter.running() || OneShotAutomation.enabled() || GiftBatchSettings.running() && except != Kind.DAILIES || Friends.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || Trade.running();
     }
 

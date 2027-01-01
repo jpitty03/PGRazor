@@ -16,6 +16,10 @@
 - **Settings → Berries** has separate Pinap options for guaranteed catches and Scatterbug. Both try Silver Pinap first.
 - **Auto Rocket** can skip spins at targeted PokéStops.
 
+### New features
+
+- **Showcase Hunter (experimental):** A new Automation task for PokéStop Showcases on the loaded map. "Scan here" lists each Showcase with the game's best eligible Pokémon, the leaderboard and whether that Pokémon would be in the top 3 right now. "Find and enter" then teleports to each such PokéStop and enters it. Without "Use estimated points" it enters only where fewer than 3 Pokémon are entered; with it, also where the game's points estimate beats third place, and an optional minimum score applies. Favorites are skipped unless allowed. The estimate may differ from the server's score, and an entered Pokémon stays in the Showcase until it ends.
+
 ### Improvements & fixes
 
 - Removed iPlateau from Feeds and Shiny Sniper to stop automatic requests.

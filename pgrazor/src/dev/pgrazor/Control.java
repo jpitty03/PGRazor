@@ -48,6 +48,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
+        ShowcaseHunter.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
@@ -324,7 +325,7 @@ public final class Control {
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
     private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!ShowcaseHunter.pausesVgp()&&!vgpTriggerHoldsAll();}
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
@@ -375,7 +376,7 @@ public final class Control {
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();if(friends!=null)return friends;
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String showcase=ShowcaseHunter.config();if(showcase!=null)return showcase;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();if(friends!=null)return friends;
         String team=TrainerTeam.config();
         return team!=null&&!OneShotAutomation.enabled()?team:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
@@ -913,7 +914,7 @@ public final class Control {
     private static boolean automationPrompts(boolean battle) {
         if (MultiAccount.raidPaused()) return false;
         return battle || TrainerTeam.pending()!=null || MultiAccount.running() || EzDailies.running() || AutoGym.running()
-            || StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
+            || StampRally.running() || ShowcaseHunter.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
             || Friends.running() || Trade.running() || BatchEvolutionSettings.enabled()
             || ShundoSniper.active() || ShinyScanner.enabled() || GymAutomationSettings.enabled()
             || vgpEnabled || gameRoutesRunning() || engine.walking || autoWalkPlanning || gameRoutesPlanning
@@ -1461,6 +1462,9 @@ public final class Control {
     static void stampRallyTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { StampRally.travel(session,travel,latitude,longitude); }
     }
+    static void showcaseTravel(long session,long travel,double latitude,double longitude) {
+        synchronized(stateLock) { ShowcaseHunter.travel(session,travel,latitude,longitude); }
+    }
     public static void teleport(double latitude, double longitude) {
         gameRoutes.stop("Destination changed");
         synchronized (engine) {
@@ -1524,6 +1528,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
+        ShowcaseHunter.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
@@ -1674,11 +1679,12 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         AutoWalkDynamic.tick(joystickHeld);
         StampRally.tick(joystickHeld);
+        ShowcaseHunter.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         MultiAccount.tick();
         PtcImport.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()&&!ShowcaseHunter.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()&&!EzDailies.passActive()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
     }
@@ -1707,6 +1713,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
+        ShowcaseHunter.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         BatchEvolutionSettings.reset();
@@ -2134,6 +2141,7 @@ public final class Control {
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
         if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);
+        if("showcase".equals(kind))ShowcaseHunter.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 long caughtAt=android.os.SystemClock.elapsedRealtime();

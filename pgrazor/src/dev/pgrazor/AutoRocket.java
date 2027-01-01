@@ -39,7 +39,7 @@ public final class AutoRocket {
     static void start(AutoRocketPreferences value,boolean save){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(MultiAccount.blocks(MultiAccount.Kind.ROCKET)||EzDailies.running()||AutoRaid.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
+        if(MultiAccount.blocks(MultiAccount.Kind.ROCKET)||EzDailies.running()||AutoRaid.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||ShowcaseHunter.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting Auto Rocket.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         AutoRocketPreferences copy=value.copy();copy.validate();

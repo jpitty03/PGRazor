@@ -66,6 +66,8 @@ public final class AutomationPanel {
         category(ui, body, group, "Exploring", recolor);
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally.running(), () -> StampRallyDialog.show(activity));
+        task(ui, group, holder, recolor, "stop.png", false, "Showcase Hunter*", "Experimental · enters Showcases where your best Pokémon would place in the top 3",
+            ShowcaseHunter.running(), () -> ShowcaseHunterDialog.show(activity));
         category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
         task(ui, group, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
@@ -198,6 +200,7 @@ public final class AutomationPanel {
         else if (AutoMax.running()) AutoMaxDialog.show(activity);
         else if (AutoGym.running()) AutoGymDialog.show(activity);
         else if (StampRally.running()) StampRallyDialog.show(activity);
+        else if (ShowcaseHunter.running()) ShowcaseHunterDialog.show(activity);
         else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
         else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
         else show(activity);
