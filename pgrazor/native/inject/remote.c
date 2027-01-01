@@ -275,18 +275,9 @@ int pgrazor_remote_symbol(pid_t pid, const char *library, const char *symbol, ui
 
 /* ---------------------------------------------------------------- trace lifecycle */
 
-/* Blocks until the tracee stops or exits. Returns a raw status, -2 on exit, -1 on error. */
-static int wait_stop(PgrazorTrace *trace) {
-    int status;
-    pid_t done;
-    do { done = waitpid(trace->pid, &status, __WALL); } while (done < 0 && errno == EINTR);
-    if (done < 0) return -1;
-    if (WIFEXITED(status) || WIFSIGNALED(status)) { trace->exited = 1; trace->detached = 1; return -2; }
-    return status;
-}
-
-/* Same, but gives up after timeout_ms: -3 on timeout. Used by the syscall-boundary walk,
- * which must not hang when the thread never reaches a sleeping syscall. */
+/* Gives up after timeout_ms: -3 on timeout. Used by the syscall-boundary walk, which must not
+ * hang when the thread never reaches a sleeping syscall, and (via wait_stop) as the bounded
+ * primitive every other wait is built on. */
 static int wait_stop_ms(PgrazorTrace *trace, int timeout_ms) {
     uint64_t deadline = now_ms() + (uint64_t)timeout_ms;
     do {
@@ -302,6 +293,18 @@ static int wait_stop_ms(PgrazorTrace *trace, int timeout_ms) {
         struct timespec nap = {0, 2 * 1000 * 1000};
         nanosleep(&nap, NULL);
     } while (1);
+}
+
+/* Blocks until the tracee stops or exits, but never longer than WAIT_STOP_MAX_MS. A ptrace stop
+ * that never arrives -- some emulator kernels drop a single-step or INTERRUPT trap -- must fail
+ * the trace instead of hanging the injector forever (a lingering tracer crashes the game on its
+ * next foreground transition). Returns a raw status, -2 on exit, -1 on error or timeout. No legit
+ * attach/interrupt/detach stop takes anywhere near this long. */
+#define WAIT_STOP_MAX_MS 60000
+static int wait_stop(PgrazorTrace *trace) {
+    int status = wait_stop_ms(trace, WAIT_STOP_MAX_MS);
+    if (status == -3) { errno = ETIMEDOUT; return -1; }
+    return status;
 }
 
 /* Force a running tracee back to a stop so its registers can be written. Uses PTRACE_INTERRUPT
@@ -626,7 +629,10 @@ int pgrazor_trace_call(PgrazorTrace *trace, uint64_t function, const uint64_t *a
     trace->stage = "REMOTE_CALL";
     if (ptrace(PTRACE_CONT, trace->pid, NULL, NULL)) return -1;
     trace->stopped = 0;
-    int timeout_ms = trace->call_timeout_ms > 0 ? trace->call_timeout_ms : 20000;
+    /* 60s default: a remote dlopen of the payload under an emulator's native bridge (MuMu) can
+       legitimately run far past the old 20s, which cut off a succeeding load and forced a retry.
+       A true deadlock is still bounded here, and again by the installer's own per-run timeout. */
+    int timeout_ms = trace->call_timeout_ms > 0 ? trace->call_timeout_ms : 60000;
     int status = wait_stop_ms(trace, timeout_ms);
     if (status == -2) return -1; /* the process exited; nothing left to restore */
     if (status == -3) {
