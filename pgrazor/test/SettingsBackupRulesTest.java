@@ -53,6 +53,7 @@ public class SettingsBackupRulesTest {
         for(String selection:new String[]{"","1,4,25",ids.toString()}){
             AutoRocketPreferences original=new AutoRocketPreferences();
             original.species=selection;
+            original.skipTargetSpins=true;
             Properties saved=new Properties();
             original.write(saved);
             // Exercise the export allowlist too. An omitted key never reaches validation.
@@ -61,6 +62,8 @@ public class SettingsBackupRulesTest {
             if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Dropped Auto Rocket setting");
             JSONObject parsed=new JSONObject(backup.toString());
             SettingsBackupRules.validate(parsed);
+            if(!"true".equals(parsed.getJSONObject("settings").optString("autoRocketSkipTargetSpins","missing")))
+                throw new AssertionError("Lost Auto Rocket skip spins setting");
             if(!selection.equals(parsed.getJSONObject("settings").optString("autoRocketSpecies","missing")))
                 throw new AssertionError("Lost Auto Rocket catch filter: "+selection);
         }
