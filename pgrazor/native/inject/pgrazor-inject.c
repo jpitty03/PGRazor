@@ -310,8 +310,24 @@ cleanup:
             uint64_t release_args[2] = {allocation, SCRATCH_BYTES};
             uint64_t discarded = 0;
             trace.stage = "release_scratch";
+#if defined(__x86_64__)
+            /* x86_64 returns by popping the pushed return address off the stack, so a munmap
+               that runs on the scratch stack unmaps the very word its own `ret` reads: the
+               fault lands on the slot (SEGV_MAPERR at the top of the region) instead of the
+               benign pc=0 the game's handler ignores, and the game treats it as a real crash
+               (seen on MuMu Player). Borrow the target's own stack for this last call: the
+               unmapped region no longer holds the frame, and the one word written below sp is
+               red-zone scratch, which survives no call anyway. arm64 returns through lr and
+               never reads the stack on the way out, so it keeps the scratch stack. */
+            uint64_t release_stack = trace.stack;
+            trace.stack = 0;
             if (!pgrazor_trace_call(&trace, sym_munmap, release_args, 2, &discarded))
                 trace.incomplete_call = 0; /* best effort: a failed munmap is not fatal */
+            trace.stack = release_stack;
+#else
+            if (!pgrazor_trace_call(&trace, sym_munmap, release_args, 2, &discarded))
+                trace.incomplete_call = 0; /* best effort: a failed munmap is not fatal */
+#endif
             trace.incomplete_call = 0;
         }
     }
