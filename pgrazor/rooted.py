@@ -164,6 +164,49 @@ def build_loader(abi, output):
     return output
 
 
+LOADER_CACHE = ROOT / 'build' / 'loader-cache'
+
+
+def loader_source_fingerprint():
+    """Content hash of every loader input: loader.cpp plus all vendor/zygisk headers."""
+    import hashlib
+    h = hashlib.sha256()
+    h.update((ROOT / 'zygisk/loader.cpp').read_bytes())
+    for path in sorted((ROOT / 'vendor/zygisk').rglob('*')):
+        if path.is_file():
+            h.update(path.relative_to(ROOT).as_posix().encode('utf-8'))
+            h.update(path.read_bytes())
+    return h.hexdigest()
+
+
+def build_loader_cached(abi, output):
+    """Reuse the receipt-verified cached loader when its inputs are unchanged.
+
+    A Java-only fix otherwise forces an NDK rebuild for a loader.cpp that has
+    not changed. Reuse requires the recorded input fingerprint and output hash
+    to both match, so a stale or tampered binary can never be reused silently.
+    """
+    receipt_path = LOADER_CACHE / abi / 'receipt.json'
+    cached = LOADER_CACHE / abi / 'loader.so'
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        if (receipt.get('inputs_sha256') == loader_source_fingerprint()
+                and receipt.get('so_sha256') == runtime_assets.sha256(cached)):
+            output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(cached, output)
+            print('loader: reusing verified', abi, 'binary (inputs unchanged)')
+            return output
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    build_loader(abi, output)
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(output, cached)
+    receipt_path.write_text(json.dumps(
+        {'inputs_sha256': loader_source_fingerprint(), 'so_sha256': runtime_assets.sha256(cached),
+         'source': 'zygisk/loader.cpp + vendor/zygisk'}, indent=2) + '\n', encoding='utf-8')
+    return output
+
+
 def location_callers(locations_tsv):
     """Game methods that call the four Location getters (rewriter inventory), one descriptor per line."""
     rows = [line.split('\t') for line in locations_tsv.read_text(encoding='utf-8').splitlines()]
@@ -252,7 +295,7 @@ def package(source, download=False, installer=True):
         'pgrazor/payload.zip': payload,
     }
     module.update(capability_module_entries())
-    for abi in ABIS: module[f'zygisk/{abi}.so'] = build_loader(abi, folder / f'loader-{abi}.so')
+    for abi in ABIS: module[f'zygisk/{abi}.so'] = build_loader_cached(abi, folder / f'loader-{abi}.so')
     module_zip = write_zip(folder / f'PGRazor-Root-module-{version}.zip', module)
 
     report = {'version': version, 'target': target, 'module': str(module_zip), 'module_sha256': runtime_assets.sha256(module_zip),
@@ -285,17 +328,25 @@ def main(argv=None):
     if args.output and args.module_only: parser.error('--output requires the installer')
     if not args.skip_build:
         subprocess.run([sys.executable, '-B', str(ROOT / 'build.py')], check=True)
-    report, _ = package(args.source, download=args.download, installer=not args.module_only)
+    report, folder = package(args.source, download=args.download, installer=not args.module_only)
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(report['installer'], args.output / 'PGRazor-Root.apk')
+        # The release ships the hybrid installer as PGRazor-Root.apk: ptrace injection first,
+        # the Zygisk module as a fallback asset. Same APK rooted_installer.py builds by default,
+        # so the release matches the installer redesign and the receipt records its checksum.
+        from rooted_installer import build_hybrid
+        hybrid = build_hybrid(report, folder)
+        hybrid_sha = runtime_assets.sha256(hybrid)
+        shutil.copyfile(hybrid, args.output / 'PGRazor-Root.apk')
         shutil.copyfile(report['module'], args.output / 'PGRazor-Root-module.zip')
-        public = {key: report[key] for key in ('version', 'target', 'module_sha256', 'installer_sha256', 'abis')}
+        public = {'version': report['version'], 'target': report['target'],
+                  'module_sha256': report['module_sha256'], 'installer_sha256': hybrid_sha,
+                  'abis': report['abis']}
         (args.output / 'root-build-info.json').write_text(json.dumps(public, indent=2) + '\n', encoding='utf-8')
         sums = args.output / 'SHA256SUMS.txt'
         lines = sums.read_text(encoding='utf-8').splitlines() if sums.exists() else []
         lines = [line for line in lines if not line.endswith(('  PGRazor-Root.apk', '  PGRazor-Root-module.zip'))]
-        lines.append(report['installer_sha256'] + '  PGRazor-Root.apk')
+        lines.append(hybrid_sha + '  PGRazor-Root.apk')
         lines.append(report['module_sha256'] + '  PGRazor-Root-module.zip')
         sums.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
