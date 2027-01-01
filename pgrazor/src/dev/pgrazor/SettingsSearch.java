@@ -179,7 +179,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
         put(DESCRIPTIONS, "Storage list IV display", "Show IV details in the Pokémon storage list.");
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
-        put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
+        put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON, PvPoke CSV, and a CSV with Candy and Candy XL counts.");
         put(DESCRIPTIONS, "Autopilot button", "Show the Autopilot button and status on the map.");
         put(DESCRIPTIONS, "Autopilot status", "Show the status pill under the Autopilot button. When off, it still shows while Autopilot is paused.");
         put(DESCRIPTIONS, "Standard ball", "Ball Autopilot throws when Autoball is off.");
