@@ -161,7 +161,7 @@ public final class Control {
     private static volatile boolean quickSummaryConfigured, quickSummaryReady, quickSummaryEnabled;
     private static volatile boolean quickSummaryAutoDismiss;
     private static volatile boolean autoTransferEnabled, autoTransferReady;
-    static final int TRANSFER_PROTECTION_COUNT=15;
+    static final int TRANSFER_PROTECTION_COUNT=16;
     private static final int TRANSFER_PROTECTION_MASK=(1<<TRANSFER_PROTECTION_COUNT)-1;
     private static volatile int transferProtect=2047;
     /** Auto transfer keeps every catch at or above this IV percent (0..100). */

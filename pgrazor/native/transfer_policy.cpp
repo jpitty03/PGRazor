@@ -52,6 +52,9 @@ int decide(const PgrTransferInput *v) {
     // Protect bit 13 (8192): keep a Max Battle catch; unknown when that fact is missing.
     if((v->protect&8192)&&!(v->flags&PGR_TF_FLAG_MAX_BATTLE_KNOWN))return 6;
     if((v->protect&8192)&&(v->flags&PGR_TF_FLAG_MAX_BATTLE))return 27;
+    // Protect bit 15 (32768): keep a GBL reward catch; unknown when that fact is missing.
+    if((v->protect&PGR_TRANSFER_KEEP_GBL)&&!(v->flags&PGR_TF_FLAG_GBL_KNOWN))return 6;
+    if((v->protect&PGR_TRANSFER_KEEP_GBL)&&(v->flags&PGR_TF_FLAG_GBL))return 29;
     // Protect bit 6 (64): keep a 0/0/0 Pokemon.
     if((v->protect&64)&&v->attack==0&&v->defense==0&&v->stamina==0)return 19;
     return 0;
