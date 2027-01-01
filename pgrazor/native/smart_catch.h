@@ -166,6 +166,10 @@ static inline bool pgr_smart_rare_species(int species) {
   return lo < sizeof(PGR_SMART_RARE_SPECIES) / sizeof(PGR_SMART_RARE_SPECIES[0]) && PGR_SMART_RARE_SPECIES[lo] == species;
 }
 
+// Scatterbug National Dex number. It has 12 regional forms, and completing all of them takes
+// 2250 candies, so every catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
+static const int32_t PGR_SMART_SCATTERBUG_SPECIES = 665;
+
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
 // jitter in [0, jitter); rescan is the delay before the next map scan once a catch has resolved.
 // Ludicrous (5) encounters several Pokemon side by side (pgr_smart_catch_lanes) and scans again at once;

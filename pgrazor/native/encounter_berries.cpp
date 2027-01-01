@@ -417,13 +417,17 @@ void preflight(Root &scope_r, bool *resume_now) {
   Root bag_r; bag_r.acquire(bag, &err);
   if (err) { note_error(0, PGR_BERRY_REASON_GCHANDLE); *resume_now = true; return; }
   int32_t selected = 0;
-  // Premium raids override the entire saved priority for this throw only.
+  // Pinap targets (research reward / shiny rare raid) and premium raids override
+  // the entire saved priority for this throw only; Pinap wins over premium so a
+  // shiny rare raid never wastes a Golden Razz on a 100% catch.
   const bool premium = ball_type > 4 &&
       pgr_manual_raid_premium(scope_r.target(), ball_r.target(), nullptr, ball_type);
+  const bool pinap = pgr_manual_pinap_target(scope_r.target(), ball_r.target(), nullptr, ball_type);
   if (!gen_ok()) return;
+  constexpr int32_t pinap_berries[] = {PGR_SMART_BERRY_SILVER_PINAP, PGR_SMART_BERRY_PINAP};
   constexpr int32_t raid_berries[] = {PGR_SMART_BERRY_GOLDEN_RAZZ, PGR_SMART_BERRY_RAZZ};
-  const int32_t *priorities = premium ? raid_berries : g_attempt.priorities;
-  const uint32_t priority_count = premium ? 2u : g_attempt.priority_count;
+  const int32_t *priorities = pinap ? pinap_berries : premium ? raid_berries : g_attempt.priorities;
+  const uint32_t priority_count = pinap || premium ? 2u : g_attempt.priority_count;
   for (uint32_t i = 0; i < priority_count; ++i) {
     int32_t id = priorities[i], count = 0;
     void *qp[1] = {&id};
@@ -603,8 +607,7 @@ int api_submit(void *ball, uint64_t first, uint64_t second, void *method, uint64
   uint32_t count = 0;
   uint64_t policy_generation = 0;
   const bool armed = armed_snapshot(ids, &count, now, &policy_generation);
-  if (!g_scope_handle || g_failed.load(std::memory_order_acquire) || !armed)
-    return PGR_BERRY_PASS;
+  if (!g_scope_handle || g_failed.load(std::memory_order_acquire) || !armed) return PGR_BERRY_PASS;
 
   // An already-held throw (HELD or FEEDING): the same ball is dropped (HOLD, do not resubmit);
   // any other ball passes through so the player can still throw a different ball.
@@ -625,17 +628,20 @@ int api_submit(void *ball, uint64_t first, uint64_t second, void *method, uint64
 
   // With no regular berries, leave unrelated throws untouched. Recheck eligibility
   // in preflight because the encounter can change between impact and feeding.
+  // A Pinap target (research reward / shiny rare raid) feeds even with a standard
+  // ball, so it is checked before the standard-ball pass-through.
   const bool raid_only = count == 1 && ids[0] == PGR_BERRY_RAID_ONLY;
-  if (raid_only && static_cast<int32_t>(first) <= 4) return PGR_BERRY_PASS;
-
   // Generation exhaustion pre-gate: never hold a ball whose resume token we could not mint.
   if (g_next_generation >= UINT64_MAX - 1) return PGR_BERRY_PASS;
 
   const uint64_t epoch = g_epoch, generation = g_next_generation;
   void *ball_handle = gc_new(ball);
   if (ball_handle == nullptr) { note_error(0, PGR_BERRY_REASON_GCHANDLE); return PGR_BERRY_PASS; }
+  const bool pinap = raid_only && g_scope_handle &&
+      pgr_manual_pinap_target(gc_target(g_scope_handle), gc_target(ball_handle), nullptr, static_cast<int32_t>(first));
+  if (raid_only && static_cast<int32_t>(first) <= 4 && !pinap) { gc_free(ball_handle); return PGR_BERRY_PASS; }
   const bool eligible = !raid_only || (g_scope_handle &&
-      pgr_manual_raid_premium(gc_target(g_scope_handle), gc_target(ball_handle), nullptr, static_cast<int32_t>(first)));
+      (pgr_manual_raid_premium(gc_target(g_scope_handle), gc_target(ball_handle), nullptr, static_cast<int32_t>(first)) || pinap));
   if (!eligible || g_epoch != epoch || g_next_generation != generation || any_busy() ||
       !g_scope_handle || !feed_authorized(policy_generation)) {
     gc_free(ball_handle); return PGR_BERRY_PASS;

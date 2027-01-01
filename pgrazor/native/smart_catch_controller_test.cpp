@@ -6,6 +6,7 @@
 #include "smart_catch_binding.h"
 #include "runtime_transport.h"
 #include "shundo.h"
+#include "auto_rocket.h"
 #include <chrono>
 
 static ShundoReservation reservation;
@@ -93,6 +94,14 @@ int main(){
  api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));assert(api);tid=gettid();
  smart_transport.version=1;smart_transport.size=sizeof(smart_transport);smart_transport.get_string=smart_string;smart_transport.emit=smart_emit;
  auto cfg=makeConfig();assert(api->install(&cfg)==0);pgr_vgp_smart_escape_status(2);
+ // Skip only the selected Rocket fort, without marking it seen or retaining its handle.
+ resetScenario();
+ auto spin=makeTick();spin.mask=2;
+ pgr_rocket_spin::reserved_fort="STOP";
+ assert(!(run(spin).flags&PGR_VGC_EV_SPIN_ISSUED));
+ assert(g_seen.count("sSTOP")==0);assert_clean();
+ pgr_rocket_spin::reserved_fort="different-stop";
+ usleep(1100000); // allow the controller's next spin-only scan
  // A walking Sniper owns the destination from selection through cooldown. Its reservation
  // leaves other spawns and stops eligible, including with ordinary Autopilot catches.
  CND.inspect=[](const PgrVgpCandidateRequest *req,PgrVgpCandidateResult *out){

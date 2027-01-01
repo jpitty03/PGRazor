@@ -64,7 +64,7 @@ public final class AutoRocket {
         synchronized(LOCK){
             if((!running&&!stopping)||session==null)return null;
             AutoRocketPreferences p=session;
-            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.gruntTypes+(p.species.isEmpty()?"":"|"+p.species);
+            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.gruntTypes+(p.species.isEmpty()&&!p.skipTargetSpins?"":"|"+p.species)+(p.skipTargetSpins?"|1":"");
         }
     }
     public static void publish(String detail){

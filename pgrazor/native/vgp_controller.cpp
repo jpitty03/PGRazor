@@ -1,3 +1,4 @@
+#include "auto_rocket.h"
 #include "vgp_controller.h"
 #include "pulse_perf.h"
 
@@ -1211,6 +1212,12 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (ir != PGR_VC_ELIGIBLE) {
         if (isCatch && cres.reason == PGR_VC_REASON_OUT_OF_RANGE) outRange++;
         if (fort) rootFree(fort);
+        rootFree(cand);
+        continue;
+      }
+      if (!isCatch && cres.key_len > 1 && cres.key_len < PGR_VC_KEY_CAPACITY &&
+          pgr_rocket_spin::reserved(std::string_view(cres.key + 1, cres.key_len - 1))) {
+        rootFree(fort);
         rootFree(cand);
         continue;
       }
