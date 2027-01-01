@@ -476,8 +476,8 @@ public final class Control {
     private static volatile boolean pinapGuaranteedCatches=false;
     public static boolean pinapGuaranteedCatches(){return pinapGuaranteedCatches;}
     public static void setPinapGuaranteedCatches(boolean enabled){pinapGuaranteedCatches=enabled;saveSettings();event("pinap-guaranteed-catches",enabled?"ON":"OFF");}
-    // Scatterbug Pinap feeding: every Scatterbug gets Silver Pinap first, then Pinap, to
-    // maximize candies (12 regional forms, 2250 candies to complete). Defaults off, and is
+    // Scatterbug Pinap feeding: every Scatterbug (#664) gets Silver Pinap first, then
+    // Pinap, to maximize candies across its regional forms. Defaults off, and is
     // independent of the Pinap feeding toggle and the Raid premium catch toggle.
     private static volatile boolean scatterbugPinap=false;
     public static boolean scatterbugPinap(){return scatterbugPinap;}

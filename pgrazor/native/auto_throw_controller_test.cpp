@@ -246,12 +246,14 @@ int main(){
  reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
 
- // Scatterbug (#665): 12 regional forms, 2250 candies to complete — a Pinap target
- // when its toggle is on, with or without a captured pokemon yet.
+ // Scatterbug (#664): a Pinap target when its toggle is on, with or without a captured
+ // pokemon yet. Spewpa (#665) must not qualify — the old #665 constant fed it instead.
+ reset();scatterbug_setting=true;species=664;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=true;species=664;
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();scatterbug_setting=true;species=665;manual_throw.pokemon=Root(&pokemon);
- assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
- reset();scatterbug_setting=true;species=665;
- assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();scatterbug_setting=true;species=25;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  // Default off: a qualifying encounter does not qualify until its toggle is enabled.
@@ -266,21 +268,21 @@ int main(){
  reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  // Scatterbug toggle off: Scatterbug no longer qualifies, but Pinap still does.
- reset();scatterbug_setting=false;species=665;manual_throw.pokemon=Root(&pokemon);
+ reset();scatterbug_setting=false;species=664;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();scatterbug_setting=false;pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  // Pinap toggle off: Scatterbug still qualifies on its own toggle.
- reset();pinap_setting=false;scatterbug_setting=true;species=665;manual_throw.pokemon=Root(&pokemon);
+ reset();pinap_setting=false;scatterbug_setting=true;species=664;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
 
  // Neither Pinap override may use stale permissions or look up a scene while feeding is suspended.
- for (int dex : {150, 665}) {
+ for (int dex : {150, 664}) {
     reset();
     species = dex;
     pokemon_class = "QuestMapPokemon";
     pinap_setting = dex == 150;
-    scatterbug_setting = dex == 665;
+    scatterbug_setting = dex == 664;
     manual_throw.pokemon = Root(&pokemon);
     coherent = false;
     assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));

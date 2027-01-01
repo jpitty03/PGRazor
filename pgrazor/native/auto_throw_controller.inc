@@ -97,8 +97,8 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
     const std::string kind=obj_class_name(pokemon.get());
     const int32_t species_id=unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"));
-    // Scatterbug has 12 regional forms; completing all of them takes 2250 candies, so every
-    // catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
+    // Scatterbug (#664) has regional forms, so every catch should be fed a Pinap berry
+    // (Silver Pinap first) to maximize candy.
     if(species_id==PGR_SMART_SCATTERBUG_SPECIES)return permission.scatterbug && generation==manual_throw_generation;
     if(!permission.pinap)return false;
     if(!pgr_smart_rare_species(species_id))return false;
