@@ -1347,6 +1347,76 @@ public final class Control {
     }
     /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
     static void openSettings() { if (pad != null) pad.openSettings(); }
+    /**
+     * Replays a resume that already happened. The rooted injector usually lands after the game's
+     * Application - and often after its main activity is already resumed - so the lifecycle
+     * callbacks registered in begin() would otherwise stay silent until the next resume and the
+     * panel would never appear. Walks the ActivityThread's live activities on a few delays and
+     * attaches to whichever host is currently resumed; a no-op when the callbacks catch it first.
+     */
+    public static void replayMissedResume() {
+        Handler main = new Handler(Looper.getMainLooper());
+        for (long delay : new long[]{0L, 750L, 2500L}) main.postDelayed(Control::attachResumedActivity, delay);
+    }
+    private static boolean lateAttachReported;
+    private static void attachResumedActivity() {
+        try {
+            if (pad != null) return;
+            Class<?> threadClass = Class.forName("android.app.ActivityThread");
+            Object thread = threadClass.getDeclaredMethod("currentActivityThread").invoke(null);
+            if (thread == null) { reportLateAttach("no-activity-thread"); return; }
+            java.lang.reflect.Field listField = threadClass.getDeclaredField("mActivities");
+            listField.setAccessible(true);
+            Object list = listField.get(thread);
+            Iterable<?> entries;
+            if (list instanceof java.util.Map) {
+                // ActivityThread.mActivities is an ArrayMap (a Map, not Iterable) on modern Android;
+                // values() yields the ActivityClientRecords.
+                entries = ((java.util.Map<?, ?>) list).values();
+            } else if (list instanceof Iterable) {
+                entries = (Iterable<?>) list;
+            } else {
+                reportLateAttach("mActivities-not-iterable:"+(list==null?"null":list.getClass().getName())); return;
+            }
+            int records = 0;
+            for (Object record : entries) {
+                if (record == null) continue;
+                records++;
+                java.lang.reflect.Field activityField = record.getClass().getDeclaredField("activity");
+                activityField.setAccessible(true);
+                Object value = activityField.get(record);
+                if (!(value instanceof Activity)) continue;
+                // Only attach to a host the framework reports as resumed; without the flag we skip
+                // the record rather than risk covering a backgrounded activity.
+                boolean paused = true;
+                for (String name : new String[]{"paused", "isPaused", "mPaused"}) {
+                    try {
+                        java.lang.reflect.Field flag = record.getClass().getDeclaredField(name);
+                        flag.setAccessible(true);
+                        paused = flag.getBoolean(record);
+                        break;
+                    } catch (NoSuchFieldException ignored) { }
+                }
+                if (paused) continue;
+                Activity host = (Activity) value;
+                if (host.isFinishing() || host.isDestroyed()) continue;
+                if (host instanceof LogActivity || host instanceof GoogleAuthActivity) continue;
+                event("late-attach", host.getClass().getName());
+                attach(host);
+                return;
+            }
+            reportLateAttach("no-resumed-host records="+records);
+        } catch (Throwable failure) {
+            // Hidden APIs can shift between releases; the lifecycle callbacks still cover later resumes.
+            reportLateAttach("error:"+failure.getClass().getSimpleName()+":"+String.valueOf(failure.getMessage()));
+        }
+    }
+    /** One-shot diagnostic for the late-attach scan; retries would otherwise spam the event log. */
+    private static synchronized void reportLateAttach(String detail) {
+        if (pad != null || lateAttachReported) return;
+        lateAttachReported = true;
+        event("late-attach-scan", detail);
+    }
     static Pad panelFor(Activity owner) { return pad != null && pad.activity == owner ? pad : null; }
     /** Both Automation entry points and the on-map card use the foreground panel's window. */
     static void openSniper(Activity owner) {
@@ -2214,7 +2284,7 @@ public final class Control {
             synchronized(logLock){pruneLogs(new File(app.getFilesDir(),"pgrazor-logs"),logFile,6);}
             pruneLogs(destination,null,6);
             event("log-recovery","Recent run tails saved; retaining six log segments and six diagnostic tails");
-        }catch(IOException|RuntimeException error){event("log-recovery-error",error.toString());}
+        }catch(Exception error){event("log-recovery-error",error.toString());}
       }
     }
     public static File currentLog() { return logFile; }
