@@ -22,7 +22,9 @@ Autoball skips both rules. Turn it off to use your saved thresholds again. With 
 
 ## Can I cap how much it catches in a day?
 
-Turn on the auto on and off triggers and set catch, encounter or PokéStop limits. Catching pauses at a limit and resumes once the count falls below your on value. The counts come from the game, so they include raids, research and other devices, and they refresh about once a minute, which means catching can run slightly past a limit. You set the numbers since PGRazor cannot read the game caps.
+Use **Daily Catch Limit** and **Daily Spin Limit** under **Daily limits** in the Autopilot settings. Both are off by default; the defaults are 4,800 catches and 2,400 spins per day, and you can set any amount. They count only successful Autopilot catches and spins — manual catching and spinning are not counted and stay allowed — and reset at local midnight. When a limit is reached, that action pauses until the next day; the other action keeps running.
+
+The auto on and off triggers work differently: they pause catching or spinning based on counts from the game, which include raids, research and other devices, and they resume automatically when the count drops. The counts refresh about once a minute, which means catching can run slightly past a limit. You set the numbers since PGRazor cannot read the game caps.
 
 ## What does Catch speed change?
 
