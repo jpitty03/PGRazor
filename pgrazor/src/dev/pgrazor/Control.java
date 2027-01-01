@@ -2268,7 +2268,7 @@ public final class Control {
             synchronized(logLock){pruneLogs(new File(app.getFilesDir(),"pgrazor-logs"),logFile,6);}
             pruneLogs(destination,null,6);
             event("log-recovery","Recent run tails saved; retaining six log segments and six diagnostic tails");
-        }catch(IOException|RuntimeException error){event("log-recovery-error",error.toString());}
+        }catch(Exception error){event("log-recovery-error",error.toString());}
       }
     }
     public static File currentLog() { return logFile; }
