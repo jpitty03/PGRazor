@@ -864,6 +864,62 @@ bool real_is_battle_active() {
     return unbox_val<bool>(call_obj(session.lobby_ui.get(),"get_BattleStarted",0));
 }
 
+RaidRejoin real_poll_battle_rejoin(bool already_sent) {
+    if (!session.target.raid_seed) return RaidRejoin::Hidden;
+    auto lobby_open = [](const Root& lobby) {
+        return lobby && unity_obj_alive(lobby.get()) &&
+               unbox_val<bool>(call_obj(lobby.get(), "get_IsOpen", 0));
+    };
+    if (!lobby_open(session.lobby_ui)) {
+        Root reopened = find_live_unity_object(resolve_raid_class("RaidLobbyGuiController"), true);
+        if (!reopened) return RaidRejoin::Hidden;
+        session.lobby_ui = std::move(reopened);
+    }
+
+    void* lobby = session.lobby_ui.get();
+    void* lobby_k = obj_klass(lobby);
+    Root ctrl(read_field_val<void*>(lobby, require_map_field(lobby_k, "emzd",
+        "Niantic.Holoholo.Gym.IGymRootController", 0x328)));
+    if (!gym_ctrl_matches_target(ctrl.get())) return RaidRejoin::Hidden;
+    Root details(read_field_val<void*>(lobby, require_map_field(lobby_k, "enbl",
+        "Holoholo.Rpc.RaidDetailsContainer", 0x4e0)));
+    if (!details || !unbox_val<bool>(call_obj(details.get(), "get_HasValidInfo", 0)) ||
+        unbox_val<int64_t>(call_obj(details.get(), "get_RaidSeed", 0)) != session.target.raid_seed ||
+        unbox_val<bool>(call_obj(details.get(), "get_RaidComplete", 0))) {
+        return RaidRejoin::Hidden;
+    }
+
+    Root prep(read_field_val<void*>(lobby, require_map_field(lobby_k, "enay",
+        "Niantic.Holoholo.Raid.RaidBattlePrepUiController", 0x490)));
+    if (!lobby_open(prep)) return RaidRejoin::Hidden;
+
+    // Only the selected party's Rejoin button submits that party to the current battle.
+    void* panel_k = resolve_class("Niantic.Holoholo.Gym", "BattlePrepPartyPanel");
+    void* components = require_map_method(resolve_class("UnityEngine", "Component"),
+        "GetComponentsInChildren", 2, "UnityEngine.Component[]", "System.Type", "System.Boolean");
+    Root panel_type = type_object_of(panel_k);
+    bool include_inactive = false;
+    void* args[] = {panel_type.get(), &include_inactive};
+    Root panels(invoke_method(components, prep.get(), args));
+    if (!panels) return RaidRejoin::Hidden;
+    const auto selected = unbox_val<int32_t>(call_obj(prep.get(), "get_CurrentBattlePartyNumber", 0));
+    const auto count = fn<size_t (*)(void*)>(exp_sym("array_length"))(panels.get());
+    void* button_field = require_map_field(panel_k, "rejoinButton", "UnityEngine.UI.Button", 0xf8);
+    for (size_t i = 0; i < count; ++i) {
+        Root panel(reinterpret_cast<void**>(static_cast<char*>(panels.get()) + 32)[i]);
+        if (!panel || !unity_obj_alive(panel.get()) ||
+            unbox_val<int32_t>(call_obj(panel.get(), "get_CurrentPartyNumber", 0)) != selected) continue;
+        Root button(read_field_val<void*>(panel.get(), button_field));
+        if (!button || !unity_obj_alive(button.get()) ||
+            !unbox_val<bool>(call_obj(button.get(), "get_isActiveAndEnabled", 0))) continue;
+        if (already_sent || !unbox_val<bool>(call_obj(button.get(), "IsInteractable", 0)))
+            return RaidRejoin::Visible;
+        call_obj(button.get(), "Press", 0);
+        return RaidRejoin::Pressed;
+    }
+    return RaidRejoin::Hidden;
+}
+
 // Observe only. A lobby's BattleStarted flag can outlive the lobby itself.
 // A replaced screen, an unrelated gym or incomplete data must not trigger a retry or a loss.
 bool real_target_approach_open() {
@@ -918,16 +974,41 @@ bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
             try { call_obj(gui, "Close", 0); } catch (...) {}
         }
         return true;
-    } else if (raw_status == quit_val || raw_status == error_val) {
-        // Neither result confirms a loss. Leave the screen available for the bonus encounter.
-        out_battle_status = raw_status == quit_val ? pgr_auto_raid::BATTLE_STATUS_QUIT
-                                                  : pgr_auto_raid::BATTLE_STATUS_ERROR;
-        return true;
-    } else if (raw_status == defeat_val) {
-        out_battle_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
-        if (gui_state == 2) {
-            try { call_obj(gui, "Close", 0); } catch (...) {}
+    } else if (raw_status == quit_val || raw_status == defeat_val) {
+        // A party wipe can report Quit while the game's defeat panel offers an OK button.
+        // Let the panel finish opening before distinguishing it from a generic Quit result.
+        out_battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
+        if (gui_state != 2) return true;
+        Root panel(read_field_val<void*>(gui, require_map_field(gui_k, "defeatScreenRoot",
+            "UnityEngine.GameObject", 0x280)));
+        Root message(read_field_val<void*>(gui, require_map_field(gui_k, "defeatMessageObject",
+            "UnityEngine.GameObject", 0x288)));
+        const auto active = [](const Root& object) {
+            return object && unity_obj_alive(object.get()) &&
+                   unbox_val<bool>(call_obj(object.get(), "get_activeInHierarchy", 0));
+        };
+        if (active(panel) && active(message)) {
+            Root ctrl(read_field_val<void*>(gui, require_map_field(gui_k, "enjb",
+                "Niantic.Holoholo.Gym.IGymRootController", 0x140)));
+            if (gym_ctrl_matches_target(ctrl.get())) {
+                out_battle_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+                Root button_type = type_object_of(resolve_class("UnityEngine.UI", "Button"));
+                bool include_inactive = false;
+                void* args[] = {button_type.get(), &include_inactive};
+                Root ok(call_obj(panel.get(), "GetComponentInChildren", 2, args));
+                if (ok && unity_obj_alive(ok.get()) &&
+                    unbox_val<bool>(call_obj(ok.get(), "get_isActiveAndEnabled", 0)) &&
+                    unbox_val<bool>(call_obj(ok.get(), "IsInteractable", 0))) {
+                    call_obj(ok.get(), "Press", 0);
+                }
+                return true;
+            }
         }
+        out_battle_status = raw_status == quit_val ? pgr_auto_raid::BATTLE_STATUS_QUIT
+                                                  : pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+        return true;
+    } else if (raw_status == error_val) {
+        out_battle_status = pgr_auto_raid::BATTLE_STATUS_ERROR;
         return true;
     } else {
         out_battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
