@@ -43,7 +43,24 @@ public final class RootedEntry {
         trace(traceFile, "startInternal enter; gameLoader=" + gameLoader);
         GameDelegate parent = new GameDelegate();
         if (gameLoader != null) parent.accept(gameLoader);
-        ClassLoader runtime = new dalvik.system.InMemoryDexClassLoader(ByteBuffer.wrap(dex), parent);
+        ClassLoader runtime = null;
+        String libDir = System.getProperty("pgrazor.gameNativeLibDir");
+        if (libDir != null && libDir.length() > 0) {
+            // Translated runtimes (MuMu): an InMemoryDexClassLoader has no library path, so its
+            // linker namespace expects the host architecture and System.load of the ARM64 gameplay
+            // core fails with "is for EM_AARCH64 (183) instead of EM_X86_64 (62)". Create the
+            // module loader as a DexClassLoader whose namespace carries the game's native library
+            // directory instead, so ARM64 libraries load inside it.
+            try {
+                File dexFile = new File(directory, "runtime-" + android.os.Process.myPid() + ".dex");
+                try (FileOutputStream out = new FileOutputStream(dexFile)) { out.write(dex); }
+                runtime = new dalvik.system.DexClassLoader(dexFile.getAbsolutePath(), null, libDir, parent);
+                trace(traceFile, "namespace loader created; libDir=" + libDir);
+            } catch (Throwable error) {
+                trace(traceFile, "DexClassLoader failed (" + error + "); falling back to in-memory");
+            }
+        }
+        if (runtime == null) runtime = new dalvik.system.InMemoryDexClassLoader(ByteBuffer.wrap(dex), parent);
         trace(traceFile, "runtime loader created: " + runtime);
         Class<?> root = Class.forName("dev.pgrazor.RootedRuntime", true, runtime);
         trace(traceFile, "RootedRuntime resolved: " + root);

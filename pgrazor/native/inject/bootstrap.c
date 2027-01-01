@@ -21,6 +21,16 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <signal.h>
+#include <time.h>
+#include <ucontext.h>
+
+#if defined(__x86_64__)
+#  ifndef REG_RIP
+#    define REG_RIP 16
+#    define REG_RSP 15
+#  endif
+#endif
 
 static PgrazorInjectConfig g_config;
 static PgrazorInjectReport g_report;
@@ -120,15 +130,42 @@ static void blog(const char *fmt, ...) {
 static void *elf_lookup_mapped(const char *lib_fragment, const char *symname) {
     FILE *maps = fopen("/proc/self/maps", "re");
     char line[512];
-    uintptr_t base = 0;
+    /* Collect every mapping whose path matches. On MuMu the same system library can be
+       mapped twice: the native x86_64 image (executable) and the ARM translation copy
+       under /system/lib64/<abi>/nb/ (read-only data -- the translator executes it via
+       fault-driven interpretation, so calling into it while a ptracer swallows the
+       SIGSEGV stops fails). Prefer the file that owns an r-xp mapping; base = its
+       lowest mapping (the ELF header at file offset 0). */
+    struct { uintptr_t start; int exec; char path[240]; } entries[64];
+    size_t n = 0;
     while (maps && fgets(line, sizeof(line), maps)) {
         if (!strstr(line, lib_fragment)) continue;
+        char *path = strchr(line, '/');
+        if (!path || n >= 64) continue;
         uintptr_t start = (uintptr_t)strtoull(line, NULL, 16);
-        if (!base || start < base) base = start;
+        /* perms is the second field; an 'x' there marks an executable segment */
+        char *first_space = strchr(line, ' ');
+        int exec = (first_space && strchr(first_space, 'x')) ? 1 : 0;
+        entries[n].start = start;
+        entries[n].exec = exec;
+        snprintf(entries[n].path, sizeof(entries[n].path), "%s", path);
+        n++;
     }
     if (maps) fclose(maps);
-    if (!base) { blog("elf_lookup: %s not mapped\n", lib_fragment); return NULL; }
-    blog("elf_lookup: %s base=%lx\n", lib_fragment, (unsigned long)base);
+    if (!n) { blog("elf_lookup: %s not mapped\n", lib_fragment); return NULL; }
+    uintptr_t base = 0;
+    for (size_t i = 0; i < n && !base; i++) {
+        if (!entries[i].exec) continue;
+        for (size_t j = 0; j < n; j++)
+            if (strcmp(entries[j].path, entries[i].path) == 0 &&
+                (!base || entries[j].start < base))
+                base = entries[j].start;
+    }
+    if (!base) {
+        for (size_t i = 0; i < n; i++)
+            if (!base || entries[i].start < base) base = entries[i].start;
+    }
+    blog("elf_lookup: %s base=%lx (%zu mappings)\n", lib_fragment, (unsigned long)base, n);
 
     const Elf64_Ehdr *eh = (const Elf64_Ehdr *)base;
     if (eh->e_ident[EI_MAG0] != ELFMAG0 || eh->e_ident[EI_MAG1] != ELFMAG1 ||
@@ -194,6 +231,42 @@ static void *elf_lookup_mapped(const char *lib_fragment, const char *symname) {
     }
     blog("elf_lookup: %s not found after %u syms\n", symname, scanned);
     return NULL;
+}
+
+/* Resolve the process's JavaVM. JNI_GetCreatedJavaVMs lives in libandroid_runtime.so on
+   modern Android (verified against the device image -- libjavacore.so does NOT export
+   it), so the candidate list leads with that. For each candidate: try the linker first,
+   and when the borrowed call's namespace refuses (clns rejects APEX and some system
+   paths), fall back to parsing the already-mapped ELF image in memory -- no linker
+   involved. Returns NULL when no JVM is found. */
+static JavaVM *resolve_java_vm(void) {
+    typedef int (*get_vms_t)(JavaVM **, jsize, jsize *);
+    static const char *const k_jni_libs[] = {
+        "libandroid_runtime.so", /* JNI_GetCreatedJavaVMs, ART runtime JNI glue */
+        "libjavacore.so",        /* exported it on some older releases */
+        "libopenjdk.so",
+    };
+    get_vms_t get_vms = NULL;
+    for (size_t li = 0; li < sizeof(k_jni_libs) / sizeof(k_jni_libs[0]) && !get_vms; li++) {
+        const char *soname = k_jni_libs[li];
+        void *handle = dlopen(soname, RTLD_NOW | RTLD_LOCAL);
+        blog("dlopen %s -> %p err=%s\n", soname, handle, handle ? "-" : dlerror());
+        if (handle) get_vms = (get_vms_t)(uintptr_t)dlsym(handle, "JNI_GetCreatedJavaVMs");
+        if (!get_vms) {
+            void *sym = elf_lookup_mapped(soname, "JNI_GetCreatedJavaVMs");
+            blog("elf_lookup %s JNI_GetCreatedJavaVMs -> %p\n", soname, sym);
+            if (sym) get_vms = (get_vms_t)(uintptr_t)sym;
+        }
+    }
+    /* The device's libart implementation stores *vm_count unconditionally (verified in
+       disassembly: str w8,[x2] with no null check) -- passing NULL segfaults the game.
+       Always hand it a real jsize. */
+    JavaVM *vm = NULL;
+    jsize vm_count = 0;
+    int vms_rc = get_vms ? get_vms(&vm, 1, &vm_count) : -1;
+    blog("get_vms rc=%d vm=%p count=%d\n", vms_rc, (void *)(uintptr_t)vm, vm_count);
+    if (!get_vms || vms_rc != JNI_OK || !vm) return NULL;
+    return vm;
 }
 
 /* Turn a pending Java exception into log lines: exception class, toString() and the top
@@ -280,47 +353,47 @@ static jobject loader_of_app(JNIEnv *env, const char *tag, jobject app) {
     return loader;
 }
 
+static void pgrazor_install_crash_handlers(void);
+static void pgrazor_crash_handler(int sig, siginfo_t *si, void *uc);
+
 static void bootstrap_thread(void *unused) {
     (void)unused;
+    /* The thread inherits the creator's signal mask -- and the creator here is the
+       game's main thread borrowed by the injector, whose mask the game controls. If
+       SIGSEGV is blocked there, our own fault would sit pending instead of reaching
+       the catcher (and the process would die from something else entirely). Unblock
+       the synchronous signals so the handler definitely runs on this thread. */
+    sigset_t sync;
+    sigemptyset(&sync);
+    sigaddset(&sync, SIGSEGV);
+    sigaddset(&sync, SIGBUS);
+    sigaddset(&sync, SIGILL);
+    sigaddset(&sync, SIGFPE);
+    pthread_sigmask(SIG_UNBLOCK, &sync, NULL);
+
+    pgrazor_install_crash_handlers();
     blog("thread start: dex_path=\"%s\" payload_path=\"%s\" data_dir=\"%s\"\n",
          g_dex_path, g_payload_path, g_data_dir);
     JNIEnv *env = NULL;
-    JavaVM *vm = NULL;
-    typedef int (*get_vms_t)(JavaVM **, jsize, jsize *);
-    /* Resolve JNI_GetCreatedJavaVMs. It lives in libandroid_runtime.so on modern Android
-       (verified against the device image -- libjavacore.so does NOT export it), so the
-       candidate list leads with that. For each candidate: try the linker first, and when
-       the borrowed call's namespace refuses (clns rejects APEX and some system paths),
-       fall back to parsing the already-mapped ELF image in memory -- no linker involved. */
-    static const char *const k_jni_libs[] = {
-        "libandroid_runtime.so", /* JNI_GetCreatedJavaVMs, ART runtime JNI glue */
-        "libjavacore.so",        /* exported it on some older releases */
-        "libopenjdk.so",
-    };
-    get_vms_t get_vms = NULL;
-    for (size_t li = 0; li < sizeof(k_jni_libs) / sizeof(k_jni_libs[0]) && !get_vms; li++) {
-        const char *soname = k_jni_libs[li];
-        void *handle = dlopen(soname, RTLD_NOW | RTLD_LOCAL);
-        blog("dlopen %s -> %p err=%s\n", soname, handle, handle ? "-" : dlerror());
-        if (handle) get_vms = (get_vms_t)(uintptr_t)dlsym(handle, "JNI_GetCreatedJavaVMs");
-        if (!get_vms) {
-            void *sym = elf_lookup_mapped(soname, "JNI_GetCreatedJavaVMs");
-            blog("elf_lookup %s JNI_GetCreatedJavaVMs -> %p\n", soname, sym);
-            if (sym) get_vms = (get_vms_t)(uintptr_t)sym;
-        }
-    }
-    /* The device's libart implementation stores *vm_count unconditionally (verified in
-       disassembly: str w8,[x2] with no null check) -- passing NULL segfaults the game.
-       Always hand it a real jsize. */
-    jsize vm_count = 0;
-    int vms_rc = get_vms ? get_vms(&vm, 1, &vm_count) : -1;
-    blog("get_vms rc=%d vm=%p count=%d\n", vms_rc, (void *)(uintptr_t)vm, vm_count);
-    if (!get_vms || vms_rc != JNI_OK || !vm) {
+    JavaVM *vm = resolve_java_vm();
+    if (!vm) {
         g_report.jvm_found = 0;
         snprintf(g_report.detail, sizeof(g_report.detail), "no JVM in process");
         return;
     }
     g_report.jvm_found = 1;
+    /* The game (or a translation layer like MuMu's) can reinstall its own SIGSEGV
+       handler after ours; if that happens the catcher below never runs. Re-check
+       and reinstall right before the JNI calls, where faults were seen to land. */
+    {
+        struct sigaction cur;
+        memset(&cur, 0, sizeof(cur));
+        sigaction(SIGSEGV, NULL, &cur);
+        if (cur.sa_sigaction != pgrazor_crash_handler) {
+            blog("pre-attach: handler overwritten; reinstalling\n");
+            pgrazor_install_crash_handlers();
+        }
+    }
     blog("vm resolved; attaching...\n");
     if ((*vm)->AttachCurrentThread(vm, (JNIEnv **)&env, NULL) != JNI_OK || !env) {
         blog("AttachCurrentThread failed\n");
@@ -406,12 +479,57 @@ static void bootstrap_thread(void *unused) {
     jbyteArray payload_array = to_byte_array(env, payload, payload_size);
     free(dex); free(payload);
 
+    /* MuMu and other translated emulators: the injected loader's linker namespace must permit
+       the game's architectures too, or System.load of the ARM64 gameplay core fails with
+       "is for EM_AARCH64 (183) instead of EM_X86_64 (62)". Reuse the game's native library
+       directory as this loader's library search path so its namespace matches the game's. */
+    jstring game_lib_dirs = NULL;
+    if (!application && thread_cls) {
+        /* Stage 1 found no Application yet; re-resolve it for the library-dir lookup. */
+        jmethodID cur_app2 = (*env)->GetStaticMethodID(env, thread_cls, "currentApplication",
+                                   "()Landroid/app/Application;");
+        application = cur_app2 ? (*env)->CallStaticObjectMethod(env, thread_cls, cur_app2) : NULL;
+        if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
+    }
+    if (application) {
+        jclass app_cls = (*env)->GetObjectClass(env, application);
+        jmethodID info_mid = app_cls ? (*env)->GetMethodID(env, app_cls, "getApplicationInfo",
+                             "()Landroid/content/pm/ApplicationInfo;") : NULL;
+        jobject app_info = info_mid ? (*env)->CallObjectMethod(env, application, info_mid) : NULL;
+        if (app_info) {
+            jclass info_cls = (*env)->GetObjectClass(env, app_info);
+            jfieldID libfld = info_cls ? (*env)->GetFieldID(env, info_cls, "nativeLibraryDir",
+                                   "Ljava/lang/String;") : NULL;
+            if (libfld) game_lib_dirs = (jstring)(*env)->GetObjectField(env, app_info, libfld);
+        }
+        if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
+        if (app_info) (*env)->DeleteLocalRef(env, app_info);
+        if (app_cls) (*env)->DeleteLocalRef(env, app_cls);
+    }
+    {
+        const char *libs = game_lib_dirs ? (*env)->GetStringUTFChars(env, game_lib_dirs, NULL) : NULL;
+        blog("game nativeLibraryDir for loader namespace: %s\n", libs ? libs : "(null)");
+        /* Publish it for RootedEntry: the module's own class loader must be created with this
+         * directory as its namespace, or MuMu's linker rejects the ARM64 gameplay core even
+         * though the DexClassLoader above carries it. */
+        if (libs) {
+            jclass sys_cls = (*env)->FindClass(env, "java/lang/System");
+            jmethodID sp_mid = sys_cls ? (*env)->GetStaticMethodID(env, sys_cls, "setProperty",
+                                  "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") : NULL;
+            if (sp_mid) (*env)->CallStaticObjectMethod(env, sys_cls, sp_mid,
+                                  (*env)->NewStringUTF(env, "pgrazor.gameNativeLibDir"),
+                                  (*env)->NewStringUTF(env, libs));
+            if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); }
+            if (sys_cls) (*env)->DeleteLocalRef(env, sys_cls);
+        }
+        if (libs) (*env)->ReleaseStringUTFChars(env, game_lib_dirs, libs);
+    }
     jclass class_loader_cls = (*env)->FindClass(env, "dalvik/system/DexClassLoader");
     jmethodID ctor = class_loader_cls ? (*env)->GetMethodID(env, class_loader_cls, "<init>",
         "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V") : NULL;
     /* NewObjectV takes a va_list on Android; NewObject is the variadic one. */
     jobject dex_loader = ctor ? (*env)->NewObject(env, class_loader_cls, ctor,
-        (*env)->NewStringUTF(env, g_dex_path), NULL, NULL, game_loader) : NULL;
+        (*env)->NewStringUTF(env, g_dex_path), NULL, game_lib_dirs, game_loader) : NULL;
     if ((*env)->ExceptionCheck(env)) dump_exception(env, "DexClassLoader ctor");
     blog("dex_loader=%p err=%s\n", dex_loader, dex_loader ? "-" : "ctor/newobject failed");
     if (!dex_loader) {
@@ -456,6 +574,89 @@ static void bootstrap_thread(void *unused) {
     snprintf(g_report.detail, sizeof(g_report.detail), "java bootstrap invoked");
 }
 
+/* Diagnostic crash catcher. The bootstrap thread is the only place a fault can be
+   observed with the exact fault address, pc and sp -- the game's own crash handler
+   tends to die with it. Logs one line (gated behind the same debug marker as the
+   rest of the bootstrap log) and then chains to whatever handler the game had
+   installed, so non-bootstrap faults keep behaving exactly as before. */
+static struct sigaction g_prev_segv;
+static struct sigaction g_prev_bus;
+
+static void pgrazor_crash_log(const char *line, size_t len) {
+    if (!logging_enabled() || len <= 0) return;
+    char path[600];
+    const char *base = g_data_dir[0] ? g_data_dir : "/data/data/com.nianticlabs.pokemongo";
+    snprintf(path, sizeof(path), "%s/cache/pgrazor-bootstrap.log", base);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd >= 0) {
+        ssize_t written = write(fd, line, len);
+        (void)written;
+        close(fd);
+    }
+}
+
+static void pgrazor_crash_handler(int sig, siginfo_t *si, void *uc) {
+    /* Raw marker first: if anything below this crashes (bad ucontext access, vsnprintf
+       on a dead stack, ...), we still have proof the handler ran at all. */
+    {
+        char raw[80];
+        int n = snprintf(raw, sizeof(raw), "CRASH-ENTER sig=%d code=%d addr=%p\n",
+                         sig, si ? si->si_code : -1, si ? si->si_addr : NULL);
+        if (n > 0) pgrazor_crash_log(raw, (size_t)n);
+    }
+    ucontext_t *ctx = (ucontext_t *)uc;
+    uintptr_t pc = 0, sp = 0;
+#if defined(__x86_64__)
+    pc = (uintptr_t)ctx->uc_mcontext.gregs[REG_RIP];
+    sp = (uintptr_t)ctx->uc_mcontext.gregs[REG_RSP];
+#elif defined(__aarch64__)
+    pc = (uintptr_t)ctx->uc_mcontext.pc;
+    sp = (uintptr_t)ctx->uc_mcontext.sp;
+#endif
+    char line[512];
+    int len = snprintf(line, sizeof(line), "CRASH sig=%d fault_addr=%p pc=%p sp=%p\n",
+                       sig, si ? si->si_addr : NULL, (void *)pc, (void *)sp);
+    pgrazor_crash_log(line, (size_t)len);
+
+    struct sigaction *prev = (sig == SIGSEGV) ? &g_prev_segv : &g_prev_bus;
+    if (prev->sa_flags & SA_SIGINFO) {
+        if (prev->sa_sigaction) prev->sa_sigaction(sig, si, uc);
+        return;
+    }
+    if (prev->sa_handler == SIG_DFL) {
+        signal(sig, SIG_DFL);
+        raise(sig);
+        return;
+    }
+    if (prev->sa_handler != SIG_IGN) prev->sa_handler(sig);
+}
+
+static int g_crash_handlers_installed = 0;
+
+static void pgrazor_install_crash_handlers(void) {
+    /* An alternate stack so a stack-overflow fault still has somewhere to run the
+       handler -- otherwise the catcher dies exactly where the crash was. The altstack
+       is per-thread, so every thread that calls this gets one; the sigaction itself is
+       process-wide and installs only once, so the chain target can never end up being
+       our own handler recursing through itself. */
+    static char crash_stack[16384];
+    stack_t ss;
+    ss.ss_sp = crash_stack;
+    ss.ss_size = sizeof(crash_stack);
+    ss.ss_flags = 0;
+    sigaltstack(&ss, NULL);
+    if (g_crash_handlers_installed) {
+        return;
+    }
+    g_crash_handlers_installed = 1;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = pgrazor_crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigaction(SIGSEGV, &sa, &g_prev_segv);
+    sigaction(SIGBUS, &sa, &g_prev_bus);
+}
+
 static void *bootstrap_thread_main(void *unused) {
     bootstrap_thread(unused);
     return NULL;
@@ -482,11 +683,18 @@ int pgrazor_inject_bootstrap(const PgrazorInjectConfig *config, PgrazorInjectRep
     g_report.pid = config->pid;
     g_report.page_size = config->page_size;
     g_report.status = 0;
+    /* Install the crash catcher from the borrowed call itself, i.e. on the game's main
+       thread: sigaction is process-wide, but sigaltstack is per-thread, so doing it here
+       also gives the main thread an alternate stack for any fault it takes right after
+       the call hands control back. */
+    pgrazor_install_crash_handlers();
     pthread_t thread;
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
     pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-    pthread_attr_setstacksize(&attributes, 1024 * 1024);
+    /* 4 MiB, not 1: the ART attach path can run class init and JIT work, and on
+       x86_64 emulators a 1 MiB stack overflows inside AttachCurrentThread. */
+    pthread_attr_setstacksize(&attributes, 4 * 1024 * 1024);
     if (pthread_create(&thread, &attributes, bootstrap_thread_main, NULL)) {
         g_report.status = 1;
         snprintf(g_report.detail, sizeof(g_report.detail), "thread spawn failed");
