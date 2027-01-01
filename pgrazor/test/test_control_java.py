@@ -270,6 +270,9 @@ public final class SmartCatchSettings {
  static String vgpHeldStatus(){return "";}
  static String vgpHeldStatus(int wanted){return "";}
  static int vgpHeldLanes(){return 0;}
+ static int dailyHeldLanes(){return 0;}
+ static String dailyHeldStatus(int wanted){return "";}
+ static void recordVgpResult(String action,boolean success){}
  public static void read(java.util.Properties p){prefs.read(p);triggers.read(p);}
  public static void write(java.util.Properties p){prefs.write(p);triggers.write(p);}
 }''',

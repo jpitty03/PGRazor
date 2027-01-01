@@ -16,6 +16,7 @@ public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
     private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
+    private static final DailyLimitPreferences dailyLimits=new DailyLimitPreferences();
     /** Auto on/off state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
@@ -29,11 +30,11 @@ public final class SmartCatchSettings {
     private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry","Off",
         preferences::berries,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
     public static void init(Context context) {}
-    public static void read(Properties p){preferences.read(p);triggers.read(p);}
-    public static void write(Properties p){preferences.write(p);triggers.write(p);}
+    public static void read(Properties p){preferences.read(p);triggers.read(p);dailyLimits.read(p);}
+    public static void write(Properties p){preferences.write(p);triggers.write(p);dailyLimits.write(p);}
     public static String config(){return preferences.config();}
     /** Gym-disc spinning follows VGP's actual run/cooldown gate, not catch availability. */
-    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&(vgpHeldLanes()&VgpTriggerPreferences.LANE_SPIN)==0;}
+    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&(vgpHeldLanes()&VgpTriggerPreferences.LANE_SPIN)==0&&(dailyHeldLanes()&DailyLimitPreferences.LANE_SPIN)==0;}
     public static String normalizeSpecies(String value){return SmartCatchPreferences.normalizeSpecies(value);}
     static int speed(){return preferences.speed();}
     static boolean shinyOnly(){return preferences.shinyOnly();}
@@ -99,6 +100,37 @@ public final class SmartCatchSettings {
         if(status.isEmpty()||running==0)return status;
         String reason=status.startsWith("Paused: ")?status.substring(8):status;
         return (running==VgpTriggerPreferences.LANE_SPIN?"Spinning only: ":"Catching only: ")+reason;
+    }
+    /** Resets today's daily-limit counters at local midnight; unknown location keeps the last day's counts. */
+    private static void rolloverDaily(){
+        String day=DailyProgress.localDay(Control.currentLatitude(),Control.currentLongitude(),System.currentTimeMillis());
+        if(!day.isEmpty()&&dailyLimits.rollover(day))persist();
+    }
+    /** The VGP+ lanes (vgpOptions bits 1 and 2) a daily catch or spin limit holds now; 0 when none. */
+    static int dailyHeldLanes(){rolloverDaily();return dailyLimits.heldLanes();}
+    /** The VGP status while a daily limit holds a lane, otherwise empty. */
+    static String dailyHeldStatus(int wanted){rolloverDaily();return dailyLimits.heldStatus(wanted);}
+    /** Counts one successful Autopilot catch or spin against its daily limit. Manual actions never arrive here. */
+    static void recordVgpResult(String action,boolean success){
+        if(!success)return;
+        rolloverDaily();
+        if("catch".equals(action)){
+            if(dailyLimits.recordCatch())Control.event("daily-limit","Daily catch limit reached ("+dailyLimits.catches()+" of "+dailyLimits.catchLimit()+" catches today) — Autopilot catching paused until tomorrow");
+            persist();
+        }else if("spin".equals(action)){
+            if(dailyLimits.recordSpin())Control.event("daily-limit","Daily spin limit reached ("+dailyLimits.spins()+" of "+dailyLimits.spinLimit()+" spins today) — Autopilot spinning paused until tomorrow");
+            persist();
+        }
+    }
+    private static void setDailyLimit(String suffix,Object value){
+        if(!dailyLimits.set(suffix,String.valueOf(value)))return;
+        persist();
+    }
+    private static void setDailyLimitNumber(String suffix,String raw){
+        int n;
+        try{n=Integer.parseInt(raw.trim());}catch(NumberFormatException e){throw new IllegalArgumentException("Enter a whole number from 1 to "+DailyLimitPreferences.MAX+".");}
+        if(n<1||n>DailyLimitPreferences.MAX)throw new IllegalArgumentException("Enter a whole number from 1 to "+DailyLimitPreferences.MAX+".");
+        setDailyLimit(suffix,n);
     }
     private static String formatCovered(long coveredMs){
         if(coveredMs>=SessionStatsHistory.DAY_MS)return (coveredMs/SessionStatsHistory.DAY_MS)+" d";
@@ -213,9 +245,31 @@ public final class SmartCatchSettings {
         }
         showLimits.run();
         triggerOptions.addView(triggerNow);
+        options.addView(SettingsUi.sectionLabel(ui,"Daily limits"));
+        TextView dailyHelp=new TextView(ui);dailyHelp.setText("Counts only successful Autopilot catches and spins and resets at local midnight. Manual catching and spinning are not counted and stay allowed. Power Spots are not limited.");options.addView(dailyHelp);
+        CheckBox dailyCatch=new CheckBox(ui);dailyCatch.setText("Daily Catch Limit");dailyCatch.setChecked(dailyLimits.catchEnabled());options.addView(dailyCatch);
+        final Runnable[] showDailyRef=new Runnable[1];
+        TextView dailyCatchLimit=number(activity,options,"Daily catch limit (1–"+DailyLimitPreferences.MAX+")",dailyLimits::catchLimit,value->setDailyLimitNumber("Catch",value),()->showDailyRef[0].run());
+        CheckBox dailySpin=new CheckBox(ui);dailySpin.setText("Daily Spin Limit");dailySpin.setChecked(dailyLimits.spinEnabled());options.addView(dailySpin);
+        TextView dailySpinLimit=number(activity,options,"Daily spin limit (1–"+DailyLimitPreferences.MAX+")",dailyLimits::spinLimit,value->setDailyLimitNumber("Spin",value),()->showDailyRef[0].run());
+        TextView dailyNow=new TextView(ui);options.addView(dailyNow);
+        Runnable showDaily=()->{
+            dailyCatch.setChecked(dailyLimits.catchEnabled());
+            dailySpin.setChecked(dailyLimits.spinEnabled());
+            dailyCatchLimit.setText("Daily catch limit: "+dailyLimits.catchLimit());
+            dailySpinLimit.setText("Daily spin limit: "+dailyLimits.spinLimit());
+            dailyCatchLimit.setVisibility(dailyLimits.catchEnabled()?android.view.View.VISIBLE:android.view.View.GONE);
+            dailySpinLimit.setVisibility(dailyLimits.spinEnabled()?android.view.View.VISIBLE:android.view.View.GONE);
+            String next=dailyLimits.describeToday();
+            if(!next.contentEquals(dailyNow.getText()))dailyNow.setText(next);
+        };
+        showDailyRef[0]=showDaily;
+        showDaily.run();
         final long[] lastNowAt={0},lastNowVersion={-1};
         final String[] lastNowKey={""},lastNowText={""};
         Runnable refresh=()->{
+            rolloverDaily();
+            showDaily.run();
             trigger.setChecked(triggers.enabled());
             long nowMs=android.os.SystemClock.elapsedRealtime();long ver=SessionStats.version();String tKey=triggers.key();
             if(!tKey.equals(lastNowKey[0])||ver!=lastNowVersion[0]||nowMs-lastNowAt[0]>=1000||nowMs<lastNowAt[0]){
@@ -252,6 +306,8 @@ public final class SmartCatchSettings {
         afterChange[0]=refresh;
         auto.setOnCheckedChangeListener((v,on)->{if(on!=preferences.autoBall())set("AutoBall",on);refresh.run();});
         trigger.setOnCheckedChangeListener((v,on)->{if(on!=triggers.enabled())setTrigger("Enabled",on);refresh.run();});
+        dailyCatch.setOnCheckedChangeListener((v,on)->{if(on!=dailyLimits.catchEnabled()){setDailyLimit("CatchEnabled",on);refresh.run();}});
+        dailySpin.setOnCheckedChangeListener((v,on)->{if(on!=dailyLimits.spinEnabled()){setDailyLimit("SpinEnabled",on);refresh.run();}});
         for(int i=0;i<VgpTriggerPreferences.METRICS;i++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){final int metric=i,window=w;metricChecks[i][w].setOnCheckedChangeListener((v,on)->{if(on!=triggers.metricEnabled(metric,window))setTrigger(metric,window,"Enabled",on);refresh.run();});}
         refresh.run();return refresh;
     }

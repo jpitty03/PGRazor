@@ -8,6 +8,7 @@
 - **Pinap feeding for guaranteed catches** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses. Thanks to @lostarmadilo.
 - **Scatterbug Pinap feeding** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to every Scatterbug. Thanks to @lostarmadilo.
 - **PokéStop Tours** can import a GPX attachment link copied from Discord. Copy a fresh link if it expires.
+- **Autopilot daily limits** (off by default under **Settings → Autopilot**) pause Autopilot catching or spinning once today's successful Autopilot catches (default 4800) or spins (default 2400) reach the amount you set, resetting at local midnight. Manual catching and spinning are not counted and stay allowed.
 
 ### Improvements & fixes
 
