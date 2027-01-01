@@ -418,8 +418,10 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"2","-1","1000","","5km"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",bad);rejects(v);}
         for(String ok:new String[]{"100","90","80","0"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
-        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoCatchAll",ok);SettingsBackupRules.validate(v);}
-        v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
+        for(String key:new String[]{"shundoCatchAll","shundoUseTransferRules"}){
+            for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put(key,ok);SettingsBackupRules.validate(v);}
+            v=valid();v.getJSONObject("settings").put(key,"1");rejects(v);
+        }
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoIPlateau",ok);SettingsBackupRules.validate(v);}

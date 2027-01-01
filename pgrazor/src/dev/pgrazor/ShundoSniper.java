@@ -109,6 +109,7 @@ public final class ShundoSniper {
     private static int extraMin = DEFAULT_EXTRA_MIN;
     // Catch every match, shiny or not; off means shinies only. Zorua is searched for only while this is on.
     private static boolean catchAll;
+    private static boolean useTransferRules;
     // Empty keeps the original Golden Razz then Razz order. Scoped to Sniper catches only.
     private static String berryOverride = "";
     // Only a Pokémon with a location or special background is caught: a shiny, or with catchAll any match.
@@ -191,6 +192,7 @@ public final class ShundoSniper {
             applyEncounterIdOnly("true".equals(p.getProperty("shundoEncounterIdOnly")));
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
+            useTransferRules = "true".equals(p.getProperty("shundoUseTransferRules"));
             minIv = minIv(p.getProperty("shundoMinIv", catchAll ? "100" : "0"));
             berryOverride = BerryPriority.standardOrEmpty(p.getProperty("shundoBerries", ""));
             extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
@@ -215,6 +217,7 @@ public final class ShundoSniper {
             p.setProperty("shundoMaxKm", String.valueOf(maxKm));
             p.setProperty("shundoMinIv", String.valueOf(minIv));
             p.setProperty("shundoCatchAll", String.valueOf(catchAll));
+            p.setProperty("shundoUseTransferRules", String.valueOf(useTransferRules));
             p.setProperty("shundoBerries", berryOverride);
             p.setProperty("shundoExtraMin", String.valueOf(extraMin));
             p.setProperty("shundoBackgrounds", String.valueOf(backgroundsOnly));
@@ -518,7 +521,8 @@ public final class ShundoSniper {
      * "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>" (native finds that species nearest the point with at least floor percent IV), else
      * "S1|0|0|0|<running>|-1|0" (transport slot 19). keep is -1 for shinies only, else Min IV; bg 1 is backgrounds only. running blocks the player's own taps on map Pokémon,
      * PokéStops and gyms. A walking destination with request zero reserves the spawn for Sniper without
-     * starting an encounter until arrival. Active targets can append |B= followed by the ordered berry IDs.
+     * starting an encounter until arrival. Active targets can append |B= followed by the ordered berry IDs
+     * and a final |T=1 to apply Auto Transfer settings to a successful catch.
      */
     public static String config() {
         synchronized (LOCK) {
@@ -532,7 +536,9 @@ public final class ShundoSniper {
             String targetConfig = selected.spot
                 ? String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", check, selected.dex, selected.lat, selected.lon, send, keep, bg, spotFloor(selected))
                 : "S1|" + check + "|" + selected.encounter + "|" + send + "|1|" + keep + "|" + bg;
-            return check == 0 || berryOverride.isEmpty() ? targetConfig : targetConfig + "|B=" + berryOverride;
+            if (check == 0) return targetConfig;
+            if (!berryOverride.isEmpty()) targetConfig += "|B=" + berryOverride;
+            return useTransferRules ? targetConfig + "|T=1" : targetConfig;
         }
     }
 
@@ -1709,6 +1715,16 @@ public final class ShundoSniper {
         CheckBox allBox = new CheckBox(ui); allBox.setText("Catch non-shiny too (needed for Zorua)");
         synchronized (LOCK) { allBox.setChecked(catchAll); }
         body.addView(allBox);
+        CheckBox transferBox = new CheckBox(ui); transferBox.setText("Use Auto Transfer settings");
+        synchronized (LOCK) { transferBox.setChecked(useTransferRules); }
+        transferBox.setOnCheckedChangeListener((v, checked) -> {
+            synchronized (LOCK) { useTransferRules = checked; }
+            Control.saveSettings();
+        });
+        body.addView(transferBox);
+        TextView transferHelp = new TextView(ui);
+        transferHelp.setText("Requires Auto Transfer. Your rules apply to every new Sniper catch, including shinies. Check your keep settings first.");
+        body.addView(transferHelp);
         BerryPriorityPicker.Source berrySource = new BerryPriorityPicker.Source("Shiny Sniper berries", "Default",
             ShundoSniper::berries, ShundoSniper::selectBerry);
         android.widget.Button berryButton = new android.widget.Button(ui); berryButton.setAllCaps(false);

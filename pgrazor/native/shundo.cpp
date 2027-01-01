@@ -18,9 +18,11 @@
 #include <map>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <time.h>
 #include <unistd.h>
 #include <sys/system_properties.h>
+extern "C" int pgr_map_catch_transfer(void *response,uint64_t tid);
 // Shiny Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
 // own objects: WildMapPokemon.SendEncounterRequest for the encounter, the encounter response the game
 // keeps on the map Pokemon for shiny and IVs, the RPC handler for the berry and MapPokemon.TryCapture
@@ -93,7 +95,7 @@ const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTra
 
 struct Config {
  uint64_t request=0,id=0;int dex=0,keep=-1,floor=100;double lat=0,lon=0;
- bool go=false,running=false,active=false,map=false,bg=false;
+ bool go=false,running=false,active=false,map=false,bg=false,transfer=false;
  shundo_search::BerryOrder berries;
 };
 // "S1|<request>|<encounter id>|<go>|<running>|<keep>|<bg>", or for a spawn a feed lists without an encounter id (a
@@ -107,7 +109,8 @@ struct Config {
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(19,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- s[n]=0;if(!c.berries.extract(s))return {};
+ s[n]=0;const bool transfer=shundo_search::extract_transfer(s);
+ if(!c.berries.extract(s))return {};
  unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1,bg=0,floor=100;double lat=0,lon=0;char tail=0;
  if(std::sscanf(s,"S1|%llu|%llu|%d|%d|%d|%d%c",&request,&id,&go,&running,&keep,&bg,&tail)==6){
   if(!id)request=0;
@@ -117,7 +120,9 @@ Config configured(){
  if((go!=0&&go!=1)||(running!=0&&running!=1)||(bg!=0&&bg!=1)||keep<-1||keep>100)return c;
  c.running=running==1;c.id=id;c.dex=dex;c.lat=lat;c.lon=lon;if(!request)return c;
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- c.request=request;c.keep=keep;c.floor=floor;c.bg=bg==1;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
+ c.request=request;c.keep=keep;c.floor=floor;c.bg=bg==1;c.go=go==1;c.active=active&&ready;c.map=map!=0;
+ c.transfer=shundo_search::transfer_allowed(transfer&&c.running&&c.active&&c.go,tr->get_bool);
+ return c;
 }
 
 constexpr uint64_t kResponseMs=15000,kBerryMs=10000;
@@ -134,7 +139,7 @@ constexpr int kMaxThrows=10;
 // the spawn point to about a metre; this leaves room for rounding and nothing more).
 constexpr double kSpotRadiusM=50;
 constexpr double kMaskedRadiusM=10;constexpr uint64_t kMaskedAfterMs=35000;
-enum Step {IDLE,FIND,ENCOUNTER,HOLD,BERRY,BERRY_WAIT,THROW_WAIT,DONE};
+enum Step {IDLE,FIND,ENCOUNTER,HOLD,BERRY,BERRY_WAIT,THROW_WAIT,TRANSFER_WAIT,DONE};
 struct State {
  uint64_t request=0,id=0,started=0,since=0,next=0;Step step=IDLE;
  // A spot: no encounter id until find_target matches species and place (id stays 0 until then).
@@ -143,7 +148,9 @@ struct State {
  int keep=-1;
  // From the config: only a Pokemon with a background is caught.
  bool bg=false;
- Root target,promise,items;
+ Root target,promise,items,catch_response;
+ bool transfer_at_throw=false;
+ shundo_search::TransferWait transfer_wait{};
  // Kept from the moment a shiny is found, so it can still be caught once its map Pokemon is gone.
  Root rpc,spawn,berry_reflection,catch_reflection;void *berry_method=nullptr,*catch_method=nullptr;
  int throws=0,species=0;
@@ -181,9 +188,9 @@ bool disguised(int species,bool spot,int dex){return species==kZorua||(spot&&dex
 // Whether a Pokemon that is not (known to be) shiny is caught: only when asked to, at or above the IV floor.
 constexpr bool keeps(int floor,int a,int d,int s){return floor>=0&&(a+d+s)*100>=floor*45;}
 static_assert(!keeps(-1,15,15,15)&&keeps(0,0,0,0)&&keeps(100,15,15,15)&&!keeps(100,15,15,14)&&keeps(90,15,15,11)&&!keeps(90,15,15,10));
-void reset(){st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.probe.reset();st.probe_since=0;st.probes=0;st.probe_off=false;st.token.clear();st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
+void reset(){st.catch_response.reset();st.transfer_at_throw=false;st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.probe.reset();st.probe_since=0;st.probes=0;st.probe_off=false;st.token.clear();st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
 void finish(const char *phase,const std::string &message,const std::string &extra=""){
- event(phase,",\"message\":"+quote(message)+extra);st.promise.reset();st.target.reset();st.step=DONE;
+ event(phase,",\"message\":"+quote(message)+extra);st.promise.reset();st.target.reset();st.catch_response.reset();st.step=DONE;
 }
 
 // Asks the game's MapContentHandler for an immediate map objects fetch (ForceImmediateGetObjects, then
@@ -279,7 +286,7 @@ int poll(Root &value){
 int count(int item){void *a[]={&item};const int n=unbox<int32_t>(call(st.items.get(),"GetItemCount",1,a));return n>0?n:0;}
 int item_id(const char *name){return literal(cls("Holoholo.Rpc","Item"),name);}
 
-void throw_ball(uint64_t now);
+void throw_ball(uint64_t now,bool transfer);
 // Why a spawn is left: a shiny without the wanted background, shinies only, or its IV is below the floor
 // for a non-shiny (or, with backgrounds only, it has none).
 const char *passed_over(bool zorua,bool plain_shiny){
@@ -342,9 +349,9 @@ Root send(void *sender,const char *method_name,void *request){
 // the map Pokemon away when it despawns; then the berry and throws go straight to the game's RPCs.
 bool on_map(){return st.target&&!unbox<bool>(call(st.target.get(),"get_Destroyed"));}
 // Recheck stock on each attempt, including escapes and held encounters.
-void feed_berry(uint64_t now,const shundo_search::BerryOrder &order){
- int berry=order.choose(count,item_id);
- if(!berry){throw_ball(now);return;}
+void feed_berry(uint64_t now,const Config &c){
+ int berry=c.berries.choose(count,item_id);
+ if(!berry){throw_ball(now,c.transfer);return;}
  void *sender=rpc_sender("UseItemEncounterProto","UseItemEncounterOutProto",st.berry_reflection,st.berry_method);
  Root request=new_request("UseItemEncounterProto");
  put<int>(request.get(),"Item","Holoholo.Rpc.Item",berry);put<uint64_t>(request.get(),"EncounterId","System.UInt64",st.id);
@@ -355,7 +362,7 @@ void feed_berry(uint64_t now,const shundo_search::BerryOrder &order){
 // One excellent curveball with the best ball on hand: Ultra, Great, then Poke Ball (never a Master Ball).
 // A Mighty Pokemon gets a Safari Ball first while there are any.
 // Through the map Pokemon's own TryCapture while it is on the map, else the CatchPokemon RPC.
-void throw_ball(uint64_t now){
+void throw_ball(uint64_t now,bool transfer){
  int ball=0,safari=0;
  if(st.mighty&&!st.safari_refused){try{safari=item_id("WildBall");if(safari<=5||safari>=256||!count(safari))safari=0;}catch(const Failure&){safari=0;}}
  if(safari)ball=safari;
@@ -377,13 +384,21 @@ void throw_ball(uint64_t now){
   st.promise=send(sender,"CatchPokemon",request.get());
  }
  require(bool(st.promise),"throw not sent");
+ st.transfer_at_throw=transfer;
  if(safari&&ball!=st.last_ball)event("safari-ball",",\"ball\":"+std::to_string(ball));
  st.last_ball=ball;cooldown("Shiny Sniper throw");++st.throws;st.step=THROW_WAIT;st.since=now;
 }
-void read_catch(Root &response,uint64_t now){
+std::string throw_count(){return std::to_string(st.throws)+(st.throws==1?" throw":" throws");}
+void caught(const char *note=""){
+ finish("caught","Caught after "+throw_count()+note,",\"species\":"+std::to_string(st.species));
+}
+void read_catch(Root &response,uint64_t now,bool transfer){
  void *k=nullptr;const int v=enum_field(response.get(),"Status",&k);const std::string name=literal_name(k,v);
- const std::string throws=std::to_string(st.throws)+(st.throws==1?" throw":" throws");
- if(name=="CatchSuccess"){finish("caught","Caught after "+throws,",\"species\":"+std::to_string(st.species));return;}
+ if(name=="CatchSuccess"){
+  if(!st.transfer_at_throw||!transfer){caught();return;}
+  st.catch_response=std::move(response);st.transfer_wait={now,now};st.step=TRANSFER_WAIT;return;
+ }
+ const std::string throws=throw_count();
  if((name=="CatchEscape"||name=="CatchMissed")&&st.throws<kMaxThrows){st.step=BERRY;st.next=now+1200;return;}
  if(name=="CatchEscape"||name=="CatchMissed"||name=="CatchFlee"){finish("fled",(name=="CatchFlee"?"Fled after ":"Still free after ")+throws,",\"species\":"+std::to_string(st.species));return;}
  // A Safari Ball the game would not take: go on with the ordinary balls instead of giving up the shiny.
@@ -547,6 +562,15 @@ void probe_compare(){
 }
 // ---- end of the direct encounter
 void step(const Config &c,uint64_t now){
+ if(st.step==TRANSFER_WAIT){
+  using Wait=shundo_search::TransferWait;
+  const auto result=st.transfer_wait.poll(now,c.transfer,[]{
+   return pgr_map_catch_transfer(st.catch_response.get(),owner);
+  });
+  if(result!=Wait::Waiting) caught(result==Wait::Unavailable?" · transfer unavailable, kept":
+                                 result==Wait::Submitted?" · sent to Auto Transfer":" · kept");
+  return;
+ }
  if(st.step==FIND&&probe_step(now))return;
  if(st.step==FIND){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
@@ -577,15 +601,15 @@ void step(const Config &c,uint64_t now){
    if(rc!=PGR_VR_DONE){finish("failed",rc==PGR_VR_PENDING?"No encounter answer":"Encounter failed");return;}
    read_encounter();return;
   }
-  if(st.step==BERRY_WAIT){st.promise.reset();throw_ball(now);return;}  // the throw goes ahead either way
+  if(st.step==BERRY_WAIT){st.promise.reset();throw_ball(now,c.transfer);return;}  // the throw goes ahead either way
   st.promise.reset();
   if(rc!=PGR_VR_DONE||!value){finish("failed",rc==PGR_VR_PENDING?"No answer to the throw":"Throw failed");return;}
-  read_catch(value,now);return;
+  read_catch(value,now,c.transfer);return;
  }
  if(st.step==HOLD){if(!c.go)return;st.step=BERRY;st.next=now;}
  if(st.step==BERRY&&now>=st.next){
   if(!st.items)st.items=resolve(cls("Niantic.Holoholo","IItemBag"));require(bool(st.items),"item bag unavailable");
-  feed_berry(now,c.berries);
+  feed_berry(now,c);
  }
 }
 
@@ -686,11 +710,11 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   st.keep=c.keep;st.bg=c.bg;
   if(st.step==DONE||st.step==IDLE)return;
   // A throw already sent is followed to its answer; nothing new starts off the map or in the background.
-  if(!c.active&&st.step!=ENCOUNTER&&st.step!=BERRY_WAIT&&st.step!=THROW_WAIT)return;
+  if(!c.active&&st.step!=ENCOUNTER&&st.step!=BERRY_WAIT&&st.step!=THROW_WAIT&&st.step!=TRANSFER_WAIT)return;
   step(c,now);
  }catch(const Failure &f){
   finish("error",std::string("Shiny Sniper: ")+f.where);
- }catch(...){faulted=true;st.promise.reset();st.target.reset();event("error",",\"message\":\"Shiny Sniper stopped after an unexpected error\"");}
+ }catch(...){faulted=true;reset();event("error",",\"message\":\"Shiny Sniper stopped after an unexpected error\"");}
 }
 void pgr_shundo_stop(uint64_t tid){
  blocking.store(false,std::memory_order_release);

@@ -7,6 +7,39 @@
 namespace shundo_search {
 constexpr uint64_t find_ms = 75000;
 
+// Only an explicit final opt-in applies. Leave invalid options for the strict target parser.
+inline bool extract_transfer(char *config) {
+    char *suffix = std::strstr(config, "|T=");
+    if (!suffix || std::strcmp(suffix, "|T=1")) return false;
+    *suffix = '\0';
+    return true;
+}
+
+// Map taps normally ignore the catch-screen Keep All switch. Sniper must honor it.
+template<class ReadBool>
+inline bool transfer_allowed(bool requested, ReadBool read) {
+    int enabled = 0, keep_all = 1;
+    return requested && !read(5, &enabled) && enabled == 1 && !read(35, &keep_all) && keep_all == 0;
+}
+
+// Storage can lag the catch response, and another catch can occupy the transfer slot.
+// Only retry while the same catch is pending and the user still allows the handoff.
+struct TransferWait {
+    enum Result { Waiting, Submitted, Kept, Unavailable };
+    uint64_t started, next;
+
+    template<class Submit>
+    Result poll(uint64_t now, bool allowed, Submit submit) {
+        if (!allowed) return Kept;
+        if (now - started >= 15000) return Unavailable;
+        if (now < next) return Waiting;
+        int rc = submit();
+        if (rc) return rc == 1 ? Submitted : Unavailable;
+        next = now + 250;
+        return Waiting;
+    }
+};
+
 struct BerryOrder {
     int32_t ids[3]{};
     uint32_t count = 0;
