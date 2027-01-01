@@ -82,9 +82,10 @@ bool foreign_inline_tramp(void *target){
 bool foreign_inline_tramp(void *target){
  const auto *b=reinterpret_cast<const uint8_t *>(target);
  if(b[0]==0xFFu&&b[1]==0x25u)return true; // jmp [rip+disp32]
+ // Only read the jmp-reg tail (bytes 10-11) once the 10-byte movabs prefix
+ // matches, so a short target near a page boundary is never over-read.
  const bool movabs=(b[0]&0xFEu)==0x48u&&(b[1]>=0xB8u&&b[1]<=0xBFu); // 0x48/0x49 = REX.W[B]
- const bool jmp_reg=(b[10]==0xFFu&&(b[11]&0xF8u)==0xE0u); // movabs is 10 bytes
- if(movabs&&jmp_reg)return true;
+ if(movabs&&b[10]==0xFFu&&(b[11]&0xF8u)==0xE0u)return true; // movabs(10) + jmp r64
  return false;
 }
 #else
