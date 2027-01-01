@@ -68,19 +68,22 @@ final class Injector {
 
             callback.line("Looking for the game process…");
             String pid = findGame(game);
-            if (pid == null) {
-                callback.line("Game is not running; launching it…");
-                RootShell.Result launch = RootShell.run("monkey -p " + game
-                    + " -c android.intent.category.LAUNCHER 1", 20_000L);
-                if (!launch.ok()) {
-                    callback.done(false, "Could not launch the game: " + launch.output);
-                    return;
-                }
-                long deadline = System.currentTimeMillis() + 90_000L;
-                while (pid == null && System.currentTimeMillis() < deadline) {
-                    sleep(1500L);
-                    pid = findGame(game);
-                }
+            // Always bring the game to the foreground before injecting, whether or not it is already
+            // running. A backgrounded Unity game is paused: it never maps libil2cpp, so engine_wait
+            // times out (or the OS reaps it as a cached process). Relaunching a running game just
+            // brings its existing task forward.
+            callback.line(pid == null ? "Game is not running; launching it…"
+                                      : "Bringing the game to the foreground…");
+            RootShell.Result launch = RootShell.run("monkey -p " + game
+                + " -c android.intent.category.LAUNCHER 1", 20_000L);
+            if (!launch.ok() && pid == null) {
+                callback.done(false, "Could not launch the game: " + launch.output);
+                return;
+            }
+            long deadline = System.currentTimeMillis() + 90_000L;
+            while (pid == null && System.currentTimeMillis() < deadline) {
+                sleep(1500L);
+                pid = findGame(game);
             }
             if (pid == null) {
                 callback.done(false, "The game process never appeared (90 s waiting).");
