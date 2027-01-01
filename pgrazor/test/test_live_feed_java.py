@@ -36,7 +36,12 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
             sources.append(ROOT / 'src/dev/pgrazor/SavedPlaces.java')
-            sources += [ROOT / 'src/dev/pgrazor/LiveFeedClient.java', ROOT / 'test/LiveFeedClientTest.java']
+            sources += [ROOT / 'src/dev/pgrazor' / name for name in
+                        ('LiveFeedClient.java', 'FeedCooldown.java', 'MoonaniFeed.java', 'FeedSpots.java',
+                         'PogoFeedClient.java', 'PogoFeedModes.java', 'PogoMapClient.java', 'ShundoPacing.java',
+                         'NearbyProvider.java', 'NearbyController.java', 'NearbyData.java', 'NearbyItem.java',
+                         'NearbyCombiner.java', 'NearbyMerger.java')]
+            sources.append(ROOT / 'test/LiveFeedClientTest.java')
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', *gpx_store_sources(work), ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
                         ROOT / 'src/dev/pgrazor/PogoFeedData.java', ROOT / 'src/dev/pgrazor/PogoFeedFilters.java', ROOT / 'test/PogoFeedDataTest.java', ROOT / 'test/PogoFeedFiltersTest.java',
                         ROOT / 'src/dev/pgrazor/RaidLineup.java', ROOT / 'test/RaidLineupTest.java',
@@ -93,7 +98,7 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
                          'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient',
-                         'SharedEncounters', 'ShundoPacing')]
+                         'SharedEncounters', 'ShundoPacing', 'FeedCooldown')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)

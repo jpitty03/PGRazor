@@ -34,6 +34,7 @@ public class SharedPreferences {
  public class Editor {
   private final java.util.Map<String,String> changes = new java.util.HashMap<>();
   public Editor putString(String key,String value){changes.put(key,value);return this;}
+  public void apply(){commit();}
   public boolean commit(){data.putAll(changes);return true;}
  }
 }'''

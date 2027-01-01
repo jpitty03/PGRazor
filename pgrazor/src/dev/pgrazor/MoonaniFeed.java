@@ -34,7 +34,29 @@ final class MoonaniFeed {
         Blocked(String message, long retryMs) { super(message); this.retryMs = retryMs; }
     }
 
-    static List<Spot> fetch(long now) throws IOException {
+    // This is the same public list for every species and distance. Filter changes can reuse it.
+    private static final FeedCooldown POLL = new FeedCooldown();
+    private static List<Spot> recent;
+
+    static synchronized List<Spot> fetch(long now) throws IOException {
+        long wait = POLL.remaining(FeedCooldown.now());
+        if (wait > 0) {
+            if (recent != null) return recent;
+            throw new Blocked("waiting to retry", wait);
+        }
+        recent = null;
+        try {
+            recent = download(now);
+            return recent;
+        } catch (Blocked e) {
+            POLL.defer(FeedCooldown.now(), e.retryMs);
+            throw e;
+        } finally {
+            POLL.defer(FeedCooldown.now(), POLL_MS);
+        }
+    }
+
+    private static List<Spot> download(long now) throws IOException {
         HttpURLConnection http = (HttpURLConnection) new URL(URL).openConnection();
         http.setConnectTimeout(15_000); http.setReadTimeout(20_000);
         http.setRequestMethod("POST"); http.setDoOutput(true);
@@ -47,9 +69,8 @@ final class MoonaniFeed {
             try (OutputStream out = http.getOutputStream()) { out.write(BODY.getBytes(StandardCharsets.UTF_8)); }
             int code = http.getResponseCode();
             if (code == 403) throw new Blocked("blocked by the site", BLOCKED_MS);
-            if (code == 429) {
-                long retry = POLL_MS;
-                try { retry = Math.max(POLL_MS, Long.parseLong(http.getHeaderField("Retry-After").trim()) * 1000); } catch (Exception ignored) { }
+            if (code == 429 || code == 503) {
+                long retry = Math.max(POLL_MS, FeedCooldown.retryAfter(http.getHeaderField("Retry-After")));
                 throw new Blocked("rate limited", retry);
             }
             if (code != 200) throw new IOException("HTTP " + code);

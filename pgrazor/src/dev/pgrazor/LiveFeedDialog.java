@@ -104,7 +104,7 @@ public final class LiveFeedDialog {
         private boolean showingLogin;
         private boolean loginPaused, renderOnResume;
         private int generation;               // bumped on radius/min-IV change, logout and close
-        private boolean fetchInFlight, loginInFlight, refreshDeferred;
+        private boolean fetchInFlight, loginInFlight, refreshDeferred, accessRefused;
         private long lastFetchStartedElapsed; // SystemClock.elapsedRealtime
         private long lastUpdated;             // System.currentTimeMillis of last applied snapshot
         private long backoffUntilElapsed;
@@ -390,6 +390,7 @@ public final class LiveFeedDialog {
             LiveFeedFilters next;
             try {
                 next = LiveFeedFilters.fromJson(edited);
+                if (next.toStoredJson().toString().equals(filters.toStoredJson().toString())) return true;
             } catch (org.json.JSONException e) { return false; }
             filters = next;
             entries.clear(); visible.clear(); distCache = new HashMap<>();
@@ -459,6 +460,7 @@ public final class LiveFeedDialog {
                 return; // tick() will fetch once the provider's refresh interval has elapsed.
             }
             fetchInFlight = true;
+            accessRefused = false;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
             final double lat = Control.engine.latitude, lon = Control.engine.longitude;
@@ -505,7 +507,8 @@ public final class LiveFeedDialog {
         private void onFetchError(int g, int status, long retryAfterMs, String message) {
             fetchInFlight = false;
             if (closed) return;
-            if (status == 429) backoffUntilElapsed = SystemClock.elapsedRealtime() + Math.max(retryAfterMs, MIN_BACKOFF_MS);
+            if (status == 429 || retryAfterMs > 0) backoffUntilElapsed = SystemClock.elapsedRealtime() + Math.max(retryAfterMs, MIN_BACKOFF_MS);
+            if (status == 403) { accessRefused = true; lastError = message; updateStatus(); return; }
             if (g != generation) { requestFetch(); return; }
             if (status == 401 || !client.signedIn()) {
                 // The client clears the session on a 401; drop back to the login form.
@@ -534,7 +537,7 @@ public final class LiveFeedDialog {
             if (!showingLogin) {
                 rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
                 long nowE = SystemClock.elapsedRealtime();
-                if (!isGlobalRadius() && !fetchInFlight && nowE >= backoffUntilElapsed
+                if (!isGlobalRadius() && !accessRefused && !fetchInFlight && nowE >= backoffUntilElapsed
                     && (refreshDeferred || nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L)) requestFetch();
             }
             main.postDelayed(tick, 1000);
@@ -545,7 +548,7 @@ public final class LiveFeedDialog {
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) {
                 long s = (backoffUntilElapsed - nowE + 999) / 1000;
-                feedStatus.setText("Rate limited by " + name + ". " + (isGlobalRadius() ? "Try again in " : "Retrying in ") + s + "s.");
+                feedStatus.setText(name + " · " + (isGlobalRadius() ? "Try again in " : "Next refresh available in ") + s + "s.");
                 return;
             }
             StringBuilder sb = new StringBuilder();

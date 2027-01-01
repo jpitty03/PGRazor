@@ -184,7 +184,7 @@ final class HotRaidsDialog {
         private final Adapter adapter = new Adapter();
         private final Runnable load = this::load;
         private List<Raid> all = new ArrayList<>(), shown = new ArrayList<>();
-        private boolean closed, loading, again, loaded;
+        private boolean closed, loading, loaded;
         private String failure;
         private TextView status, empty;
         private Button[] groupButtons, whereButtons;
@@ -256,7 +256,7 @@ final class HotRaidsDialog {
         private void load() {
             main.removeCallbacks(load);
             if (closed) return;
-            if (loading) { again = true; return; }
+            if (loading) return;
             loading = true;
             if (!loaded) status.setText("Loading…");
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
@@ -264,6 +264,7 @@ final class HotRaidsDialog {
             Context app = activity.getApplicationContext();
             Thread t = new Thread(() -> {
                 List<Raid> raids = new ArrayList<>(); String error = null;
+                long delay = REFRESH_MS;
                 try {
                     JSONObject body = new JSONObject().put("limit", 300);
                     if (CooldownState.valid(lat, lon)) { body.put("lat", lat).put("lon", lon); if (nearNow) body.put("radius_km", NEAR_KM); }
@@ -275,18 +276,26 @@ final class HotRaidsDialog {
                         Raid r = new Raid(o);
                         if (r.valid(now)) raids.add(r);
                     }
-                } catch (SniperAccess.Denied d) { error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shiny Sniper."; }
-                catch (SniperAccess.Status s) { error = s.code == 404 ? "Hot raids aren't available yet." : s.code == 429 ? "Too many refreshes; try again in a minute." : "Server error " + s.code + "."; }
+                } catch (SniperAccess.Denied d) {
+                    error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shiny Sniper.";
+                    delay = 0;
+                } catch (SniperAccess.Status s) {
+                    delay = Math.max(REFRESH_MS, s.retryMs);
+                    if (s.code == 404) delay = 0;
+                    error = s.code == 404 ? "Hot raids aren't available yet." : s.code == 429
+                        ? "Too many refreshes. Retrying in " + ((delay + 999) / 1000) + " s." : "Server error " + s.code + ".";
+                }
                 catch (Exception e) { error = "No connection."; }
                 String err = error;
+                long next = delay;
                 main.post(() -> {
                     loading = false;
                     if (closed) return;
-                    if (again || nearNow != near) { again = false; load(); return; }   // stale: load the current choice
+                    if (err == null && nearNow != near) { load(); return; }
                     failure = err;
                     if (err == null) { all = raids; loaded = true; }
                     render();
-                    main.postDelayed(load, REFRESH_MS);
+                    if (next > 0) main.postDelayed(load, next);
                 });
             }, "pgrazor-hot-raids");
             t.setDaemon(true); t.start();

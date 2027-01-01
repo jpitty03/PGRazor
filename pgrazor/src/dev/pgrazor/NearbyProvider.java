@@ -24,6 +24,8 @@ interface NearbyProvider {
     String name();
     /** False for adapters that never touch the network (local fixtures). */
     boolean networked();
+    /** The shortest useful interval, including any cadence supplied with the last response. */
+    default long refreshMs() { return NearbyController.FETCH_INTERVAL_MS; }
     NearbyData.Capabilities capabilities();
     /**
      * One request around (lat, lon). natives is the latest native snapshot's rows, for offline fixtures

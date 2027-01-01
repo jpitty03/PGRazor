@@ -253,10 +253,25 @@ public final class NearbyTest {
         check(IflowNearbyClient.parse("{\"spawns\":[]}", 1, now, 0, LAT, LON, 2).records.isEmpty(), "Empty spawn list is valid");
         check(IflowNearbyClient.url(37.80870001, -122.4098, 2).endsWith("?lat=37.808700&lon=-122.409800&radius_km=2&layers=spawns,raids&limit=100"), "Request URL");
         check(IflowNearbyClient.url(1, 2, 9).contains("radius_km=2&") && IflowNearbyClient.url(1, 2, 0.5).contains("radius_km=0.50&"), "Radius capped at 2 km");
-        check(IflowNearbyClient.retryAfterMs("30") == 30000 && IflowNearbyClient.retryAfterMs("99999") == 3600000
-            && IflowNearbyClient.retryAfterMs("Wed, 21 Oct") == 0 && IflowNearbyClient.retryAfterMs(null) == 0, "Retry-After seconds only, capped");
-        check(NearbyController.retryDelayMs(1, 0) == 15000 && NearbyController.retryDelayMs(2, 0) == 30000
+        check(FeedCooldown.retryAfter("30") == 30000 && FeedCooldown.retryAfter("99999") == 86400000
+            && FeedCooldown.retryAfter("Wed, 21 Oct") == 0 && FeedCooldown.retryAfter(null) == 0, "Retry-After seconds, capped");
+        String date = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(120)
+            .format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+        long wait = FeedCooldown.retryAfter(date);
+        check(wait > 115000 && wait <= 120000, "Retry-After HTTP date");
+        check(NearbyController.retryDelayMs(1, 0) == 30000 && NearbyController.retryDelayMs(2, 0) == 60000
             && NearbyController.retryDelayMs(9, 0) == NearbyController.MAX_RETRY_MS && NearbyController.retryDelayMs(1, 120000) == 120000, "Backoff");
+        NearbyController.Poll poll = new NearbyController.Poll(NearbyItem.SHOW_POKEMON);
+        check(!poll.needed(0) && !poll.needed(NearbyItem.SHOW_RAIDS) && poll.needed(NearbyItem.SHOW_DEFAULT), "only visible layers");
+        int requests = 0;
+        for (int ms = 0; ms < 60000; ms += 1000) {
+            if (poll.due(ms)) { requests++; poll.sent(ms, 0); poll.success(); }
+        }
+        check(requests == 2, "one minute of Nearby heartbeats");
+        poll.sent(60000, 90000);
+        check(!poll.due(149999) && poll.due(150000), "longer provider refresh");
+        poll.failed(150000, 120000);
+        check(!poll.due(269999) && poll.due(270000), "server backoff survives normal poll time");
 
         // Merge: position-only, same species within 12 m; gender must not contradict.
         NearbyData.NativeRow male = new NearbyData.NativeRow("10614322245620874703", 90, 0, 0, 1, LAT, LON, NearbyData.Accuracy.EXACT, 0, 0, null);

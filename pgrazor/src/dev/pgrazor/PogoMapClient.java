@@ -62,6 +62,7 @@ final class PogoMapClient implements NearbyProvider {
     public String name() { return NAME; }
     public boolean networked() { return true; }
     public NearbyData.Capabilities capabilities() { return new NearbyData.Capabilities(true, false); }
+    public long refreshMs() { return ShundoPacing.POGOMAP_MS; }
     public boolean ready() { return session.signedIn(); }
     public String notReadyReason() { return "sign in under Feeds > PogoMap.fr"; }
 
@@ -173,7 +174,11 @@ final class PogoMapClient implements NearbyProvider {
         try (OutputStream out = http.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
     }
 
+    private static final FeedCooldown QUERIES = new FeedCooldown();
+
     private String post(String body, String cookie, long mine) throws Failure {
+        long wait = QUERIES.remaining(FeedCooldown.now());
+        if (wait > 0) throw new Failure("PogoMap.fr asked to slow down", 429, wait);
         HttpURLConnection http = null;
         try {
             http = open("/graphql", cookie);
@@ -187,7 +192,11 @@ final class PogoMapClient implements NearbyProvider {
                 }
                 throw new Failure("Signed out", 401, 0);
             }
-            if (code == 429) throw new Failure("PogoMap.fr asked to slow down", 429, IflowNearbyClient.retryAfterMs(http.getHeaderField("Retry-After")));
+            if (code == 429 || code == 503) {
+                long retry = Math.max(60_000L, FeedCooldown.retryAfter(http.getHeaderField("Retry-After")));
+                QUERIES.defer(FeedCooldown.now(), retry);
+                throw new Failure("PogoMap.fr asked to slow down", code, retry);
+            }
             if (code != 200) throw new Failure("PogoMap.fr is unavailable (HTTP " + code + ")", code, 0);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = http.getInputStream()) {

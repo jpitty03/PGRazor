@@ -202,7 +202,14 @@ final class SniperAccess {
         } catch (Exception ignored) { return false; }
     }
 
+    // These routes have separate quotas. Nearby and Sniper share the encounters quota.
+    private static final FeedCooldown FEED = new FeedCooldown(), ENCOUNTERS = new FeedCooldown(), RAIDS = new FeedCooldown();
     private static String request(String url, String method, String body, String bearer) throws IOException {
+        FeedCooldown limit = url.equals(SERVER + "/v1/sniper/feed") ? FEED
+            : url.equals(SERVER + "/v1/sniper/encounters") ? ENCOUNTERS
+            : url.equals(SERVER + "/v1/raids") ? RAIDS : null;
+        long wait = limit == null ? 0 : limit.remaining(FeedCooldown.now());
+        if (wait > 0) throw new Status(429, false, wait);
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
         http.setConnectTimeout(15_000); http.setReadTimeout(20_000);
         http.setInstanceFollowRedirects(false);
@@ -217,8 +224,14 @@ final class SniperAccess {
                 try (OutputStream out = http.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }
             int code = http.getResponseCode();
-            if (code != 200) throw new Status(code, shareFirst(http, url, code),
-                    SniperSharing.retryAfter(http.getHeaderField("Retry-After")));
+            if (code != 200) {
+                long retry = FeedCooldown.retryAfter(http.getHeaderField("Retry-After"));
+                if (limit != null && (code == 429 || code == 503)) {
+                    retry = Math.max(30_000L, retry);
+                    limit.defer(FeedCooldown.now(), retry);
+                }
+                throw new Status(code, shareFirst(http, url, code), retry);
+            }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = http.getInputStream()) {
                 byte[] buffer = new byte[16384]; int n;

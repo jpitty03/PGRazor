@@ -109,6 +109,14 @@ public final class LiveFeedClientTest {
         poll(3, "all"); // A failed recheck returns to the last working radius directly.
         status = 429;
         expectFailure(429, 72_000, 1);
+        int limitedCalls = calls;
+        LiveFeedClient other = new LiveFeedClient(new LiveFeedSession(), () -> now);
+        try {
+            other.fetch(40, 3, 2, 0);
+            throw new AssertionError("Nearby bypassed rate limit");
+        } catch (LiveFeedClient.FeedException e) {
+            check(e.status == 429 && e.retryAfterMs == 72000 && calls == limitedCalls, "shared cooldown across screens");
+        }
         status = 200;
         expectFailure(0, 72_000, 0);
         now += 72_000;
@@ -135,11 +143,43 @@ public final class LiveFeedClientTest {
         check(client.fetch(40, 3, 5, perfect).effectiveKm == 5, "local wait does not block perfect-IV search");
         now += s.refreshSeconds * 1000L;
         status = 503;
-        expectFailure(503, 0, 1);
+        expectFailure(503, 72_000, 1);
+        expectFailure(0, 72_000, 0);
+        now += 72_000;
         status = 200;
         reply = "{\"span_tier\":\"all\",\"pokemon\":[]}";
         check(client.fetch(40, 3, 5, changed).effectiveKm == 4.9, "error did not change the fallback");
         check(new JSONObject(body.toString("UTF-8")).getJSONObject("display_filters").getInt("min_iv") == 80,
                 "new filters are applied to the reduced viewport");
+        reply = "{\"data\":[]}";
+        int first = calls;
+        MoonaniFeed.fetch(now);
+        MoonaniFeed.fetch(now + 1000);
+        check(calls == first + 1, "changing filters reuses the same Moonani list");
+
+        // New screens and the Sniper create separate clients. A refused request must cool down both.
+        status = 429;
+        int attempts = calls;
+        for (int i = 0; i < 2; i++) {
+            try {
+                new PogoFeedClient(new LiveFeedSession()).postJson("/search", new JSONObject());
+                throw new AssertionError("Expected PoGoCoordinates limit");
+            } catch (PogoFeedClient.FeedException e) {
+                check(e.status == 429 && e.retryAfterMs > 60_000 && calls == attempts + 1,
+                    "one PoGoCoordinates request across clients");
+            }
+        }
+        attempts = calls;
+        for (int i = 0; i < 2; i++) {
+            PogoMapClient map = new PogoMapClient(new LiveFeedSession());
+            try {
+                if (i == 0) map.search(PogoMapClient.box(48, 2, 1), 100);
+                else map.fetch(1, 48, 2, 1, null, now, now);
+                throw new AssertionError("Expected PogoMap.fr limit");
+            } catch (NearbyProvider.Failure e) {
+                check(e.status == 429 && e.retryAfterMs > 60_000 && calls == attempts + 1,
+                    "PogoMap.fr Nearby and Sniper share the server cooldown");
+            }
+        }
     }
 }

@@ -139,10 +139,10 @@ public final class PogoFeedDialog {
         private final List<String> sections = new ArrayList<>();
         private HashMap<PogoFeedData.Entry, Double> distCache = new HashMap<>();
         private final FeedAdapter adapter = new FeedAdapter();
-        private boolean closed;
+        private volatile boolean closed;
         private boolean showingLogin;
-        private int generation;               // bumped on radius/min-IV change, logout and close
-        private boolean fetchInFlight, loginInFlight;
+        private volatile int generation;      // bumped on radius/min-IV change, logout and close
+        private boolean fetchInFlight, loginInFlight, accessRefused;
         private long lastFetchStartedElapsed; // SystemClock.elapsedRealtime
         private long lastUpdated;             // System.currentTimeMillis of last applied snapshot
         private long backoffUntilElapsed;
@@ -817,6 +817,7 @@ public final class PogoFeedDialog {
             PogoFeedFilters next;
             try {
                 next = PogoFeedFilters.fromJson(edited);
+                if (next.toViewportJson().toString().equals(filters.toViewportJson().toString())) return true;
             } catch (org.json.JSONException e) { return false; }
             filters = next;
             // New search criteria do NOT clear the list: found Pokémon stay until their despawn hits 0.
@@ -926,6 +927,7 @@ public final class PogoFeedDialog {
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) { updateStatus(); return; }
             fetchInFlight = true;
+            accessRefused = false;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
             // PGRazorX: a radius search is centred on the current location (the spoofed one while the spoof is on,
@@ -954,6 +956,12 @@ public final class PogoFeedDialog {
                     final boolean first = i == 0, last = i == runs.size() - 1;
                     try {
                         if (i > 0) Thread.sleep(SEARCH_GAP_MS); // 10 s between IV / GL / UL searches
+                        if (closed) return;
+                        if (g != generation) {
+                            // The old filters no longer apply. Skip all remaining searches in this batch.
+                            main.post(() -> { fetchInFlight = false; requestFetch(); });
+                            return;
+                        }
                         PogoFeedData.Snapshot snap = client.fetchLeague(lat, lon, radiusKm, f, league);
                         main.post(() -> onSnapshot(g, snap, first, last, multi ? (league == null ? "iv" : league) : null));
                     } catch (InterruptedException ie) {
@@ -1099,7 +1107,8 @@ public final class PogoFeedDialog {
         private void onFetchError(int g, int status, long retryAfterMs, String message) {
             fetchInFlight = false;
             if (closed) return;
-            if (status == 429) backoffUntilElapsed = SystemClock.elapsedRealtime() + Math.max(retryAfterMs, MIN_BACKOFF_MS);
+            if (status == 429 || retryAfterMs > 0) backoffUntilElapsed = SystemClock.elapsedRealtime() + Math.max(retryAfterMs, MIN_BACKOFF_MS);
+            if (status == 403) { accessRefused = true; lastError = message; updateStatus(); return; }
             if (g != generation) { requestFetch(); return; }
             if (status == 401) {
                 // The client already cleared the stale JWT; send the user back to sign in.
@@ -1126,7 +1135,7 @@ public final class PogoFeedDialog {
                 pruneExpired(System.currentTimeMillis());
                 rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
                 long nowE = SystemClock.elapsedRealtime();
-                if (!manualMode && !fetchInFlight && nowE >= backoffUntilElapsed
+                if (!manualMode && !accessRefused && !fetchInFlight && nowE >= backoffUntilElapsed
                     && nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L) requestFetch();
             }
             main.postDelayed(tick, 1000);
@@ -1137,7 +1146,7 @@ public final class PogoFeedDialog {
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) {
                 long s = (backoffUntilElapsed - nowE + 999) / 1000;
-                feedStatus.setText("Rate limited by PoGoCoordinates. Retrying in " + s + "s.");
+                feedStatus.setText("PoGoCoordinates · Next refresh available in " + s + "s.");
                 return;
             }
             StringBuilder sb = new StringBuilder();

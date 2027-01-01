@@ -7,3 +7,9 @@ PGRazor and external providers have separate access rules. Open **Feeds** and ch
 ## Why is the map different from Shiny Sniper’s results?
 
 A map listing can expire before you reach it. Sniper also applies the selected species, minimum IV and distance filters. A perfect IV listing gives no guarantee that the Pokémon will be shiny on your account. Include the source, approximate time, selected filters and error message when reporting mismatches.
+
+## How often does Nearby refresh?
+
+The Nearby list and overlay share a refresh schedule. Each feed checks at most once every 30 seconds, or once a minute for PogoMap.fr. A provider can ask the app to wait longer. After a large jump, the app clears old results and waits for the next scheduled check.
+
+Nearby skips feeds that cannot supply any of the categories you selected. For example, turn off **Pokémon** and Nearby stops requesting sightings from PGRazor Live and PogoMap.fr. Shiny Sniper has its own source settings.

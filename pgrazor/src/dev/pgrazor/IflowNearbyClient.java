@@ -88,7 +88,8 @@ final class IflowNearbyClient implements NearbyProvider {
             http.setRequestProperty("Accept", "application/json");
             http.setRequestProperty("User-Agent", USER_AGENT);
             int code = http.getResponseCode();
-            if (code == 429) throw new Failure("iFlowGo asked to slow down", 429, retryAfterMs(http.getHeaderField("Retry-After")));
+            if (code == 429 || code == 503) throw new Failure("iFlowGo asked to slow down", code,
+                Math.max(60_000L, FeedCooldown.retryAfter(http.getHeaderField("Retry-After"))));
             if (code == 401 || code == 403) throw new Failure("iFlowGo refused the request (HTTP " + code + ")", code, 0);
             if (code != 200) throw new Failure("iFlowGo is unavailable (HTTP " + code + ")", code, 0);
             byte[] bytes;
@@ -103,15 +104,6 @@ final class IflowNearbyClient implements NearbyProvider {
             try { http.disconnect(); } catch (Exception ignored) {}
             synchronized (lock) { if (connection == http) connection = null; }
         }
-    }
-
-    /** Seconds form only, capped at an hour; anything else means "unspecified" (0). */
-    static long retryAfterMs(String header) {
-        if (header == null) return 0;
-        try {
-            long seconds = Long.parseLong(header.trim());
-            return seconds > 0 ? Math.min(seconds, 3600) * 1000L : 0;
-        } catch (NumberFormatException e) { return 0; }
     }
 
     private static byte[] readBounded(InputStream in) throws IOException {

@@ -506,10 +506,15 @@ public final class PogoFeedClient {
 
     // On an expired-session 401 for this still-current request, clears the token so the UI falls back
     // to the login form. A 403 (no access) deliberately leaves the session intact.
+    private static final FeedCooldown SEARCH = new FeedCooldown(), REVEAL = new FeedCooldown();
     private Object send(String method, String url, JSONObject body, String token, long requestEpoch) throws Exception {
+        FeedCooldown limit = url.startsWith(API + "/auth/") ? null : url.startsWith(API + "/reveal/") ? REVEAL : SEARCH;
+        long wait = limit == null ? 0 : limit.remaining(FeedCooldown.now());
+        if (wait > 0) throw new FeedException("Please wait before refreshing.", 429, wait);
         try {
             return request(method, url, body, token, requestEpoch);
         } catch (FeedException fe) {
+            if (limit != null) limit.defer(FeedCooldown.now(), fe.retryAfterMs);
             if (fe.status == 401 && token != null) synchronized(requestLock) { if (epoch == requestEpoch) session.clear(); }
             throw fe;
         }
@@ -544,8 +549,8 @@ public final class PogoFeedClient {
                 throw new FeedException("Your session has expired. Please sign in again.", 401, 0);
             if (code == 403)
                 throw new FeedException("Your account doesn't have access to this feature.", 403, 0);
-            if (code == 429)
-                throw new FeedException("Too many requests. Please wait before refreshing.", 429, retryAfterMs(http, readError(http)));
+            if (code == 429 || code == 503)
+                throw new FeedException("Please wait before refreshing.", code, Math.max(30_000L, retryAfterMs(http, readError(http))));
             if (code < 200 || code >= 300)
                 throw new FeedException("The search service is unavailable (HTTP " + code + ").", code, 0);
 
@@ -577,18 +582,13 @@ public final class PogoFeedClient {
 
     /** Retry-After header, else {@code detail.retry_after} (seconds) from the JSON error body. */
     private static long retryAfterMs(HttpURLConnection http, String errorBody) {
-        String header = http.getHeaderField("Retry-After");
-        if (header != null) {
-            try {
-                long seconds = Long.parseLong(header.trim());
-                if (seconds >= 0) return Math.min(seconds, 3600) * 1000L;
-            } catch (NumberFormatException ignored) { }
-        }
+        long header = FeedCooldown.retryAfter(http.getHeaderField("Retry-After"));
+        if (header > 0) return header;
         try {
             JSONObject o = new JSONObject(errorBody);
             JSONObject d = o.optJSONObject("detail");
             long seconds = d != null ? d.optLong("retry_after", -1) : o.optLong("retry_after", -1);
-            if (seconds >= 0) return Math.min(seconds, 3600) * 1000L;
+            if (seconds >= 0) return Math.min(seconds, 86400) * 1000L;
         } catch (Exception ignored) { }
         return DEFAULT_RETRY_AFTER_MS;
     }

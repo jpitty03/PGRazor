@@ -297,7 +297,9 @@ public final class ShundoSniper {
     static void setSpecies(String value) {
         int count;
         synchronized (LOCK) {
-            species.clear(); species.addAll(parseSpecies(value)); count = species.size();
+            java.util.TreeSet<Integer> chosen = parseSpecies(value);
+            if (species.equals(chosen)) return;
+            species.clear(); species.addAll(chosen); count = species.size();
             liveNote = feedNote = pogoNote = pogoMapNote = "";
             if (count > 0) candidates.values().removeIf(t -> !species.contains(t.dex));
             lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
@@ -312,7 +314,9 @@ public final class ShundoSniper {
     static boolean editExcluded(String opened, String saved) {
         int count;
         synchronized (LOCK) {
+            java.util.TreeSet<Integer> before = new java.util.TreeSet<>(excluded);
             if (!filter.editExcluded(parseSpecies(opened), parseSpecies(saved))) return false;
+            if (excluded.equals(before)) return true;
             count = excluded.size();
             liveNote = feedNote = pogoNote = pogoMapNote = "";
             candidates.values().removeIf(t -> excluded.contains(t.dex));
@@ -800,6 +804,9 @@ public final class ShundoSniper {
                     if (now - targetSince > RESULT_TIMEOUT_MS) done(target.name + " · no answer from the game");
                     else return;
                 }
+                // After the last family is excluded, an empty species request would mean "all".
+                if (!hasSource()) { status = "Pick a source first."; return; }
+                if (!filter.hasTarget(catchAll, ZORUA)) { status = looking(); return; }
             }
             fetch(run, now, lat, lon);
             if (now >= nextPick) {
@@ -906,7 +913,10 @@ public final class ShundoSniper {
             }
             if (wantFeed) feedNote = feedLine();
         }
-        synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
+        synchronized (LOCK) {
+            if (session != run || !LiveShare.ready() || gen != liveGen) return;
+            wantFeed &= useFeed;
+        }
         if (wantFeed && (run.waitingForShare() || now >= nextShared)) {
             nextShared = now + SHARED_MS;
             try { sharedSeen = readShared(run, now); sharedDown = false; }
@@ -921,7 +931,7 @@ public final class ShundoSniper {
             feedNote = feedLine();
         }
         synchronized (LOCK) {
-            if (session != run || !LiveShare.ready()) return;
+            if (session != run || !LiveShare.ready() || gen != liveGen) return;
             // Keep the original deadline if encounters still says share-first after the feed succeeds.
             if (!run.allowed()) status = looking();
             run.accepted();
@@ -992,14 +1002,17 @@ public final class ShundoSniper {
             } catch (LiveFeedClient.FeedException e) {
                 liveNote = "LivePokeMap: " + (e.getMessage() == null ? "unavailable" : e.getMessage());
                 long failedAt = System.currentTimeMillis();
-                long retry = failedAt + Math.max(30_000, e.retryAfterMs);
+                long retry = e.status == 403 ? Long.MAX_VALUE : failedAt + Math.max(30_000, e.retryAfterMs);
                 synchronized (LOCK) { if (liveGen == gen) { lastLive = failedAt; nextLive = retry; } }
             } catch (Exception e) {
                 liveNote = "LivePokeMap: unavailable";
                 synchronized (LOCK) { if (liveGen == gen) { lastLive = now; nextLive = now + RETRY_MS; } }
             }
         }
-        synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
+        synchronized (LOCK) {
+            if (session != run || !LiveShare.ready() || gen != liveGen) return;
+            wantFeed &= useFeed;
+        }
         if (wantFeed && !encounterIdOnly && now >= nextMoonani) {
             nextMoonani = now + MoonaniFeed.POLL_MS;
             try {
@@ -1015,9 +1028,9 @@ public final class ShundoSniper {
             }
             feedNote = feedLine();
         }
-        synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
         synchronized (LOCK) {
-            wantMap = wantMap && usePogoMap && mapClient != null && gen == liveGen && now >= nextPogoMap;
+            if (session != run || !LiveShare.ready() || gen != liveGen) return;
+            wantMap = wantMap && usePogoMap && mapClient != null && now >= nextPogoMap;
             if (wantMap) nextPogoMap = now + ShundoPacing.POGOMAP_MS;
         }
         if (wantMap) {
@@ -1057,7 +1070,8 @@ public final class ShundoSniper {
             } catch (NearbyProvider.Failure e) {
                 pogoMapNote = e.status == 401 ? "PogoMap.fr: sign in under Feeds" : e.getMessage();  // the other messages name the site
                 synchronized (LOCK) {
-                    if (session == run && gen == liveGen) nextPogoMap = System.currentTimeMillis() + Math.max(ShundoPacing.POGOMAP_MS, e.retryAfterMs);
+                    if (session == run && gen == liveGen) nextPogoMap = e.status == 403 ? Long.MAX_VALUE
+                        : System.currentTimeMillis() + Math.max(ShundoPacing.POGOMAP_MS, e.retryAfterMs);
                 }
                 Control.event("shundo-sniper", "pogomap read failed: " + e.getMessage());
             } catch (Exception e) {
@@ -1065,7 +1079,10 @@ public final class ShundoSniper {
                 Control.event("shundo-sniper", "pogomap unavailable: " + e);
             }
         }
-        synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
+        synchronized (LOCK) {
+            if (session != run || !LiveShare.ready() || gen != liveGen) return;
+            wantPogo &= usePogo;
+        }
         if (wantPogo && pogoClient != null && now >= nextPogo) {
             nextPogo = now + POGO_MS;
             // All species: nearest first within 1000 km. Chosen species: the service filters them, worldwide.
@@ -1097,7 +1114,7 @@ public final class ShundoSniper {
                 pogoNote = "PoGoCoordinates: " + seen(added) + (ids.size() == 1 ? " (" + speciesName(ids.get(0), "#" + ids.get(0)) + ")" : "");
             } catch (PogoFeedClient.FeedException e) {
                 pogoNote = "PoGoCoordinates: " + (e.getMessage() == null ? "unavailable" : e.getMessage());
-                nextPogo = now + Math.max(POGO_MS, e.retryAfterMs);
+                nextPogo = e.status == 403 ? Long.MAX_VALUE : System.currentTimeMillis() + Math.max(POGO_MS, e.retryAfterMs);
             } catch (Exception e) { pogoNote = "PoGoCoordinates: unavailable"; nextPogo = now + RETRY_MS; }
         }
     }

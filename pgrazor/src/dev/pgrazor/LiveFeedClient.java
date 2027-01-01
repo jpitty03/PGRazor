@@ -37,7 +37,7 @@ public class LiveFeedClient {
     private static final double MAX_LON_DELTA_DEGREES = 45.0; // guards against a huge box near the poles
     /** Radius value meaning "the whole map": the viewport becomes a world box instead of a 1..5 km box. */
     public static final double GLOBAL = Double.POSITIVE_INFINITY;
-    private static final long DEFAULT_RETRY_AFTER_MS = 10000;
+    private static final long DEFAULT_RETRY_AFTER_MS = 30_000;
 
     /** Raised for every network/auth failure with a user-safe message and no raw server content. */
     public static class FeedException extends Exception {
@@ -211,12 +211,17 @@ public class LiveFeedClient {
 
     // Issues the POST and, on an expired-session 401 for this still-current request, clears the token so
     // the UI falls back to the login form. A 403 (no access) deliberately leaves the session intact.
+    private static final FeedCooldown VIEWPORT = new FeedCooldown();
+
     private JSONObject send(String path, JSONObject body, String token, long requestEpoch) throws Exception {
+        long wait = VIEWPORT.remaining(elapsedMs.getAsLong());
+        if (wait > 0) throw new FeedException("Waiting for the next map refresh.", 429, wait);
         try {
             return request(path, body, token, requestEpoch);
         } catch (FeedException fe) {
             if (fe.status == 401) synchronized(requestLock) { if (epoch == requestEpoch) session.clear(); }
-            if (fe.status == 429) synchronized(requestLock) {
+            if (fe.retryAfterMs > 0) synchronized(requestLock) {
+                VIEWPORT.defer(elapsedMs.getAsLong(), fe.retryAfterMs);
                 if (epoch == requestEpoch) local.refreshAt = Math.max(local.refreshAt, elapsedMs.getAsLong() + fe.retryAfterMs);
             }
             throw fe;
@@ -300,8 +305,9 @@ public class LiveFeedClient {
                 throw new FeedException("Your session has expired. Please sign in again.", 401, 0);
             if (code == 403)
                 throw new FeedException("Your account doesn't have access to this feature.", 403, 0);
-            if (code == 429)
-                throw new FeedException("Too many requests. Please wait before refreshing.", 429, retryAfterMs(http));
+            if (code == 429 || code == 503)
+                throw new FeedException("Please wait before refreshing the map.", code,
+                    Math.max(DEFAULT_RETRY_AFTER_MS, FeedCooldown.retryAfter(http.getHeaderField("Retry-After"))));
             if (code < 200 || code >= 300)
                 throw new FeedException("The live map service is unavailable (HTTP " + code + ").", code, 0);
 
@@ -331,19 +337,6 @@ public class LiveFeedClient {
 
     private void checkActive(long requestEpoch) throws FeedException {
         if(epoch != requestEpoch || Thread.currentThread().isInterrupted()) throw new FeedException("Request cancelled.");
-    }
-
-    private static long retryAfterMs(HttpURLConnection http) {
-        String header = http.getHeaderField("Retry-After");
-        if (header != null) {
-            try {
-                long seconds = Long.parseLong(header.trim());
-                if (seconds >= 0) return Math.min(seconds, 3600) * 1000L; // cap at one hour
-            } catch (NumberFormatException ignored) {
-                // HTTP-date form is not parsed here; fall through to the default.
-            }
-        }
-        return DEFAULT_RETRY_AFTER_MS;
     }
 
     private static byte[] readBounded(InputStream stream) throws IOException {
