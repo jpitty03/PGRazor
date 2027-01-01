@@ -1,22 +1,36 @@
 # Changelog
 
-## Unreleased
+## v0.3.35
+
+[Full release notes](docs/releases/v0.3.35.md)
 
 ### New features
 
-- **Rooted devices can load PGRazor without Zygisk.** The root installer injects into the official game by ptrace, with no reboot. Start and Auto Injection are new full-width buttons; the Zygisk module remains available as a fall-back.
-- **World Map routes** support up to 500 manually added stops. Tap a PokéStop and choose **Add to route** to use its exact location.
-- **Pinap feeding for guaranteed catches** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses. Thanks to @lostarmadilo.
-- **Scatterbug Pinap feeding** (off by default under **Settings → Berries**) feeds Silver Pinap, then Pinap, to every Scatterbug. Thanks to @lostarmadilo.
-- **PokéStop Tours** can import a GPX attachment link copied from Discord. Copy a fresh link if it expires.
+- **PGRazor Root** adds ptrace support for rooted devices without Zygisk or a reboot. Use **Start** for one session or **Auto Injection** for future launches.
+- **Nearby and Shiny Sniper** show shared PGRazor Live sightings across IV ranges. Use **Any IV** when searching a nest.
+- **Shiny Sniper** can apply your Auto Transfer rules to new catches, including shinies. **Use Auto Transfer settings** is off by default.
+- **Auto Transfer** adds **Keep GBL rewards** to protect GO Battle League catches.
+- **Export owned Pokémon** adds a CSV with Candy and Candy XL counts.
+- **World map** routes support 500 stops. Tap a PokéStop and choose **Add to route**.
+- **PokéStop Tours** can import GPX attachment links from Discord.
+- **Settings → Berries** has separate Pinap options for guaranteed catches and Scatterbug. Both try Silver Pinap first.
+- **Auto Rocket** can skip spins at targeted PokéStops.
 
 ### Improvements & fixes
 
-- The root installer now shows the app and installed module versions in its status line, reports the module's enabled state from your root manager, and detects an active KriZygisk provider instead of reporting it inactive.
-- **Auto-Raid** checks for the bonus encounter before treating a raid as lost. If the result stays unclear, multi-account runs pause on the current account for manual review.
-- **Walking speed** now has a slider and manual entry. Adjust your speed mid-walk or set it to zero to pause without losing your route.
-- **Auto-walk** plans nearby loops from the first lap, including the return to the first stop, to reduce backtracking.
-- **Buddy Emotion Engine** counts the second treat heart in each pair while your buddy is excited.
+- Removed iPlateau from Feeds and Shiny Sniper to stop automatic requests.
+- Auto-Raid attempts to rejoin after the whole party faints and checks for a bonus encounter before counting a loss. Multi-account runs pause if the result stays unclear.
+- Adjust walking speed with a slider or enter a value. Set it to zero to pause without losing your route.
+- Auto-walk plans the return leg from the first lap to reduce backtracking.
+- Buddy Emotion Engine counts both treat hearts when your buddy is excited.
+- The root installer shows app and module versions and improves module status and KriZygisk detection.
+
+### Contributors
+
+- Thanks to [Ansar (@ansararif94)](https://github.com/ansararif94) for ptrace support and the new root installer ([#159](https://github.com/jpitty03/PGRazor/pull/159), [#165](https://github.com/jpitty03/PGRazor/pull/165), [#166](https://github.com/jpitty03/PGRazor/pull/166)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for Discord GPX imports ([#94](https://github.com/jpitty03/PGRazor/pull/94)).
+- Thanks to [@lostarmadilo](https://github.com/lostarmadilo) for the Pinap options ([#156](https://github.com/jpitty03/PGRazor/pull/156)).
+- Thanks to [@7sarus](https://github.com/7sarus) for **Keep GBL rewards** ([#167](https://github.com/jpitty03/PGRazor/pull/167)).
 
 ## v0.3.34
 
