@@ -68,19 +68,26 @@ final class Injector {
 
             callback.line("Looking for the game process…");
             String pid = findGame(game);
-            if (pid == null) {
-                callback.line("Game is not running; launching it…");
-                RootShell.Result launch = RootShell.run("monkey -p " + game
-                    + " -c android.intent.category.LAUNCHER 1", 20_000L);
-                if (!launch.ok()) {
-                    callback.done(false, "Could not launch the game: " + launch.output);
-                    return;
-                }
-                long deadline = System.currentTimeMillis() + 90_000L;
-                while (pid == null && System.currentTimeMillis() < deadline) {
-                    sleep(1500L);
-                    pid = findGame(game);
-                }
+            // Always bring the game to the foreground before injecting, even when it is already
+            // running. A Unity game that is not the resumed/top activity is paused and never
+            // initialises its engine, so libil2cpp.so is never mapped and the injector's
+            // engine_wait times out (ENGINE_TIMEOUT). A background game can also be reaped as a
+            // cached process while the installer holds the foreground. monkey is idempotent: it
+            // launches the game when absent and otherwise just brings the running process to the
+            // front, which also moves the installer behind the game so it stops competing for the
+            // foreground while the engine loads.
+            callback.line(pid == null ? "Game is not running; launching it…"
+                                      : "Bringing the game to the foreground…");
+            RootShell.Result launch = RootShell.run("monkey -p " + game
+                + " -c android.intent.category.LAUNCHER 1", 20_000L);
+            if (!launch.ok() && pid == null) {
+                callback.done(false, "Could not launch the game: " + launch.output);
+                return;
+            }
+            long deadline = System.currentTimeMillis() + 90_000L;
+            while (pid == null && System.currentTimeMillis() < deadline) {
+                sleep(1500L);
+                pid = findGame(game);
             }
             if (pid == null) {
                 callback.done(false, "The game process never appeared (90 s waiting).");

@@ -113,6 +113,27 @@ static void blog(const char *fmt, ...) {
     }
 }
 
+/* This payload is compiled per-ABI; it must only ever bind symbols out of a library of its own
+   architecture. */
+#if defined(__x86_64__)
+#define PGRAZOR_ELF_MACHINE EM_X86_64
+#elif defined(__aarch64__)
+#define PGRAZOR_ELF_MACHINE EM_AARCH64
+#else
+#error "unsupported injection-bootstrap architecture"
+#endif
+
+/* e_machine of the on-disk ELF at `path`, or -1 if it cannot be read as an ELF. */
+static int file_e_machine(const char *path) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    Elf64_Ehdr eh;
+    int ok = read(fd, &eh, sizeof(eh)) == (ssize_t)sizeof(eh)
+             && !memcmp(eh.e_ident, ELFMAG, SELFMAG);
+    close(fd);
+    return ok ? eh.e_machine : -1;
+}
+
 /* Linker-free symbol resolution. Finds `lib_fragment` in our own address space via
    /proc/self/maps, then walks its PT_DYNAMIC tables (.gnu.hash with a linear-scan
    fallback) to return the absolute address of `symname`. Works even when the calling
@@ -123,6 +144,16 @@ static void *elf_lookup_mapped(const char *lib_fragment, const char *symname) {
     uintptr_t base = 0;
     while (maps && fgets(line, sizeof(line), maps)) {
         if (!strstr(line, lib_fragment)) continue;
+        /* The MuMu emulator maps both the native x86_64 libandroid_runtime.so and an arm64 copy
+           under houdini (e.g. /system/lib64/arm64/...). Resolving JNI_GetCreatedJavaVMs from the
+           arm64 copy returns houdini's bridge JavaVM, whose AttachCurrentThread then SIGSEGVs the
+           game. Skip any mapping whose on-disk ELF is not this payload's architecture, so we
+           always bind the native runtime's glue regardless of which copy maps lower. */
+        char *slash = strchr(line, '/');
+        if (!slash) continue; /* anonymous mapping -- not the library file */
+        char *newline = strpbrk(slash, "\r\n");
+        if (newline) *newline = 0;
+        if (file_e_machine(slash) != PGRAZOR_ELF_MACHINE) continue;
         uintptr_t start = (uintptr_t)strtoull(line, NULL, 16);
         if (!base || start < base) base = start;
     }
