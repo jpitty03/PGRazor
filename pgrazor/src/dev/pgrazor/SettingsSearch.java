@@ -216,6 +216,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
+        put(DESCRIPTIONS, "Auto PvP (Preview)", "Check team weaknesses and league CP limits. Automatic battles are unavailable.");
+        put(DESCRIPTIONS, "Manage modules", "Browse, download or remove optional features with Discord.");
         put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
         put(DESCRIPTIONS, "Daily Incense Session", "Walk nearby Routes or follow a heading during Daily Adventure Incense.");

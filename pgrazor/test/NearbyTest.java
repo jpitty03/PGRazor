@@ -46,7 +46,6 @@ public final class NearbyTest {
         parsing();
         merging();
         fixtures();
-        iflow();
         sharedEncounters();
         combined();
         controller();
@@ -214,75 +213,7 @@ public final class NearbyTest {
         check(fixed.fetch(1, LAT, LON, 2, null, NOW, 0).records.get(0).expiresAtUnixMs == NOW + 60000, "Fixture lifetime relative to request");
     }
 
-    /** The shape of a captured iFlowGo /api/v1/nearby response (2026-12-02), minimized; values are made up. */
-    static String iflowBody(double[] a, double[] b, double[] c) {
-        return "{\"center\":{\"lat\":" + LAT + ",\"lon\":" + LON + "},\"radius_km\":2.0,\"limit_per_layer\":100,"
-            + "\"filters\":{\"pokemon_id\":null,\"min_iv\":null},\"counts\":{\"spawns\":5,\"raids\":0,\"quests\":0},\"spawns\":["
-            + "{\"id\":\"1577810928593010737\",\"lat\":" + a[0] + ",\"lon\":" + a[1] + ",\"pokemon_id\":90,\"cp\":222,\"level\":9,"
-            + "\"percent_iv\":13.33,\"attack_iv\":0,\"defense_iv\":0,\"stamina_iv\":6,\"gender\":1,\"expires_at\":\"2026-12-03T07:15:21+08:00\",\"distance_m\":5.0},"
-            + "{\"id\":\"1577810928593010738\",\"lat\":" + b[0] + ",\"lon\":" + b[1] + ",\"pokemon_id\":79,\"cp\":259,\"level\":9,"
-            + "\"percent_iv\":20.0,\"attack_iv\":1,\"defense_iv\":7,\"stamina_iv\":16,\"gender\":2,\"expires_at\":\"2026-12-02T22:50:15Z\",\"distance_m\":9.0},"
-            + "{\"id\":\"1577810928593010739\",\"lat\":" + c[0] + ",\"lon\":" + c[1] + ",\"pokemon_id\":610,\"cp\":428,\"level\":12,"
-            + "\"percent_iv\":55.56,\"attack_iv\":9,\"defense_iv\":9,\"stamina_iv\":7,\"gender\":2,\"expires_at\":\"not a time\",\"distance_m\":30.0},"
-            + "{\"id\":1577810928593010740,\"lat\":" + c[0] + ",\"lon\":" + c[1] + ",\"pokemon_id\":1,\"cp\":10,\"level\":1,\"gender\":1},"
-            + "{\"id\":\"x\",\"lat\":\"37.8\",\"lon\":" + c[1] + ",\"pokemon_id\":1}"
-            + "],\"raids\":[],\"quests\":[],\"generated_at\":\"2026-12-02T22:53:22.367242+00:00\",\"response_ms\":4.19}";
-    }
-
-    static void iflow() throws Exception {
-        long now = java.time.OffsetDateTime.parse("2026-12-02T23:00:00Z").toInstant().toEpochMilli();
-        double[] a = at(5, 0), b = at(0, 9), c = at(-30, 0);
-        NearbyData.ProviderSnapshot s = IflowNearbyClient.parse(iflowBody(a, b, c), 7, now, 1234, LAT, LON, 2);
-        check(s.providerName.equals("iFlowGo") && s.generation == 7 && s.fetchedMs == 1234 && !s.capabilities.gameEncounterIds && !s.capabilities.accountCompatibleStats, "iFlowGo envelope and capabilities");
-        check(s.records.size() == 3, "Numeric id and string lat records are skipped");
-        NearbyData.ProviderRecord r0 = s.records.get(0), r1 = s.records.get(1), r2 = s.records.get(2);
-        // The provider's IDs are its own: kept as record IDs, never as game encounter IDs.
-        check(r0.recordId.equals("1577810928593010737") && r0.encounterId == null, "Provider ID is not an encounter ID");
-        check(r0.speciesId == 90 && r0.gender == 1 && r0.details.cp == 222 && r0.details.level == 9, "Species, gender, CP, level");
-        check(r0.details.ivs != null && r0.details.ivs.toString().equals("0/0/6") && r0.details.reportedPercent == null && r0.details.shiny == null, "Zero IVs kept; never shiny");
-        check(r0.expiresAtUnixMs == java.time.OffsetDateTime.parse("2026-12-02T23:15:21Z").toInstant().toEpochMilli(), "Offset expiry converted");
-        check(r1.details.ivs == null && Math.abs(r1.details.reportedPercent - 20.0) < 1e-9, "Invalid IV triplet: only the reported percentage");
-        check(r1.expired(now), "Past expiry");
-        check(r2.expiresAtUnixMs == 0, "Unparseable expiry is unknown");
-        check(IflowNearbyClient.expiry("2026-12-03T07:15:21+08:00", now - 3 * 3600_000L) == 0, "Expiry hours ahead is not believed");
-        for (String bad : new String[]{"", "[]", "{}", "{\"spawns\":{}}", "<html>"}) {
-            boolean threw = false;
-            try { IflowNearbyClient.parse(bad, 1, now, 0, LAT, LON, 2); } catch (NearbyProvider.Failure e) { threw = true; }
-            check(threw, "Rejects envelope " + bad);
-        }
-        check(IflowNearbyClient.parse("{\"spawns\":[]}", 1, now, 0, LAT, LON, 2).records.isEmpty(), "Empty spawn list is valid");
-        check(IflowNearbyClient.url(37.80870001, -122.4098, 2).endsWith("?lat=37.808700&lon=-122.409800&radius_km=2&layers=spawns,raids&limit=100"), "Request URL");
-        check(IflowNearbyClient.url(1, 2, 9).contains("radius_km=2&") && IflowNearbyClient.url(1, 2, 0.5).contains("radius_km=0.50&"), "Radius capped at 2 km");
-        check(FeedCooldown.retryAfter("30") == 30000 && FeedCooldown.retryAfter("99999") == 86400000
-            && FeedCooldown.retryAfter("Wed, 21 Oct") == 0 && FeedCooldown.retryAfter(null) == 0, "Retry-After seconds, capped");
-        String date = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(120)
-            .format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
-        long wait = FeedCooldown.retryAfter(date);
-        check(wait > 115000 && wait <= 120000, "Retry-After HTTP date");
-        check(NearbyController.retryDelayMs(1, 0) == 30000 && NearbyController.retryDelayMs(2, 0) == 60000
-            && NearbyController.retryDelayMs(9, 0) == NearbyController.MAX_RETRY_MS && NearbyController.retryDelayMs(1, 120000) == 120000, "Backoff");
-        NearbyController.Poll poll = new NearbyController.Poll(NearbyItem.SHOW_POKEMON);
-        check(!poll.needed(0) && !poll.needed(NearbyItem.SHOW_RAIDS) && poll.needed(NearbyItem.SHOW_DEFAULT), "only visible layers");
-        int requests = 0;
-        for (int ms = 0; ms < 60000; ms += 1000) {
-            if (poll.due(ms)) { requests++; poll.sent(ms, 0); poll.success(); }
-        }
-        check(requests == 2, "one minute of Nearby heartbeats");
-        poll.sent(60000, 90000);
-        check(!poll.due(149999) && poll.due(150000), "longer provider refresh");
-        poll.failed(150000, 120000);
-        check(!poll.due(269999) && poll.due(270000), "server backoff survives normal poll time");
-
-        // Merge: position-only, same species within 12 m; gender must not contradict.
-        NearbyData.NativeRow male = new NearbyData.NativeRow("10614322245620874703", 90, 0, 0, 1, LAT, LON, NearbyData.Accuracy.EXACT, 0, 0, null);
-        List<NearbyData.Row> rows = NearbyMerger.merge(snap(male), s, now);
-        check(rows.get(0).match == NearbyData.Match.UNIQUE_POSITION && rows.get(0).ivs.toString().equals("0/0/6")
-            && rows.get(0).ivSource == NearbyData.Source.PROVIDER && !rows.get(0).providerVerified && rows.get(0).shiny == null, "iFlowGo enriches by position, unverified");
-        NearbyData.NativeRow female = new NearbyData.NativeRow("10614322245620874703", 90, 0, 0, 2, LAT, LON, NearbyData.Accuracy.EXACT, 0, 0, null);
-        check(!NearbyMerger.merge(snap(female), s, now).get(0).usesProvider(), "Different gender never matches");
-        NearbyData.NativeRow unset = new NearbyData.NativeRow("10614322245620874703", 90, 0, 0, 0, LAT, LON, NearbyData.Accuracy.EXACT, 0, 0, null);
-        check(NearbyMerger.merge(snap(unset), s, now).get(0).usesProvider(), "Unset native gender does not block a match");
-    }
+    /** The shape of a captured Alpha /api/v1/nearby response (2026-12-02), minimized; values are made up. */
 
     static NearbyData.ProviderRecord feedRec(String feed, int species, double[] at, Integer gender, NearbyData.Ivs ivs) {
         return new NearbyData.ProviderRecord(feed, "r", null, species, null, null, gender, at[0], at[1], NearbyData.Accuracy.EXACT, 0, 0,
@@ -300,24 +231,24 @@ public final class NearbyTest {
     static void combined() throws Exception {
         long now = NOW;
         NearbyData.Ivs a = NearbyData.Ivs.of(15, 15, 15), b = NearbyData.Ivs.of(1, 2, 3);
-        // Pokemon: Treecko loaded here; iFlowGo has it 5 m off; a Slakoth far away on both feeds (2 m apart);
-        // a Wingull only on LivePokeMap; a second Treecko 8 m away on LivePokeMap (too close to the loaded one to list).
+        // Pokemon: Treecko loaded here; Alpha has it 5 m off; a Slakoth far away on both feeds (2 m apart);
+        // a Wingull only on Beta; a second Treecko 8 m away on Beta (too close to the loaded one to list).
         NearbyData.NativeSnapshot loaded = snap(nat("100", 252, LAT, LON, null));
         double[] near = at(5, 0), slakA = at(300, 0), slakB = at(302, 0), wing = at(0, 400), close = at(0, 8);
-        NearbyData.ProviderSnapshot iflow = feedSnap("iFlowGo", Arrays.asList(feedRec("iFlowGo", 252, near, null, a), feedRec("iFlowGo", 287, slakA, 1, null)), null);
-        NearbyData.ProviderSnapshot lpm = feedSnap("LivePokeMap", Arrays.asList(feedRec("LivePokeMap", 287, slakB, 1, b), feedRec("LivePokeMap", 278, wing, null, null),
-            feedRec("LivePokeMap", 252, close, null, b)), null);
-        List<NearbyData.ProviderSnapshot> feeds = Arrays.asList(iflow, lpm);
+        NearbyData.ProviderSnapshot alpha = feedSnap("Alpha", Arrays.asList(feedRec("Alpha", 252, near, null, a), feedRec("Alpha", 287, slakA, 1, null)), null);
+        NearbyData.ProviderSnapshot beta = feedSnap("Beta", Arrays.asList(feedRec("Beta", 287, slakB, 1, b), feedRec("Beta", 278, wing, null, null),
+            feedRec("Beta", 252, close, null, b)), null);
+        List<NearbyData.ProviderSnapshot> feeds = Arrays.asList(alpha, beta);
         List<NearbyData.Row> rows = NearbyCombiner.enrich(loaded, feeds, now);
-        check(rows.size() == 1 && rows.get(0).usesProvider() && rows.get(0).ivs.same(a) && rows.get(0).provider.providerName.equals("iFlowGo"), "First feed in priority enriches the loaded Pokemon");
+        check(rows.size() == 1 && rows.get(0).usesProvider() && rows.get(0).ivs.same(a) && rows.get(0).provider.providerName.equals("Alpha"), "First feed in priority enriches the loaded Pokemon");
         List<NearbyItem> reported = NearbyCombiner.reported(Arrays.asList(rows.get(0).base), feeds, now);
         check(reported.size() == 2, "Feed-only Pokemon listed once each; anything beside a loaded one of its species is not");
         NearbyItem slak = reported.get(0).dexId() == 287 ? reported.get(0) : reported.get(1);
-        check(slak.feedSources.equals(Arrays.asList("iFlowGo", "LivePokeMap")) && slak.ivs() != null && slak.ivs().same(b), "Same spawn across feeds merged, keeping the IV triplet");
+        check(slak.feedSources.equals(Arrays.asList("Alpha", "Beta")) && slak.ivs() != null && slak.ivs().same(b), "Same spawn across feeds merged, keeping the IV triplet");
         check(!slak.inGame() && slak.row == null, "Reported Pokemon are not on the game map");
-        NearbyData.ProviderRecord female = feedRec("LivePokeMap", 287, slakB, 2, b);
-        List<NearbyItem> genders = NearbyCombiner.reported(new ArrayList<>(), Arrays.asList(feedSnap("iFlowGo", Arrays.asList(feedRec("iFlowGo", 287, slakA, 1, null)), null),
-            feedSnap("LivePokeMap", Arrays.asList(female), null)), now);
+        NearbyData.ProviderRecord female = feedRec("Beta", 287, slakB, 2, b);
+        List<NearbyItem> genders = NearbyCombiner.reported(new ArrayList<>(), Arrays.asList(feedSnap("Alpha", Arrays.asList(feedRec("Alpha", 287, slakA, 1, null)), null),
+            feedSnap("Beta", Arrays.asList(female), null)), now);
         check(genders.size() == 2, "Different genders are different spawns");
 
         // Places: the game's gym keeps its own (no) raid; a feed raid elsewhere is added; a second feed fills its hatched boss.
@@ -326,16 +257,16 @@ public final class NearbyTest {
         NearbyItem.Fort stop = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, stopAt[0], stopAt[1], NearbyItem.GAME);
         stop.incident = 2; stop.incidentEnd = now + 60_000;
         List<NearbyItem.Fort> forts = NearbyCombiner.places(Arrays.asList(gameGym, stop), Arrays.asList(
-            feedSnap("iFlowGo", new ArrayList<>(), Arrays.asList(raidAt("iFlowGo", gymPlus, now - 60_000, now + 600_000, 150), raidAt("iFlowGo", other, now - 60_000, now + 600_000, 0))),
-            feedSnap("LivePokeMap", new ArrayList<>(), Arrays.asList(raidAt("LivePokeMap", otherPlus, now - 60_000, now + 650_000, 249)))), now);
+            feedSnap("Alpha", new ArrayList<>(), Arrays.asList(raidAt("Alpha", gymPlus, now - 60_000, now + 600_000, 150), raidAt("Alpha", other, now - 60_000, now + 600_000, 0))),
+            feedSnap("Beta", new ArrayList<>(), Arrays.asList(raidAt("Beta", otherPlus, now - 60_000, now + 650_000, 249)))), now);
         check(forts.size() == 3, "Same gym across sources merged");
         NearbyItem.Fort g = forts.get(0), r = forts.get(2);
-        check(g.kind(now) == NearbyItem.Kind.GYM && g.name.equals("iFlowGo gym") && g.team.equals("Mystic") && g.sources.equals(Arrays.asList("Game", "iFlowGo")), "Game gym: name filled, its raid state kept");
-        check(r.kind(now) == NearbyItem.Kind.RAID && !r.egg(now) && r.raidBoss == 249 && r.sources.equals(Arrays.asList("iFlowGo", "LivePokeMap")), "Feed raid: boss filled by the other feed");
+        check(g.kind(now) == NearbyItem.Kind.GYM && g.name.equals("Alpha gym") && g.team.equals("Mystic") && g.sources.equals(Arrays.asList("Game", "Alpha")), "Game gym: name filled, its raid state kept");
+        check(r.kind(now) == NearbyItem.Kind.RAID && !r.egg(now) && r.raidBoss == 249 && r.sources.equals(Arrays.asList("Alpha", "Beta")), "Feed raid: boss filled by the other feed");
         check(forts.get(1).kind(now) == NearbyItem.Kind.ROCKET && "Leader".equals(forts.get(1).rocket(now)), "Rocket stop");
         check(raidAt("x", other, now + 60_000, now + 600_000, 0).egg(now) && raidAt("x", other, now - 60_000, now + 600_000, 0).kind(now) == NearbyItem.Kind.RAID, "Egg until it hatches");
-        NearbyItem.Fort station = new NearbyItem.Fort(NearbyItem.Fort.Type.STATION, LAT, LON, "LivePokeMap"); station.stationEnd = now - 1;
-        check(NearbyCombiner.places(null, Arrays.asList(feedSnap("LivePokeMap", new ArrayList<>(), Arrays.asList(station))), now).isEmpty(), "Ended Max Battle dropped");
+        NearbyItem.Fort station = new NearbyItem.Fort(NearbyItem.Fort.Type.STATION, LAT, LON, "Beta"); station.stationEnd = now - 1;
+        check(NearbyCombiner.places(null, Arrays.asList(feedSnap("Beta", new ArrayList<>(), Arrays.asList(station))), now).isEmpty(), "Ended Max Battle dropped");
         check(gameGym.sources.equals(Arrays.asList("Game")) && gameGym.name.isEmpty(), "Inputs are not modified");
 
         // The filter.
@@ -372,88 +303,6 @@ public final class NearbyTest {
         check(NearbyCombiner.places(Arrays.asList(endedGameStation), Collections.<NearbyData.ProviderSnapshot>emptyList(), now).isEmpty(), "Ended game Max Battle dropped");
         check(NearbyItem.parseGame("").isEmpty() && NearbyItem.parseGame("{\"error\":\"x\"}").isEmpty() && NearbyItem.parseGame("nope").isEmpty(), "Unusable game snapshots");
 
-        // LivePokeMap conversion.
-        LiveFeedData.Snapshot lpmSnap = new LiveFeedData.Snapshot(Arrays.asList(
-            new LiveFeedData.Entry("pokemon:123", LiveFeedData.Kind.POKEMON, "Slakoth", "", near[0], near[1], 287, 400, 20, 100, now + 60_000, true, 0, 0L, false, false,
-                new LiveFeedData.Attrs(-1, -1, 2, -1, 15, 15, 15, -1, -1, -1)),
-            new LiveFeedData.Entry("pokemon:124", LiveFeedData.Kind.POKEMON, "Ditto", "", near[0], near[1], 132, -1, -1, -1, now + 60_000, false),
-            new LiveFeedData.Entry("raid:g", LiveFeedData.Kind.RAID, "Raid", "", other[0], other[1], -1, -1, 5, -1, now + 600_000, false, 2, now + 60_000, false),
-            new LiveFeedData.Entry("gym:g", LiveFeedData.Kind.GYM, "Ferry Building", "", other[0], other[1], -1, -1, -1, -1, 0, false, 3, 0L, false),
-            new LiveFeedData.Entry("station:s", LiveFeedData.Kind.STATION, "Station", "", gymPlus[0], gymPlus[1], 9, -1, 3, -1, now + 600_000, false)),
-            now, 15, "");
-        NearbyData.ProviderSnapshot conv = NearbyLivePokeMap.convert(lpmSnap, 4, 77, LAT, LON, 2);
-        check(conv.providerName.equals("LivePokeMap") && conv.generation == 4 && conv.records.size() == 2 && conv.forts.size() == 3, "LivePokeMap sorted into Pokemon and places");
-        NearbyData.ProviderRecord lp = conv.records.get(0);
-        check(lp.encounterId == null && lp.recordId.equals("pokemon:123") && lp.gender == 2 && lp.details.ivs.same(a) && lp.details.cp == 400 && lp.details.level == 20
-            && lp.details.shiny == null && lp.fetchedMs == 77, "LivePokeMap Pokemon with stats");
-        check(conv.records.get(1).details == null, "No stats stays unknown");
-        NearbyItem.Fort lr = conv.forts.get(0);
-        check(lr.kind(now) == NearbyItem.Kind.RAID && lr.egg(now) && lr.team.equals("Valor") && lr.raidTier.equals("5"), "LivePokeMap raid egg");
-        check(conv.forts.get(1).name.equals("Ferry Building") && conv.forts.get(1).team.equals("Instinct") && conv.forts.get(2).kind(now) == NearbyItem.Kind.MAX_BATTLE
-            && conv.forts.get(2).stationBoss == 9, "LivePokeMap gym and Max Battle");
-
-        // iFlowGo raids from the same response as spawns.
-        String body = "{\"spawns\":[],\"raids\":[{\"id\":\"1262471108450418898\",\"lat\":37.808687,\"lon\":-122.410775,\"gym_name\":\"Pier 39\",\"image_url\":\"https://x\","
-            + "\"raid_level\":3,\"ex_raid_eligible\":false,\"raid_battle_at\":\"2026-12-02T23:10:00Z\",\"raid_end_at\":\"2026-12-02T23:55:00Z\",\"raid_pokemon_id\":null,\"distance_m\":90.0},"
-            + "{\"id\":\"2\",\"lat\":37.8,\"lon\":-122.4,\"raid_level\":5,\"raid_battle_at\":\"2026-12-02T22:30:00Z\",\"raid_end_at\":\"2026-12-02T23:15:00Z\",\"raid_pokemon_id\":150},"
-            + "{\"id\":\"3\",\"lat\":37.8,\"lon\":-122.4,\"raid_level\":5,\"raid_battle_at\":\"2026-12-02T21:00:00Z\",\"raid_end_at\":\"2026-12-02T21:45:00Z\",\"raid_pokemon_id\":150}]}";
-        long t = java.time.OffsetDateTime.parse("2026-12-02T23:00:00Z").toInstant().toEpochMilli();
-        NearbyData.ProviderSnapshot ir = IflowNearbyClient.parse(body, 1, t, 0, LAT, LON, 2);
-        check(ir.forts.size() == 2 && ir.forts.get(0).name.equals("Pier 39") && ir.forts.get(0).egg(t) && ir.forts.get(0).tierLabel().equals("Tier 3")
-            && ir.forts.get(1).raidBoss == 150 && !ir.forts.get(1).egg(t), "iFlowGo raids: egg, hatched boss; ended raid dropped");
-
-        // PogoMap.fr: the game's encounter IDs, stats only when scanned, an unverified timer left unknown.
-        String spot = ",\"lat\":" + LAT + ",\"lon\":" + LON + ",\"expire_timestamp\":" + (now / 1000 + 600);
-        String pm = "{\"data\":{\"pokemon\":[{\"id\":\"4934378019443892886\"" + spot + ",\"pokemon_id\":415,\"gender\":1,\"expire_timestamp_verified\":true,"
-            + "\"cp\":179,\"level\":14,\"atk_iv\":14,\"def_iv\":8,\"sta_iv\":4},"
-            + "{\"id\":\"8957355606167466968\"" + spot + ",\"pokemon_id\":459,\"gender\":3,\"expire_timestamp_verified\":false,"
-            + "\"cp\":null,\"level\":null,\"atk_iv\":null,\"def_iv\":null,\"sta_iv\":null},"
-            + "{\"id\":\"3\",\"lat\":null,\"lon\":2,\"pokemon_id\":1},{\"lat\":1,\"lon\":2,\"pokemon_id\":1}]}}";
-        NearbyData.ProviderSnapshot pg = PogoMapClient.parse(pm, 6, now, 88, LAT, LON, 1);
-        check(pg.providerName.equals("PogoMap.fr") && pg.generation == 6 && pg.radiusKm == 1 && pg.capabilities.gameEncounterIds && pg.records.size() == 2,
-            "PogoMap.fr answer parsed; records without an ID or position skipped");
-        NearbyData.ProviderRecord p0 = pg.records.get(0), p1 = pg.records.get(1);
-        check(p0.encounterId.equals("4934378019443892886") && p0.speciesId == 415 && p0.gender == 1 && p0.details.cp == 179 && p0.details.level == 14
-            && p0.details.ivs.same(NearbyData.Ivs.of(14, 8, 4)) && p0.expiresAtUnixMs == (now / 1000 + 600) * 1000 && p0.fetchedMs == 88, "PogoMap.fr Pokemon with stats");
-        check(p1.details == null && p1.expiresAtUnixMs == 0 && p1.gender == 3, "PogoMap.fr: null stats stay unknown (not 0), unverified timer unknown");
-        boolean refused = false;
-        try { PogoMapClient.parse("{\"errors\":[{\"message\":\"x\"}]}", 1, now, 0, LAT, LON, 1); } catch (NearbyProvider.Failure e) { refused = true; }
-        check(refused, "PogoMap.fr answer without data rejected");
-        StringBuilder many = new StringBuilder("{\"data\":{\"pokemon\":[");
-        for (int i = 599; i >= 0; i--) many.append("{\"id\":\"").append(i + 1).append("\",\"lat\":").append(LAT + i * 1e-5).append(",\"lon\":").append(LON).append(",\"pokemon_id\":1}").append(i > 0 ? "," : "]}}");
-        NearbyData.ProviderSnapshot dense = PogoMapClient.parse(many.toString(), 1, now, 0, LAT, LON, 1);
-        check(dense.records.size() == NearbyProvider.MAX_RECORDS && dense.records.get(0).encounterId.equals("1")
-            && dense.records.get(NearbyProvider.MAX_RECORDS - 1).encounterId.equals(Integer.toString(NearbyProvider.MAX_RECORDS)), "PogoMap.fr: a dense answer keeps the nearest");
-        JSONObject sent = new JSONObject(PogoMapClient.body(LAT, LON, 1)).getJSONObject("variables");
-        check(sent.getDouble("minLat") < LAT && sent.getDouble("maxLat") > LAT && sent.getDouble("minLon") < LON && sent.getDouble("maxLon") > LON
-            && Math.abs(sent.getDouble("maxLat") - sent.getDouble("minLat") - 2 / 111.0) < 1e-5
-            && sent.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("iv").getInt(0) == -1, "PogoMap.fr request: a box around the location, every IV");
-        JSONObject hundos = new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, 100)).getJSONObject("variables");
-        check(hundos.getDouble("minLat") == 41 && hundos.getDouble("maxLat") == 51.5 && hundos.getDouble("minLon") == -5.5 && hundos.getDouble("maxLon") == 9.75
-            && hundos.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("iv").toString().equals("[100,100]")
-            && new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, 0)).getJSONObject("variables").getJSONObject("filters")
-                .getJSONObject("onlyIvOr").getJSONArray("iv").getInt(0) == -1, "PogoMap.fr Sniper request: the box as given, the IV floor sent to the site");
-        check(PogoMapClient.list(pm).length() == 4, "PogoMap.fr Sniper read: the site's records as they came");
-        // Feeds > PogoMap.fr: the same records, read by the LivePokeMap screen's parser.
-        LiveFeedData.Snapshot listed = LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), false), now, 3, 3);
-        check(listed.entries.size() == 2 && listed.effectiveKm == 3 && listed.refreshSeconds == 60 && listed.note.isEmpty(),
-            "PogoMap.fr list: records without an ID or position skipped, refreshed once a minute");
-        LiveFeedData.Entry l0 = listed.entries.get(0), l1 = listed.entries.get(1);
-        check(l0.id.equals("pokemon:4934378019443892886") && l0.dexId == 415 && l0.cp == 179 && l0.level == 14 && l0.hasStats
-            && Math.abs(l0.iv - 26 * 100.0 / 45) < 1e-9 && l0.attrs.atkIv == 14 && l0.attrs.defIv == 8 && l0.attrs.staIv == 4 && l0.attrs.gender == 1
-            && l0.expiresAt == (now / 1000 + 600) * 1000, "PogoMap.fr list: a Pokemon with stats, as LivePokeMap's are");
-        check(!l1.hasStats && l1.iv < 0 && l1.cp < 0 && l1.dexId == 459 && l1.expiresAt == (now / 1000 + 600) * 1000,
-            "PogoMap.fr list: null stats stay unknown, the site's despawn estimate is kept");
-        check(LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), true), now, 0, 0).note.contains("only sends 100% IV"),
-            "PogoMap.fr list: Global says it is 100% IV only");
-        JSONObject known = new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, new int[]{0, 96}, new int[]{20, 54}))
-            .getJSONObject("variables").getJSONObject("filters").getJSONObject("onlyIvOr");
-        check(known.getJSONArray("iv").toString().equals("[0,96]") && known.getJSONArray("level").toString().equals("[20,54]")
-            && sent.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("level").toString().equals("[1,55]"),
-            "PogoMap.fr list: the IV and level ranges are sent to the site; other reads keep its default level range");
-        double[] around = PogoMapClient.box(LAT, LON, 5);
-        check(Math.abs(around[1] - around[0] - 10 / 111.0) < 1e-9 && Math.abs((around[0] + around[1]) / 2 - LAT) < 1e-9
-            && around[3] - around[2] >= around[1] - around[0], "PogoMap.fr list: the box holds the whole radius");
     }
 
     static String json(long session, long seq, String status, JSONArray rows) throws Exception {
@@ -528,7 +377,7 @@ public final class NearbyTest {
         check(c.config(true).endsWith("|0") && c.session() != leased && !c.accept(json(leased, 2, "ready", one("1", 25, LAT, LON))), "Lapsed lease: reader off, old session rejected");
         c.touch();
         check(c.view(LAT, LON).state == NearbyController.NativeState.WAITING && c.config(true).endsWith("|1"), "A new lease starts clean");
-        check(NearbyController.PRIORITY.equals(java.util.Arrays.asList(SharedEncounters.NAME, IflowNearbyClient.NAME, NearbyLivePokeMap.NAME)), "Feed priority names");
+        check(NearbyController.PRIORITY.equals(java.util.Arrays.asList(SharedEncounters.NAME)), "Feed priority names");
 
         // Sorting: by distance in 25 m steps, then stable by encounter ID, so walking does not reshuffle rows.
         double[] n5 = at(5, 0), n20 = at(20, 0), n40 = at(40, 0);
@@ -539,12 +388,4 @@ public final class NearbyTest {
         NearbyController.sort(rows, LAT, LON);
         check(rows.get(0).base.encounterId.equals("100") && rows.get(1).base.encounterId.equals("200") && rows.get(2).base.encounterId.equals("30"), "Distance step then ID order");
     }
-}
-
-/** Stands in for the keystore-backed session: PogoMapClient is only parsed here, never signed in. */
-final class LiveFeedSession {
-    boolean signedIn() { return false; }
-    String token() { return null; }
-    void save(String token) {}
-    void clear() {}
 }

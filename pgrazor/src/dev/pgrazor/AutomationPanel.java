@@ -38,6 +38,7 @@ public final class AutomationPanel {
      */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Modules.checkExpiry();
         Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 4), pad, pad);
@@ -63,6 +64,9 @@ public final class AutomationPanel {
             AutoMax.running(), () -> AutoMaxDialog.show(activity));
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
+        if (Modules.hasPvp())
+            task(ui, group, holder, recolor, "type-2.png", false, "Auto PvP (Preview)",
+                "Check a team against league limits and shared weaknesses", false, () -> Modules.openPvp(activity));
         category(ui, body, group, "Exploring", recolor);
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally.running(), () -> StampRallyDialog.show(activity));
@@ -79,8 +83,11 @@ public final class AutomationPanel {
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         flush(ui, body, group);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(scroll)
-            .setPositiveButton("Close", null).create();
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("Automation").setView(scroll)
+            .setPositiveButton("Close", null);
+        if (Modules.available()) builder.setNeutralButton("Modules", (d, i) -> Modules.browse(activity));
+        AlertDialog dialog = builder.create();
+        Modules.trackPvpWindow(dialog);
         holder[0] = dialog;
         DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, null);
         dialog.setOnShowListener(d -> {

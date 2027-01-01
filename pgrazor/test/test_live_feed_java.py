@@ -36,34 +36,26 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
             sources.append(ROOT / 'src/dev/pgrazor/SavedPlaces.java')
-            sources += [ROOT / 'src/dev/pgrazor' / name for name in
-                        ('LiveFeedClient.java', 'FeedCooldown.java', 'MoonaniFeed.java', 'FeedSpots.java',
-                         'PogoFeedClient.java', 'PogoFeedModes.java', 'PogoMapClient.java', 'ShundoPacing.java',
-                         'NearbyProvider.java', 'NearbyController.java', 'NearbyData.java', 'NearbyItem.java',
-                         'NearbyCombiner.java', 'NearbyMerger.java')]
-            sources.append(ROOT / 'test/LiveFeedClientTest.java')
-            sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', *gpx_store_sources(work), ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
-                        ROOT / 'src/dev/pgrazor/PogoFeedData.java', ROOT / 'src/dev/pgrazor/PogoFeedFilters.java', ROOT / 'test/PogoFeedDataTest.java', ROOT / 'test/PogoFeedFiltersTest.java',
+            sources += [ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', *gpx_store_sources(work), ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/SettingsBackupRulesTest.java',
                         ROOT / 'src/dev/pgrazor/RaidLineup.java', ROOT / 'test/RaidLineupTest.java',
                         ROOT / 'src/dev/pgrazor/RocketLineups.java', ROOT / 'test/RocketLineupsTest.java',
                         ROOT / 'src/dev/pgrazor/RocketCatches.java', ROOT / 'test/RocketCatchesTest.java']
+            sources += [ROOT / 'src/dev/pgrazor' / name for name in
+                        ('ModuleCatalog.java', 'SharingPolicy.java', 'ShundoPacing.java')]
+            sources.append(ROOT / 'test/ModulesTest.java')
             control = work / 'Control.java'  # RocketLineups only logs through it
             control.write_text('package dev.pgrazor;final class Control{static void event(String kind,String detail){}}', encoding='utf-8')
             sources.append(control)
             if (ROOT / 'test/LiveFeedFiltersTest.java').exists(): sources.append(ROOT / 'test/LiveFeedFiltersTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for main in ['LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
-                result = subprocess.run([str(runtime), '-cp', str(work), main], capture_output=True, text=True, timeout=30)
+            for main in ['dev.pgrazor.ModulesTest','SettingsBackupRulesTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
+                fixture = os.environ.get('PGRAZOR_MODULE_CATALOG_TEST')
+                args = [fixture] if main == 'dev.pgrazor.ModulesTest' and fixture else []
+                if args and os.environ.get('PGRAZOR_PVP_RULES_TEST'):
+                    args.append(os.environ['PGRAZOR_PVP_RULES_TEST'])
+                result = subprocess.run([str(runtime), '-cp', str(work), main, *args], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_retired_feed_is_absent(self):
-        """Legacy backup validation must be the only remaining reference in the app."""
-        for path in (ROOT / 'src').rglob('*.java'):
-            source = path.read_text(encoding='utf-8')
-            if path.name == 'SettingsBackupRules.java':
-                source = source.replace('shundoIPlateau', '')
-            self.assertNotIn('iplateau', source.lower(), str(path))
 
     def test_one_rocket_lineup_download(self):
         """Smart battling and the stop details must not disagree after a rotation."""
@@ -79,7 +71,7 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
 
     def test_nearby(self):
-        """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
+        """Nearby model, merger, fixture parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
         candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
         if not candidates:
@@ -96,8 +88,8 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
-                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient',
+                        ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController',
+                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes',
                          'SharedEncounters', 'ShundoPacing', 'FeedCooldown')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')

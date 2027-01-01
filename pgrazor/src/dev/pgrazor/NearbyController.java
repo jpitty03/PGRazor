@@ -33,7 +33,7 @@ final class NearbyController {
     /** Longest wait between failed feed requests. */
     static final long MAX_RETRY_MS = 300_000;
     /** Feeds in the order they enrich loaded Pokémon (their NAME constants; a test pins them); unknown names come after. */
-    static final List<String> PRIORITY = Collections.unmodifiableList(Arrays.asList("PGRazor Live", "iFlowGo", "LivePokeMap"));
+    static final List<String> PRIORITY = Collections.singletonList("PGRazor Live");
 
     /**
      * Wait before the next feed request after the given number of failures in a row: the fetch interval

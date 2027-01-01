@@ -56,9 +56,8 @@ final class NearbyFeeds {
     private final ExecutorService worker = Executors.newFixedThreadPool(2, task -> {
         Thread t = new Thread(task, "pgrazor-nearby"); t.setDaemon(true); return t;
     });
-    private final Feed[] feeds;
-    /** The one pogomap.fr client, shared with its sign-in dialog so signing out there stops the feed here. */
-    final PogoMapClient pogoMap;
+    private final List<Feed> feeds = new ArrayList<>();
+    private FeedModule registered;
     private final LiveFeedIcons pokemonIcons;
     private final LruCache<String, Bitmap> placeIcons = new LruCache<>(24);
     /** Pokémon sprites cropped to what is drawn (the bundled art has wide transparent margins), by species. */
@@ -92,14 +91,7 @@ final class NearbyFeeds {
 
     private NearbyFeeds(Context app) {
         this.app = app;
-        pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
-        // Raids can also supply unhatched gyms. Only the game supplies Rocket invasions.
-        feeds = new Feed[] {
-            new Feed(new SharedFeed(), NearbyItem.SHOW_POKEMON),
-            new Feed(new IflowNearbyClient(), NearbyItem.SHOW_POKEMON | NearbyItem.SHOW_RAIDS | NearbyItem.SHOW_GYMS),
-            new Feed(new LivePokeMapFeed(app), NearbyItem.SHOW_ALL & ~NearbyItem.SHOW_ROCKET),
-            new Feed(pogoMap, NearbyItem.SHOW_POKEMON)
-        };
+        feeds.add(new Feed(new SharedFeed(), NearbyItem.SHOW_POKEMON));
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
             try (InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
@@ -112,6 +104,20 @@ final class NearbyFeeds {
     }
 
     // ------------------------------------------------------------------ settings (per account)
+
+
+    void syncModules() {
+        FeedModule current = Modules.feeds();
+        if (registered == current) return;
+        while (feeds.size() > 1) feeds.remove(feeds.size() - 1).stop();
+        current.nearby(app, (provider, layers) -> feeds.add(new Feed(provider, layers)));
+        registered = current;
+        viewAt = 0;
+    }
+
+    static void modulesChanged() {
+        if (instance != null) instance.syncModules();
+    }
 
     private SharedPreferences prefs() { return AccountProfiles.preferences(app, PREFS); }
     private int readInt(String key, int fallback) {
@@ -148,6 +154,7 @@ final class NearbyFeeds {
 
     /** Renews the leases and starts due feed requests. Main thread; cheap when called more than once a second. */
     void tick() {
+        syncModules();
         long now = SystemClock.elapsedRealtime();
         if (lastTickAt != 0 && now - lastTickAt < 900) return;
         lastTickAt = now;
@@ -173,7 +180,7 @@ final class NearbyFeeds {
     private void maybeFetch(Feed f, long now) {
         NearbyProvider p = f.provider;
         if (f.inFlight) return;
-        // Signed out (LivePokeMap clears its sign-in on a 401): wait without asking; a new sign-in starts afresh.
+        // Signed out: wait without asking; a new sign-in starts afresh.
         if (!p.ready()) {
             Control.nearby.clearProvider(p.name());
             f.error = null; f.refused = false; return;
@@ -526,27 +533,4 @@ final class NearbyFeeds {
         }
     }
 
-    // ------------------------------------------------------------------ LivePokeMap
-
-    /** LivePokeMap's viewport, with the user's own LivePokeMap sign-in. Skipped (no request) while signed out. */
-    private static final class LivePokeMapFeed implements NearbyProvider {
-        private final LiveFeedClient client;
-        private long refreshMs;
-        public long refreshMs() { return refreshMs; }
-        LivePokeMapFeed(Context app) { client = new LiveFeedClient(new LiveFeedSession(app)); }
-        public String name() { return NearbyLivePokeMap.NAME; }
-        public boolean networked() { return true; }
-        public NearbyData.Capabilities capabilities() { return new NearbyData.Capabilities(false, false); }
-        public boolean ready() { return client.signedIn(); }
-        public String notReadyReason() { return "sign in under Feeds > LivePokeMap"; }
-        public void cancel() { client.cancel(); }
-        public NearbyData.ProviderSnapshot fetch(long generation, double lat, double lon, double radiusKm,
-                                                 List<NearbyData.NativeRow> natives, long nowUnixMs, long nowMonotonicMs) throws Exception {
-            LiveFeedData.Snapshot snap;
-            try { snap = client.fetch(lat, lon, Math.max(1, radiusKm), 0); }
-            catch (LiveFeedClient.FeedException e) { throw new NearbyProvider.Failure(e.getMessage(), e.status, e.retryAfterMs); }
-            refreshMs = snap.refreshSeconds * 1000L;
-            return NearbyLivePokeMap.convert(snap, generation, nowMonotonicMs, lat, lon, radiusKm);
-        }
-    }
 }

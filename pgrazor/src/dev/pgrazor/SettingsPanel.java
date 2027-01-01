@@ -76,7 +76,9 @@ final class SettingsPanel {
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
     private Button incubatorPriority;
-    private Button uiScale;
+    private Button uiScale, autoPvp;
+    private TextView moduleStatus;
+    private int modulesPage = -1;
     private TextView incubatorStatus, eggPreviewStatus;
     // Primary action and cycle/dialog rows.
     private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
@@ -467,7 +469,8 @@ final class SettingsPanel {
         buildEventsPage();
         homeTarget=homeGroup("App");
         buildDisplayPage();
-        buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
+        buildAccountsPage();
+        if (Modules.available()) buildModulesPage();
         homeTarget=null;
         markNew();
         results = new LinearLayout(ui); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
@@ -1064,6 +1067,10 @@ final class SettingsPanel {
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
+        if (Modules.available()) {
+            autoPvp = launch(tasks, "Auto PvP (Preview)", () -> Modules.openPvp(activity));
+            autoPvp.setVisibility(Modules.hasPvp() ? View.VISIBLE : View.GONE);
+        }
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
@@ -1216,6 +1223,18 @@ final class SettingsPanel {
         Control.setQuickMenuOrder(order);host.refresh();
     }
 
+    private void buildModulesPage() {
+        modulesPage = pages.size();
+        LinearLayout page = page(MenuIcon.LAYERS, "Modules");
+        LinearLayout access = group(page, "This session");
+        moduleStatus = caption(access, Modules.summary());
+        launch(access, "Manage modules", () -> Modules.browse(activity));
+        caption(access, "Sign in with Discord to browse optional features. You can remove individual modules or refresh the list here.");
+        LinearLayout details = group(page, "Access");
+        caption(details, "Modules stay available for up to one hour after checking access. Signing out or restarting the app clears them.");
+        caption(details, "Find enabled feeds in Feeds and downloaded automation previews in Automation. Feed providers may require a separate sign-in.");
+    }
+
     private void buildAccountsPage() {
         LinearLayout page = page(MenuIcon.ACCOUNTS, "Accounts & Backup");
         LinearLayout data = group(page, "Account & data");
@@ -1226,7 +1245,7 @@ final class SettingsPanel {
         });
         launch(data, "Run log / export", () -> LogActivity.open(activity));
         LinearLayout live = group(page, "Live map");
-        caption(live, "Shares your spoofed position and catches on the PGRazor live map.");
+        caption(live, "Share wild encounters with the community. Full map sharing is optional.");
         launch(live, "Live map sharing", () -> LiveShare.show(activity));
 
         // ----- Diagnostics (status plumbing kept out of everyday settings) -----
@@ -1289,6 +1308,7 @@ final class SettingsPanel {
         summary(7,"Halloween · Go Wild");
         summary(8,"Overlays "+Control.uiScalePercent()+"% / Settings "+scalePercent+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
+        if (modulesPage >= 0) summary(modulesPage, Modules.summary());
     }
 
     /** The root panel view; Pad owns attachment to the window and insets wiring. */
@@ -1383,6 +1403,7 @@ final class SettingsPanel {
      * their display label in {@link SettingsUi#TAG_GROUP}, so every hit can name its category.
      */
     private void collectSearch(View view,String category,String group,int pageIndex){
+        if (view == autoPvp && view.getVisibility() != View.VISIBLE) return;
         Object tag=view.getTag(SettingsUi.TAG_GROUP);
         if(tag instanceof String)group=(String)tag;
         Object row=view.getTag(SettingsUi.TAG_SEARCH_ROW);
@@ -1589,6 +1610,15 @@ final class SettingsPanel {
     }
     void refresh() {
         Updater.check(activity);
+        if (moduleStatus != null) set(moduleStatus, Modules.summary());
+        if (autoPvp != null && (autoPvp.getVisibility() == View.VISIBLE) != Modules.hasPvp()) {
+            autoPvp.setVisibility(Modules.hasPvp() ? View.VISIBLE : View.GONE);
+            searchIndex = null;
+            if (!searchQuery.isEmpty()) {
+                ensureSearchIndex();
+                renderResults(searchIndex.find(searchQuery));
+            }
+        }
         refreshHome();
         darkSwitch.setChecked(Control.darkTheme());
         acrylicSwitch.setChecked(Control.acrylicUi());

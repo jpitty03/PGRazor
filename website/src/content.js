@@ -63,7 +63,7 @@ export const settingGroups = [
       { name: 'Autopilot', detail: 'Catches nearby wild and incense Pokémon and spins nearby stops for you, with ball, berry, throw, candy, and catch-chance rules, and can spin nearby gym discs. It starts off and stops when the app is backgrounded.' },
       { name: 'Battles', detail: 'All battles holds Smart battling, which fills your team with counters and swaps during gym and Rocket battles, and Smart healing, which uses the potion and revive mix that wastes the least. Team Rocket, Gyms, Raids, and Dynamax each have their own attack options. Gyms adds Gym Slotter & Berry Feeder, Battle until defeated, and Remote Gym Feeding; Raids adds Auto-Raid.' },
       { name: 'Buddy, Eggs & Friends', detail: 'The Buddy Emotion Engine builds buddy mood with snapshots, petting, and reserve-aware berry feeding. Eggs auto-incubates with the unlimited incubator only, by shortest or longest distance. Friend gifts opens and sends gifts, with optional stickers, and starts Send & Open Gifts.' },
-      { name: 'Quick Menu', detail: 'Tap the R icon for Map, Walk, Autowalk, In-game Routes, Feeds, Favorites, Hotspots, Teleport, Switch account, Events, Automation, Research, Hide overlay, and Settings. The map adds place search, nearby layers, and 15 curated hotspots, each teleport with a cooldown estimate first. Feeds shows remote sightings from LivePokeMap (your own separate subscription) or PoGoCoordinates.' },
+      { name: 'Quick Menu', detail: 'Tap the R icon for Map, Walk, Autowalk, In-game Routes, Feeds, Favorites, Hotspots, Teleport, Switch account, Events, Automation, Research, Hide overlay, and Settings. The map adds place search, nearby layers, and 15 curated hotspots, each teleport with a cooldown estimate first. Feeds shows remote sightings from available providers.' },
     ],
   },
   {
@@ -162,8 +162,8 @@ export const faqs = [
     a: 'A separate, experimental installer for rooted devices. It loads PGRazor into the official Pokémon GO app through a Zygisk module, so the game’s own APK and signature stay untouched. It needs Magisk 27 or newer, KernelSU, or APatch, and the exact game version each release supports.',
   },
   {
-    q: 'Is LivePokeMap included?',
-    a: 'No. LivePokeMap requires its own active subscription. Other feeds have separate sign-in options.',
+    q: 'Are third-party subscriptions included?',
+    a: 'No. Providers manage their own subscriptions and sign-in requirements.',
   },
   {
     q: 'Does it guarantee catches or prevent bans?',
