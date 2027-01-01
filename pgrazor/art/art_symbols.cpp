@@ -1,4 +1,5 @@
 #include "art_symbols.h"
+#include <android/log.h>
 #include <link.h>
 #include <elf.h>
 #include <sys/mman.h>
@@ -113,5 +114,9 @@ void *PgrArtSymbols::find(std::string_view name,bool prefix)const{
  for(const auto &symbol:symbols_)
   if(prefix?std::string_view(symbol.name).substr(0,name.size())==name:symbol.name==name)
    return reinterpret_cast<void *>(symbol.address);
+ // Expected misses exist on every Android release (older-SDK symbol variants);
+ // logging them makes any future breakage on a new libart one logcat line away.
+ __android_log_print(ANDROID_LOG_INFO,"pgrazor-art",prefix?"art symbol prefix miss: %.*s":"art symbol miss: %.*s",
+  static_cast<int>(name.size()),name.data());
  return nullptr;
 }
