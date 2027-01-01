@@ -3,7 +3,9 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,41 +24,87 @@ final class NearbyDetails {
      * Shows the details. children collects the dialogs opened (for teardown); afterMove runs after a walk or
      * teleport starts (the list closes itself; the overlay does nothing).
      */
-    static void show(Activity activity, NearbyItem item, List<AlertDialog> children, Runnable afterMove) {
+    static void show(Activity activity, NearbyItem item, long session, List<AlertDialog> children, Runnable afterMove) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || item == null) return;
         NearbyFeeds feeds = NearbyFeeds.get(activity);
         Context ui = Theme.wrap(activity);
-        final long session = Control.nearby.session();
         long now = System.currentTimeMillis();
         LinearLayout body = new LinearLayout(ui);
         body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 18); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
+        LinearLayout heading = new LinearLayout(ui);
+        heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        heading.setPadding(0, 0, 0, Theme.dp(ui, 8));
+        ImageView icon = new ImageView(ui);
+        int size = Theme.dp(ui, 44);
+        heading.addView(icon, size, size);
+        TextView name = SettingsUi.title(ui, feeds.title(item, now));
+        name.setPadding(Theme.dp(ui, 10), 0, 0, 0);
+        heading.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout content = new LinearLayout(ui); content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(heading);
+        TextView text = new TextView(ui); text.setTextSize(14); text.setLineSpacing(Theme.dp(ui, 3), 1);
+        content.addView(text);
         RocketStopView rocket = item.kind == NearbyItem.Kind.ROCKET ? new RocketStopView(ui) : null;
         if (rocket != null) {
             body.setPadding(0, 0, 0, 0);
             body.addView(rocket, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        } else {
-            TextView text = new TextView(ui); text.setText(text(feeds, item, now)); text.setTextSize(14);
-            body.addView(text);
-        }
+        } else body.addView(Theme.scrollable(content), new LinearLayout.LayoutParams(-1, -2, 1));
         Button map = button(ui, "Map"), walk = button(ui, "Walk"), teleport = button(ui, "Teleport");
         LinearLayout actions = Theme.actionRow(ui, map, walk, teleport);
         actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
         body.addView(actions);
-        String title = rocket == null ? feeds.title(item, now) : "Team GO Rocket";
-        // RocketStopView already owns its scroll range and keeps the travel buttons pinned.
-        AlertDialog detail = Theme.builder(ui).setTitle(title).setView(rocket == null ? Theme.scrollable(body) : body).setNegativeButton("Close", null).create();
-        track(children, detail);
+        AlertDialog detail = Theme.builder(ui).setTitle(rocket==null?null:"Team GO Rocket").setView(body).setNegativeButton("Close", null).create();
+        if (children != null) children.add(detail);
+        Runnable refresh = new Runnable() {
+            public void run() {
+                if (!detail.isShowing()) return;
+                long time = System.currentTimeMillis();
+                NearbyItem live = feeds.resolve(session, item);
+                boolean valid = live != null;
+                if (!valid && rocket != null) {
+                    toast(activity, "This result is no longer current. Check Nearby again.");
+                    detail.dismiss();
+                    return;
+                }
+                map.setEnabled(valid); walk.setEnabled(valid); teleport.setEnabled(valid);
+                if (valid) {
+                    String title = feeds.title(live, time);
+                    if (!title.contentEquals(name.getText())) name.setText(title);
+                    android.graphics.Bitmap image = feeds.icon(live, time);
+                    if (image != icon.getTag()) { icon.setImageBitmap(image); icon.setTag(image); }
+                    icon.setVisibility(image == null ? View.GONE : View.VISIBLE);
+                } else icon.setVisibility(View.GONE);
+                if (rocket != null) {
+                    NearbyItem.Fort f = live.fort;
+                    String opponent = f.rocket(time);
+                    if (opponent == null) { detail.dismiss(); return; }
+                    String distance = NearbyFeeds.distanceTo(live);
+                    String place = (f.name.isEmpty() ? "" : f.name + " · ") + String.join(", ", f.sources)
+                        + (live.inGame() ? "" : " (not loaded on your game's map)")
+                        + (distance.isEmpty() ? "" : " · " + distance)
+                        + String.format(Locale.US, "\n%.6f, %.6f", live.lat, live.lon);
+                    rocket.update(f.rocketKey, opponent, f.incidentEnd, time, place);
+                }
+                String info = valid ? text(feeds, live, time) : "This result is no longer current. Return to Nearby for the latest sightings.";
+                if (!info.contentEquals(text.getText())) text.setText(info);
+                body.postDelayed(this, 1000);
+            }
+        };
+        DialogLifecycle.bind(activity, detail, () -> {
+            body.removeCallbacks(refresh);
+            if (children != null) children.remove(detail);
+        });
         detail.setOnShowListener(d -> {
-            if (rocket == null) Theme.style(body); else Theme.buttons(actions);
-            Theme.chrome(detail);
+            if(rocket==null)Theme.style(body);else Theme.buttons(actions);
+            Theme.chrome(detail); refresh.run();
             map.setOnClickListener(v -> {
                 if (!current(activity, session, item, detail)) return;
                 try {
                     AlertDialog m = WorldMapDialog.show(activity, item.lat, item.lon,
-                        (lat, lon) -> { if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; } Control.teleport(lat, lon); return true; },
-                        (lat, lon) -> { if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; } Control.walkTo(lat, lon); return true; });
+                        (lat, lon) -> mapMove(activity, item, session, lat, lon, true),
+                        (lat, lon) -> mapMove(activity, item, session, lat, lon, false));
                     if (m != null) track(children, m);
                 } catch (RuntimeException e) { toast(activity, "Couldn't open the map."); return; }
                 detail.dismiss();
@@ -64,64 +112,69 @@ final class NearbyDetails {
             walk.setOnClickListener(v -> move(activity, item, false, session, detail, afterMove));
             teleport.setOnClickListener(v -> {
                 if (!current(activity, session, item, detail)) return;
-                AlertDialog confirmation = TeleportDialog.confirm(activity, item.lat, item.lon, (lat, lon) -> { move(activity, item, true, session, detail, afterMove); return true; });
-                if (confirmation != null) track(children, confirmation);
+                AlertDialog[] confirmation = new AlertDialog[1];
+                confirmation[0] = TeleportDialog.confirm(activity, item.lat, item.lon, (lat, lon) -> {
+                    boolean moved = move(activity, item, true, session, detail, afterMove);
+                    if (!moved && !detail.isShowing() && confirmation[0] != null) confirmation[0].dismiss();
+                    return moved;
+                });
+                track(children, confirmation[0]);
             });
         });
         detail.show();
-        if (rocket != null) {
-            new Runnable() {
-                @Override public void run() {
-                    long at = System.currentTimeMillis();
-                    if (!detail.isShowing() || activity.isDestroyed()) return;
-                    NearbyItem.Fort f = item.fort;
-                    String opponent = f.rocket(at);
-                    if (opponent == null) { detail.dismiss(); return; }
-                    String distance = NearbyFeeds.distanceTo(item);
-                    String place = (f.name.isEmpty() ? "" : f.name + " · ") + String.join(", ", f.sources)
-                        + (item.inGame() ? "" : " (not loaded on your game's map)")
-                        + (distance.isEmpty() ? "" : " · " + distance)
-                        + String.format(Locale.US, "\n%.6f, %.6f", item.lat, item.lon);
-                    rocket.update(f.rocketKey, opponent, f.incidentEnd, at, place);
-                    rocket.postDelayed(this, 1000);
-                }
-            }.run();
-        }
+    }
+
+    /** At dispatch, recheck the original pin, including confirmations opened before expiry. */
+    private static boolean mapMove(Activity activity, NearbyItem item, long session, double lat, double lon, boolean teleport) {
+        if (activity.isFinishing() || activity.isDestroyed()) return false;
+        if (!NearbyResults.mapDestinationAllowed(item, lat, lon, () -> current(activity, session, item, null))) return false;
+        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; }
+        if (teleport) Control.teleport(lat, lon); else Control.walkTo(lat, lon);
+        return true;
     }
 
     private static void track(List<AlertDialog> children, AlertDialog d) {
         if (children == null || d == null || children.contains(d)) return;
         children.add(d);
-        d.setOnDismissListener(x -> children.remove(d));
+        d.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {}
+            public void onViewDetachedFromWindow(View v) {
+                children.remove(d);
+                v.removeOnAttachStateChangeListener(this);
+            }
+        });
     }
 
     /** An action is offered only while the item still stands: a loaded Pokémon from this session, nothing ended. */
     private static boolean current(Activity activity, long session, NearbyItem item, AlertDialog detail) {
         if (activity.isFinishing() || activity.isDestroyed()) return false;
-        if (item.row != null && session != Control.nearby.session()) { toast(activity, "The list has changed. Pick it again."); if (detail != null) detail.dismiss(); return false; }
-        long end = item.endsAt(System.currentTimeMillis());
-        if (end > 0 && end <= System.currentTimeMillis()) { toast(activity, item.isPokemon() ? "That Pokémon has left the map." : "That has ended."); if (detail != null) detail.dismiss(); return false; }
+        if (NearbyFeeds.get(activity).resolve(session, item) == null) {
+            toast(activity, "This result is no longer current. Check Nearby again.");
+            if (detail != null) detail.dismiss();
+            return false;
+        }
         if (!NearbyData.validPosition(item.lat, item.lon)) { toast(activity, "No valid location."); return false; }
         return true;
     }
 
     /** The overlay's one-tap Walk or Teleport (chosen in Nearby): the same checks as the details' buttons, no window. */
-    static void act(Activity activity, NearbyItem item, boolean teleport) {
+    static void act(Activity activity, NearbyItem item, long session, boolean teleport) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || item == null) return;
-        if (!current(activity, Control.nearby.session(), item, null)) return;
+        if (!current(activity, session, item, null)) return;
         if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return; }
         String name = NearbyFeeds.get(activity).title(item, System.currentTimeMillis()), where = NearbyFeeds.distanceTo(item);
         if (teleport) Control.teleport(item.lat, item.lon); else Control.walkTo(item.lat, item.lon);
         toast(activity, (teleport ? "Teleported to " : "Walking to ") + name + (where.isEmpty() ? "" : " (" + where + ")"));
     }
 
-    private static void move(Activity activity, NearbyItem item, boolean teleport, long session, AlertDialog detail, Runnable afterMove) {
-        if (!current(activity, session, item, detail)) return;
-        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return; }
+    private static boolean move(Activity activity, NearbyItem item, boolean teleport, long session, AlertDialog detail, Runnable afterMove) {
+        if (!current(activity, session, item, detail)) return false;
+        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; }
         if (teleport) Control.teleport(item.lat, item.lon); else Control.walkTo(item.lat, item.lon);
         toast(activity, teleport ? "Teleported." : "Walking there.");
         detail.dismiss();
         if (afterMove != null) afterMove.run();
+        return true;
     }
 
     static String text(NearbyFeeds feeds, NearbyItem item, long now) {

@@ -67,6 +67,26 @@ class LiveFeedJavaTests(unittest.TestCase):
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
         self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
 
+    def test_nearby_review_dispatch_wiring(self):
+        """Pin the Android callbacks to the tested pure guard and provider throttle."""
+        details = (ROOT / 'src/dev/pgrazor/NearbyDetails.java').read_text(encoding='utf-8')
+        self.assertIn('mapMove(activity, item, session, lat, lon, true)', details)
+        self.assertIn('mapMove(activity, item, session, lat, lon, false)', details)
+        dispatch = details.split('private static boolean mapMove(', 1)[1].split('private static void track(', 1)[0]
+        self.assertLess(dispatch.index('NearbyResults.mapDestinationAllowed'), dispatch.index('Control.teleport'))
+        self.assertIn('() -> current(activity, session, item, null)', dispatch)
+        self.assertRegex(details, r'if \(!valid && rocket != null\) \{[\s\S]*?detail\.dismiss\(\);\s*return;')
+        feeds = (ROOT / 'src/dev/pgrazor/NearbyFeeds.java').read_text(encoding='utf-8')
+        completion = feeds.split('main.post(() -> {', 1)[1]
+        stale = completion.index('if (!f.active || !Control.nearby.current(token)) return;')
+        self.assertLess(completion.index('f.rateLimit.record'), stale)
+        self.assertLess(completion.index('if (stop) f.refused = true;'), stale)
+        self.assertGreater(completion.index('f.error = failed;'), stale)
+        self.assertIn('if (f.refused || f.rateLimit.waiting(now)', feeds)
+        self.assertIn('if (!f.refused) f.error = null;', feeds)
+        self.assertIn('if (!stop) f.nextAt =', completion)
+        self.assertIn('else if (f.refused) sb.append("access refused");', feeds)
+
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
@@ -86,7 +106,7 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
-                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
+                         'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData', 'PogoMapClient')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)

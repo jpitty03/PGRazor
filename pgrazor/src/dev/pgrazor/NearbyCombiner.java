@@ -21,6 +21,7 @@ final class NearbyCombiner {
     private NearbyCombiner() {}
 
     static final double FORT_MATCH_METERS = 20;
+    private static final double FORT_LATITUDE_SPAN = NearbyData.latitudeSpan(FORT_MATCH_METERS);
     /** Two reports of one raid end within this much of each other. */
     static final long SAME_RAID_MS = 3 * 60_000L;
 
@@ -103,7 +104,7 @@ final class NearbyCombiner {
         NearbyItem.Fort best = null;
         double bestMeters = FORT_MATCH_METERS;
         for (NearbyItem.Fort o : list) {
-            if (o.type != f.type) continue;
+            if (o.type != f.type || Math.abs(o.lat - f.lat) > FORT_LATITUDE_SPAN) continue;
             double m = NearbyData.distanceMeters(o.lat, o.lon, f.lat, f.lon);
             if (m <= bestMeters) { best = o; bestMeters = m; }
         }
