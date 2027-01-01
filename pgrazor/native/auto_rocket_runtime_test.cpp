@@ -95,7 +95,11 @@ bool pgr_scene_cache_claim(){if(claimed)return false;claimed=true;return true;}
 
 int main(){
  setup();
- session.active=true;enter(Stage::Open,now);
+ session.active=true;session.command.skip_target_spins=true;session.target.fort_id="rocket-stop";
+ enter(Stage::Open,now);
+ assert(pgr_rocket_spin::reserved("rocket-stop")&&!pgr_rocket_spin::reserved("ordinary-stop"));
+ pgr_rocket_spin::opened_forts.insert("previous-target");
+ assert(pgr_rocket_spin::reserved("previous-target"));
  frame(true);assert(!screen_walks);
  grunt.state=2;frame();assert(screen_walks==1&&roots==1);
  grunt.state=1;frame();assert(!challenges&&!roots); // closed or opening at use time
@@ -121,5 +125,7 @@ int main(){
  reward.state=0;now+=300;frame();frame();assert(roots);
  ++generation;frame();assert(!roots); // restart the poll after scene reload
  frame();assert(roots);pgr_auto_rocket_stop(0);assert(!roots);
+ assert(!pgr_rocket_spin::reserved("rocket-stop")&&!pgr_rocket_spin::reserved("previous-target"));
+ assert(!pgr_rocket_spin::opening_target);
  std::puts("auto_rocket_runtime_test: ok");
 }

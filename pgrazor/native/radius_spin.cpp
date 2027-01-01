@@ -6,6 +6,7 @@
 // Each spin is the game's FortSearch request (the one Auto-spin Gym discs sends) with the player's position,
 // sent one at a time through IItemBag's IRpcHandler.SendRpc. A success sets the stop's cooldown time so it turns
 // purple and is recorded for the cooldown estimate. Each answer is logged with the stop's distance from the player.
+#include "auto_rocket.h"
 #include <deque>
 #include "radius_spin.h"
 #include "automation_map.h"
@@ -349,6 +350,7 @@ void start(Tap &tap,const Permission &p){
 }
 void send_next(const Permission &p){
  Target &t=batch.targets[batch.next];
+ if(pgr_rocket_spin::reserved(t.fort.id)){++batch.next;return;}
  if(!t.stop||!alive(t.stop.get())){++batch.failed;batch.reasons["gone from the map"]++;++batch.next;return;}
  // Measured at send time, from the position this request carries; a stop now out of range is sent anyway, so the
  // log shows what the server says.
