@@ -267,7 +267,7 @@ public final class Control {
     public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
-    public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
+    public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes()&~SmartCatchSettings.dailyHeldLanes();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
     public static final int VGP_POWER_SPOTS=8;
     /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
@@ -299,8 +299,8 @@ public final class Control {
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
     /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
-    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
-    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
+    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty())||(vgpEnabled&&!SmartCatchSettings.dailyHeldStatus(vgpOptions).isEmpty());}
+    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";if(held.isEmpty()&&vgpEnabled)held=SmartCatchSettings.dailyHeldStatus(vgpOptions);return held.isEmpty()?vgp.status():held;}
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
@@ -323,9 +323,9 @@ public final class Control {
 
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
-    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
+    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes()|SmartCatchSettings.dailyHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
     public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.pausesVgp()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}
-    public static void vgpResult(String action,boolean success){vgp.result(action,success);}
+    public static void vgpResult(String action,boolean success){SmartCatchSettings.recordVgpResult(action,success);vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
     public static boolean autoIncubate(){return autoIncubate;}

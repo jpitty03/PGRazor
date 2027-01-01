@@ -15,9 +15,11 @@ const shots = {
   "shiny-sniper-settings": {"id": "shiny-sniper-settings", "src": "images/guides/shiny-sniper-settings.webp", "width": 1016, "height": 1540, "title": "Shiny Sniper settings", "caption": "Shiny Sniper before starting: the risk warning, Start Shiny Sniper, sources, species, Min IV, catch options and timing. This example looks only for 100% IV Pawniard."},
   "shiny-sniper-running": {"id": "shiny-sniper-running", "src": "images/guides/shiny-sniper-running.webp", "width": 516, "height": 198, "title": "Shiny Sniper running", "caption": "The progress card on the map while it runs, with what it is looking for and counts for jumps, checks, shinies, catches and misses. The moon button blacks out the screen; Stop ends it."},
   "mateo-gift-exchange": {"id": "mateo-gift-exchange", "src": "images/guides/mateo-gift-exchange.webp", "width": 1040, "height": 245, "title": "Exchange gifts with Mateo", "caption": "The Exchange gifts with Mateo switch in the Routes group of Catch & Collects. It is saved per account and off by default."},
+  "autopilot-daily-limits-before": {"id": "autopilot-daily-limits-before", "src": "images/guides/autopilot-daily-limits-before.webp", "width": 1040, "height": 929, "title": "Autopilot settings before daily limits", "caption": "The same part of the Autopilot page before this feature: the list ends at Auto on/off triggers, with no Daily limits section."},
+  "autopilot-daily-limits": {"id": "autopilot-daily-limits", "src": "images/guides/autopilot-daily-limits.webp", "width": 1040, "height": 871, "title": "Daily limits", "caption": "Daily Catch Limit and Daily Spin Limit under Autopilot, enabled here with the default amounts. They count only successful Autopilot results and reset at local midnight; manual catching and spinning are not counted and stay allowed. The Today line shows usage against each limit."},
 };
 export const guideScreenshots = {
-  "autopilot": [shots["autopilot"]],
+  "autopilot": [shots["autopilot"], shots["autopilot-daily-limits-before"], shots["autopilot-daily-limits"]],
   "buddy-emotion": [shots["buddy-emotion"], shots["buddy-priority"]],
   "batch-evolution": [shots["batch-evolution"]],
   "battles": [shots["battles"]],

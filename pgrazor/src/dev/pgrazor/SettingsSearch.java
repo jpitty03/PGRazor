@@ -189,6 +189,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Curveball", "Curve Autopilot throws.");
         put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan, or Ludicrous: as fast as the server answers.");
         put(DESCRIPTIONS, "Auto-spin Gyms", "Spin nearby Gym discs during Autopilot.");
+        put(DESCRIPTIONS, "Daily Catch Limit", "Pause Autopilot catching once today's successful Autopilot catches reach your amount, resetting at local midnight. Manual catching stays allowed.");
+        put(DESCRIPTIONS, "Daily Spin Limit", "Pause Autopilot spinning once today's successful Autopilot spins reach your amount, resetting at local midnight. Manual spinning stays allowed.");
         put(DESCRIPTIONS, "Candy species (Pinap)", "Species that receive Pinap berries.");
         put(DESCRIPTIONS, "Catch only shinies", "Open every Pokémon but throw only at shinies.");
         put(DESCRIPTIONS, "Catch only backgrounds", "Throw only at Pokémon with a location or special background.");

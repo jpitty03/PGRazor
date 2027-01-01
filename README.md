@@ -35,6 +35,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased:** **Scatterbug Pinap feeding** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to every Scatterbug.
 
+**Unreleased:** **Autopilot daily limits** — off by default under **Settings → Autopilot**. Daily Catch Limit (default 4,800) and Daily Spin Limit (default 2,400) pause Autopilot catching or spinning once today's successful Autopilot catches or spins reach your amount, resetting at local midnight. Manual catching and spinning are not counted and stay allowed.
+
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
