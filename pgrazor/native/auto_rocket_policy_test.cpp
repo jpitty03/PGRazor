@@ -10,12 +10,15 @@ static bool parse(const char* s, Command& c) { return parse_command(s, std::strl
 int main() {
     Command c;
     assert(parse("T1|42|1|1|20|1|0|0|2000", c));
+    assert(!c.skip_target_spins);
     assert(c.token == 42 && c.running && c.targets == 1 && c.max_battles == 20 && c.walk && !c.transfer &&
            c.cooldown_ms == 0 && c.radius_m == 2000);
     assert(parse("T1|7|0|0|1|0|1|120000|0", c) && !c.running && c.targets == 0 && !c.walk && c.transfer &&
            c.cooldown_ms == 120000);
     assert(parse("T1|9|1|0|999|1|0|0|0", c) && c.max_battles == 999 && c.species.empty());  // the settings maximum
     // The optional species list (after grunt types): the grunt's first Pokémon must be one of them.
+    assert(parse("T1|42|1|0|20|1|0|0|2000|524287||1", c) && c.skip_target_spins && c.species.empty());
+    assert(parse("T1|42|1|0|20|1|0|0|2000|524287|147|1", c) && c.skip_target_spins && species_wanted(c,147));
     assert(parse("T1|42|1|0|20|1|0|0|0|1|1", c) && c.grunt_types == 1u && c.species.size() == 1 && c.species[0] == 1);
     assert(parse("T1|42|1|0|20|1|0|0|2000|524287|1,147,2000", c) && c.species.size() == 3 && c.radius_m == 2000);
     assert(species_wanted(c, 147) && species_wanted(c, 1) && !species_wanted(c, 150));
