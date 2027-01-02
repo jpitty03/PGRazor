@@ -12,8 +12,8 @@ import java.util.List;
  * tell). Other feed records become "reported" rows; the same species within the match radius across feeds
  * is listed once, preferring a record with a whole IV triplet.
  *
- * <p>Places: the game's gyms and stops come first. A feed's place pairs with the nearest place of the same
- * type within {@link #FORT_MATCH_METERS}; it can fill a missing name, team or defender count, but a place the
+ * <p>Places: the game's gyms and stops come first. Within {@link #FORT_MATCH_METERS}, a feed's place
+ * prefers a matching ID, then the nearest place of the same type; it can fill a missing name, team or defender count, but a place the
  * game has loaded keeps the game's raid and invasion state. Feed places the game has not loaded are added,
  * merged across feeds the same way.
  */
@@ -111,10 +111,16 @@ final class NearbyCombiner {
     private static NearbyItem.Fort nearest(List<NearbyItem.Fort> list, NearbyItem.Fort f) {
         NearbyItem.Fort best = null;
         double bestMeters = FORT_MATCH_METERS;
+        boolean matchedId = false;
         for (NearbyItem.Fort o : list) {
             if (o.type != f.type) continue;
             double m = NearbyData.distanceMeters(o.lat, o.lon, f.lat, f.lon);
-            if (m <= bestMeters) { best = o; bestMeters = m; }
+            if (!(m <= FORT_MATCH_METERS)) continue;
+            boolean sameId = f.id != null && !f.id.isEmpty() && f.id.equals(o.id);
+            if (matchedId && !sameId) continue;
+            if (sameId != matchedId || m <= bestMeters) {
+                best = o; bestMeters = m; matchedId = sameId;
+            }
         }
         return best;
     }
