@@ -176,6 +176,36 @@ public final class GameBridgeDispatchTest {
         int begins=GoogleBrowserAuth.beginCount;Consumer late=new Consumer();GameBridgeDispatch.signIn(new Activity(),late);Handler.drain(3);
         check(GoogleBrowserAuth.beginCount==begins&&late.values.size()==1&&late.values.get(0).status.equals("Cancelled"));
     }
+    private static void saturday() throws Exception {
+        // Disabled preference: every dispatch is the sentinel (wrapper runs original).
+        Object service=new Object();
+        Control.coinBagOn=false;
+        check(!GameBridgeDispatch.satShare(service,new byte[]{1}));
+        check(!GameBridgeDispatch.satShareComplete(service,new byte[]{1}));
+        check(GameBridgeDispatch.satAck(service)==null);
+        check(!GameBridgeDispatch.satComplete(service));
+        check(GameBridgeDispatch.satAppId(service)==null&&GameBridgeDispatch.satNonce(service)==null);
+        // Enabled: connect arms a session; share signs a well-formed BleSend; finalize flips complete.
+        Control.coinBagOn=true;
+        GameBridgeDispatch.satConnect(service,"FixtureTrainer",1);
+        String appId=GameBridgeDispatch.satAppId(service),nonce=GameBridgeDispatch.satNonce(service);
+        check(appId!=null&&appId.endsWith("+titan")&&nonce!=null&&!nonce.isEmpty());
+        check(!GameBridgeDispatch.satComplete(service)&&GameBridgeDispatch.satAck(service)==null);
+        byte[] prep=SaturdayProto.concat(SaturdayProto.varintField(1,3),SaturdayProto.varintField(2,424242L),
+            SaturdayProto.stringField(3,appId),SaturdayProto.stringField(4,nonce));
+        byte[] send=SaturdayProto.concat(SaturdayProto.bytesField(1,prep),SaturdayProto.bytesField(2,new byte[256]));
+        check(GameBridgeDispatch.satShare(service,send));
+        byte[] ack=GameBridgeDispatch.satAck(service);
+        check(ack!=null&&ack.length>256);
+        check(!GameBridgeDispatch.satComplete(service));
+        byte[] finInner=SaturdayProto.concat(SaturdayProto.stringField(1,nonce),SaturdayProto.stringField(2,appId));
+        byte[] fin=SaturdayProto.concat(SaturdayProto.bytesField(1,finInner),SaturdayProto.bytesField(2,new byte[256]));
+        check(GameBridgeDispatch.satShareComplete(service,fin));
+        check(GameBridgeDispatch.satComplete(service));
+        GameBridgeDispatch.satDisconnect(service);
+        check(GameBridgeDispatch.satAck(service)==null&&!GameBridgeDispatch.satComplete(service));
+        GameBridgeDispatch.shutdown();
+    }
     public static void main(String[] args) throws Exception {
         check(args.length==1);
         switch(args[0]){
@@ -183,7 +213,7 @@ public final class GameBridgeDispatchTest {
             case "shutdown-during-create":shutdownDuringCreate();break;case "queue-failure":queueFailure();break;
             case "inert-shutdown":inertShutdown();break;case "concurrent-create":concurrentCreate();break;
             case "reentrant-create":reentrantCreate();break;case "shutdown-callback":shutdownCallback();break;
-            case "prepared-service-thread":preparedServiceThread();break;case "browser-option":browserOption();break;default:throw new AssertionError("unknown fixture");
+            case "prepared-service-thread":preparedServiceThread();break;case "browser-option":browserOption();break;case "saturday":saturday();break;default:throw new AssertionError("unknown fixture");
         }
         noSensitiveLog();System.out.println("PASS GameBridgeDispatch "+args[0]);
     }
