@@ -107,6 +107,7 @@ final class ModulePanel extends LinearLayout {
         if (showCoinBag) {
             LinearLayout card = card("Items");
             module(card, Id.COINBAG, "Coin Bag", MenuIcon.BAG, coinBag, "Postcards without a Switch");
+            if (coinBag) steps(card, "In Pokémon GO:\n1. Settings → Connected devices → Nintendo Switch. Pair once.\n2. Items → Postcard Book. Send a postcard.");
         }
     }
 
@@ -145,6 +146,15 @@ final class ModulePanel extends LinearLayout {
             line.addView(trash, dp(48), dp(48));
         }
         card.addView(line);
+    }
+
+    private void steps(LinearLayout card, String text) {
+        LayoutParams rule = new LayoutParams(-1, dp(1));
+        rule.setMargins(dp(16), 0, dp(16), 0);
+        card.addView(SettingsUi.divider(ui), rule);
+        TextView steps = SettingsUi.caption(ui, text);
+        steps.setPadding(dp(16), dp(10), dp(16), dp(12));
+        card.addView(steps);
     }
 
     private void shortcut(LinearLayout card, String label, Runnable open) {
