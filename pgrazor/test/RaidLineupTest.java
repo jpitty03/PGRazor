@@ -28,6 +28,22 @@ public final class RaidLineupTest {
         long now = 1796263200000L; // 2026-12-03T00:00:00Z
         Map<String, Integer> names = new HashMap<>();
         names.put("skarmory", 227); names.put("mewtwo", 150);
+        TimeZone eastern = TimeZone.getTimeZone("America/New_York");
+        for (String ambiguous : new String[]{"2026-03-08T02:30:00", "2026-11-01T01:30:00"}) {
+            try { RaidLineup.eventTime(ambiguous, eastern); throw new AssertionError(ambiguous); }
+            catch (IllegalArgumentException expected) {}
+        }
+        eq(3600000L, RaidLineup.eventTime("2026-11-01T01:30:00-05:00", eastern)
+            - RaidLineup.eventTime("2026-11-01T01:30:00-04:00", eastern));
+        TimeZone tokyo = TimeZone.getTimeZone("Asia/Tokyo");
+        eq(1796364000000L, RaidLineup.eventTime("2026-12-04T06:00:00Z", tokyo));
+        eq(1796364000123L, RaidLineup.eventTime("2026-12-04T15:00:00.123+09:00", utc));
+        eq(1796364000000L, RaidLineup.eventTime("2026-12-04T15:00:00", tokyo));
+        String boss = "{\"name\":\"Mewtwo\"}";
+        for (String invalid : new String[]{"2026-12-04T06:00:00junk", "2026-12-04T06:00:00", "2026-12-04T25:00:00"}) {
+            String bad = ev("raid-battles", "5-star Raid Battles", invalid, "2026-12-04T05:00:00", boss);
+            eq(0, RaidLineup.parse("[]", "[" + bad + "]", now, utc, names::get).size());
+        }
         String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"canBeShiny\":true,"
             + "\"combatPower\":{\"normal\":{\"min\":1614,\"max\":1699},\"boosted\":{\"min\":2017,\"max\":2124}},"
             + "\"image\":\"https://x/pm895.icon.png\"},"

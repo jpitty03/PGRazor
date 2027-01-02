@@ -10,6 +10,8 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased** — The Auto-Raid lineup uses the map location’s time zone for local events and falls back to device time if the location is unavailable. Explicit event offsets take priority.
+
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
 Find feature guides, support answers and release notes here.

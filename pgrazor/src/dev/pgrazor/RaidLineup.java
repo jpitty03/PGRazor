@@ -10,7 +10,11 @@ import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAccessor;
+import java.time.temporal.TemporalQueries;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -92,7 +96,7 @@ final class RaidLineup {
     }
 
     /** Worker thread only: downloads the lineup, falling back to the cached copy. Null when neither works. */
-    static Result load(File cacheDir, Function<String, Integer> dexByName) {
+    static Result load(File cacheDir, Function<String, Integer> dexByName, TimeZone zone) {
         long now = System.currentTimeMillis();
         File cache = new File(cacheDir, CACHE);
         JSONObject saved = null;
@@ -103,7 +107,7 @@ final class RaidLineup {
             Fetched fetchedEvents = get(EVENTS_URL, saved == null ? "" : saved.optString("eventsEtag", ""));
             String raids = fetchedRaids.notModified ? saved.getString("raids") : fetchedRaids.body;
             String events = fetchedEvents.notModified ? saved.getString("events") : fetchedEvents.body;
-            List<Boss> parsed = parse(raids, events, now, TimeZone.getDefault(), dexByName);
+            List<Boss> parsed = parse(raids, events, now, zone, dexByName);
             try {
                 JSONObject data = new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
                     .put("raidsEtag", fetchedRaids.etag).put("eventsEtag", fetchedEvents.etag);
@@ -114,7 +118,7 @@ final class RaidLineup {
             if (saved == null) return null;
             try {
                 return new Result(parse(saved.getString("raids"), saved.getString("events"), now,
-                    TimeZone.getDefault(), dexByName), saved.getLong("fetched"), false);
+                    zone, dexByName), saved.getLong("fetched"), false);
             } catch (Exception ignored) { return null; }
         }
     }
@@ -191,17 +195,15 @@ final class RaidLineup {
                 cp(r, "normal"), cp(r, "boosted")));
         }
         JSONArray events = new JSONArray(eventsJson);
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
-        format.setTimeZone(zone);
         for (int i = 0; i < events.length(); i++) {
             JSONObject e = events.optJSONObject(i);
             if (e == null || !"raid-battles".equals(e.optString("eventType"))) continue;
             long start, end;
             try {
-                start = format.parse(e.optString("start", "").substring(0, 19)).getTime();
-                end = format.parse(e.optString("end", "").substring(0, 19)).getTime();
+                start = eventTime(e.optString("start", ""), zone);
+                end = eventTime(e.optString("end", ""), zone);
             } catch (Exception bad) { continue; }
-            if (end <= now || start > now + HORIZON_MS) continue;
+            if (end <= start || end <= now || start > now + HORIZON_MS) continue;
             JSONObject extra = e.optJSONObject("extraData");
             JSONObject battles = extra == null ? null : extra.optJSONObject("raidbattles");
             JSONArray list = battles == null ? null : battles.optJSONArray("bosses");
@@ -219,6 +221,17 @@ final class RaidLineup {
             }
         }
         return out;
+    }
+
+    /** Respect explicit instants. Offset-free events follow the map clock. */
+    static long eventTime(String value, TimeZone zone) {
+        TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parse(value);
+        LocalDateTime local = LocalDateTime.from(parsed);
+        ZoneOffset offset = parsed.query(TemporalQueries.offset());
+        if (offset != null) return local.toInstant(offset).toEpochMilli();
+        List<ZoneOffset> offsets = zone.toZoneId().getRules().getValidOffsets(local);
+        if (offsets.size() != 1) throw new IllegalArgumentException("Ambiguous or missing local raid time");
+        return local.toInstant(offsets.get(0)).toEpochMilli();
     }
 
     /** ScrapedDuck catch-CP range for one weather state, or null when the source does not list it. */

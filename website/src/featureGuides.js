@@ -571,6 +571,7 @@ export const featureGuides = [
       'Find a matching raid nearby, travel to it, wait for enough players, battle, and attempt the bonus catch.',
     where: 'Settings > Automation > One-shot tasks > Auto-Raid, Settings > Battles > Raids > Auto-Raid, or Quick Menu > Automation > Auto-Raid.',
     steps: [
+      "Unreleased: The Auto-Raid lineup uses the map location’s time zone for local events and falls back to device time if the location is unavailable. Explicit event offsets take priority.",
       "Unreleased: Auto-Raid reuses the cached ScrapedDuck lineup when the server reports no changes.",
       'Open Automation and choose Auto-Raid.',
       'Set Raid tiers and Raid bosses to join. Leave both empty to accept any tier and any boss.',
