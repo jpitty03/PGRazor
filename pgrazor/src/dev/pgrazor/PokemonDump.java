@@ -128,6 +128,24 @@ public final class PokemonDump {
         return out.toString();
     }
 
+    static String candyCsv(List<Entry> rows) {
+        StringBuilder out = new StringBuilder("name,nickname,cp,candyCount,candyXlCount\r\n");
+        int regular = DETAIL_FIELDS.indexOf("candyCount");
+        int xl = DETAIL_FIELDS.indexOf("candyXlCount");
+        for (Entry e : rows) {
+            out.append(csvText(e.name)).append(',').append(csvText(e.nickname)).append(',').append(e.cp).append(',');
+            if (e.details[regular] != null) out.append(e.details[regular]);
+            out.append(',');
+            if (e.details[xl] != null) out.append(e.details[xl]);
+            out.append("\r\n");
+        }
+        return out.toString();
+    }
+
+    private static String csvText(String value) {
+        return "\"" + value.replace("\"", "\"\"") + "\"";
+    }
+
     /** The pokemon-dump.json array, in the order given. */
     static String json(List<Entry> rows) {
         StringBuilder out = new StringBuilder("[");
@@ -199,7 +217,7 @@ public final class PokemonDump {
     static String summary(int count, String location, int withoutLevel, boolean named, Map<String, Integer> missing,
                           String tagsProblem) {
         StringBuilder out = new StringBuilder("Exported " + count + " Pokemon to " + location + ".");
-        if (withoutLevel > 0) out.append(' ').append(withoutLevel).append(" without a known level are left out of the CSV.");
+        if (withoutLevel > 0) out.append(' ').append(withoutLevel).append(" without a known level are left out of the PvPoke CSV.");
         if (!named) out.append(" Move names unavailable; move ids were written.");
         if (tagsProblem != null) out.append(" Tag names not written: ").append(tagsProblem).append('.');
         if (!missing.isEmpty()) {

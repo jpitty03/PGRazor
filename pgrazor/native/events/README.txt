@@ -16,7 +16,7 @@ scanner/candy preferences cannot enable this feature.
 
 The experimental normal-encounter scanner and diagnostic sources/build flags
 were removed. A normal encounter response containing Pokemon data did not
-predict the box's actual reward: a matched LivePokeMap rare-candy sample returned
+predict the box's actual reward: a matched rare-candy sample returned
 species931 from the normal encounter request and later awarded1RareCandy.
 No pre-opening reward classifier or map-service dependency is shipped.
 

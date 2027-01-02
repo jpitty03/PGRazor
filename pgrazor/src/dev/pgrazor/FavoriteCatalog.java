@@ -11,11 +11,12 @@ final class FavoriteCatalog {
 
     static final class Row {
         final SavedPlaces.Entry place;
-        final String coordinates, search, local;
+        final String coordinates, search, local, name;
         final double km;
         Row(SavedPlaces.Entry place, double lat, double lon, long now, boolean hours24) {
             this.place = place;
             coordinates = CoordinateClipboard.text(place.latitude, place.longitude);
+            name = fold(place.name);
             search = fold(place.name + " " + place.folder + " " + coordinates);
             km = CooldownState.valid(lat, lon) ? CooldownState.distance(lat, lon, place.latitude, place.longitude) : Double.NaN;
             local = LocalTimeClock.dateTime(place.latitude, place.longitude, now, hours24);
@@ -40,13 +41,17 @@ final class FavoriteCatalog {
     }
 
     List<Row> find(String query, boolean nearest) {
-        String[] terms = fold(query).trim().split("[,\\s]+");
+        String key = fold(query).trim();
+        String[] terms = key.split("[,\\s]+");
         List<Row> result = new ArrayList<>();
         outer: for (Row row : rows) {
             for (String term : terms) if (!row.search.contains(term)) continue outer;
             result.add(row);
         }
-        if (nearest) result.sort((a, b) -> Double.compare(a.km, b.km));
+        if (nearest) result.sort((a, b) -> {
+            int exact = Boolean.compare(b.name.equals(key), a.name.equals(key));
+            return exact != 0 ? exact : Double.compare(a.km, b.km);
+        });
         return result;
     }
 }

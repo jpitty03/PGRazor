@@ -23,6 +23,10 @@ public class MapResilienceTest {
         pin("geo:0,0?z=12&q=35.7%2C139.4%28Park%29",35.7,139.4);
         reject("geo:0,0?z=12&q=Berlin");
         pin("90 -180",90,-180);
+        pin("10 20",10,20);
+        check(MapQuery.point("111 20")==null,"Stockholm postal code");
+        pin("https://www.openstreetmap.org/?mlon=-12&zoom=15&mlat=10#map=13/20/32",10,-12);
+        reject("https://www.openstreetmap.org/?mlon=190&mlat=10#map=13/20/32");
         pin("geo:0,0?q=12.3%2C-45.6(Park)",12.3,-45.6);
         pin("geo:10,20;u=5",10,20);
         pin("https://maps.google.com/@1,2,12z/data=!3d35.7!4d139.4!16s",35.7,139.4);

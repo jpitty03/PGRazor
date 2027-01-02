@@ -145,6 +145,7 @@ final class SettingsBackup {
         }if(!edit.commit())throw new IOException("Could not save settings");
     }
     private static synchronized void restore(Context context,JSONObject document)throws Exception{
+        Modules.adapters().migrate(document.getJSONObject("settings"));
         SettingsBackupRules.validate(document);JSONObject previous=snapshot(context),prefs=document.getJSONObject("preferences");
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
         List<GpxRoute> routes=SettingsBackupRules.routes(document);GpxStore.Restore restored=null;

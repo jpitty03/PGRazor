@@ -72,7 +72,7 @@ public final class PokemonDumpTest {
         Map<String, Integer> none = Collections.emptyMap();
         expect("Exported 5 Pokemon to Download/PGRazor/.".equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, none, null)),
             "clean summary");
-        expect(("Exported 5 Pokemon to Download/PGRazor/. 2 without a known level are left out of the CSV."
+        expect(("Exported 5 Pokemon to Download/PGRazor/. 2 without a known level are left out of the PvPoke CSV."
             + " Move names unavailable; move ids were written.").equals(PokemonDump.summary(5, "Download/PGRazor/", 2, false, none, null)),
             "summary includes missing level and move id notes");
         Map<String, Integer> missing = new LinkedHashMap<>();
@@ -98,6 +98,10 @@ public final class PokemonDumpTest {
         JSONObject names = new JSONObject("{\"26\":\"Raichu\"}");
         List<PokemonDump.Entry> entries = PokemonDump.entries(rows, names);
         expect(entries.size() == 3, "every row becomes an entry");
+        String candyRow = "\"Raichu\",\"Sparky \"\"1\"\"\",1800,";
+        expect(("name,nickname,cp,candyCount,candyXlCount\r\n" + candyRow + "12345,0\r\n"
+            + candyRow + "45,\r\n" + candyRow + ",\r\n").equals(PokemonDump.candyCsv(entries)),
+            "candy CSV preserves quoted nicknames, zero balances and missing counts");
 
         PokemonDump.Entry full = entries.get(0);
         expect("Raichu".equals(full.name) && full.levelHalf == 60 && "Sparky \"1\"".equals(full.nickname), "base fields still parse");

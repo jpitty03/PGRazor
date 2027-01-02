@@ -38,6 +38,7 @@ public final class AutomationPanel {
      */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Modules.checkExpiry();
         Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 4), pad, pad);
@@ -47,7 +48,7 @@ public final class AutomationPanel {
         category(ui, body, group, "Daily", recolor);
         task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
             EzDailies.running() && !EzDailies.standaloneIncenseRunning(), () -> EzDailiesDialog.show(activity));
-        task(ui, group, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Choose a heading and walk until the incense ends",
+        task(ui, group, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walk nearby Routes or follow a heading",
             EzDailies.standaloneIncenseRunning(), () -> showIncense(activity));
         category(ui, body, group, "Catching", recolor);
         task(ui, group, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Walks or teleports to spawns and catches the shiny ones",
@@ -63,6 +64,9 @@ public final class AutomationPanel {
             AutoMax.running(), () -> AutoMaxDialog.show(activity));
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
+        if (Modules.hasPvp())
+            task(ui, group, holder, recolor, "type-2.png", false, "Auto PvP (Preview)",
+                "Check a team against league limits and shared weaknesses", false, () -> Modules.openPvp(activity));
         category(ui, body, group, "Exploring", recolor);
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally.running(), () -> StampRallyDialog.show(activity));
@@ -79,8 +83,11 @@ public final class AutomationPanel {
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         flush(ui, body, group);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(scroll)
-            .setPositiveButton("Close", null).create();
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("Automation").setView(scroll)
+            .setPositiveButton("Close", null);
+        if (Modules.available()) builder.setNeutralButton("Modules", (d, i) -> Modules.browse(activity));
+        AlertDialog dialog = builder.create();
+        Modules.trackPvpWindow(dialog);
         holder[0] = dialog;
         DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, null);
         dialog.setOnShowListener(d -> {
@@ -217,14 +224,17 @@ public final class AutomationPanel {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
-        description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
-            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
+        description.setText("Starts or resumes Daily Adventure Incense and walks at 10.5 km/h. "
+            + "Finishes the last Route even if the incense ends first. "
+            + "Follows your heading while looking for a Route, or for the whole walk if Routes are off.");
         body.addView(description);
+        Button heading = IncenseHeadingPicker.button(activity, ui);
+        CheckBox routes = IncenseHeadingPicker.routes(ui, heading);
+        body.addView(routes);
+        body.addView(heading);
         CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
         birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
-        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
-        Button heading = IncenseHeadingPicker.button(activity, ui);
-        body.addView(heading);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("The walk pauses for Galarian birds and resumes when the map returns. Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available."); body.addView(birdHelp);
         TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
@@ -236,7 +246,7 @@ public final class AutomationPanel {
             boolean standalone = EzDailies.standaloneIncenseRunning();
             boolean dailies = MultiAccount.running(MultiAccount.Kind.DAILIES) || (EzDailies.running() && !standalone);
             boolean running = dailies || standalone || OneShotAutomation.incenseRunning();
-            IncenseHeadingPicker.refresh(heading, !running);
+            IncenseHeadingPicker.refresh(routes, heading, !running);
             SettingsUi.enabled(birdAuto, !running);
             start.setEnabled(!running);
             stop.setEnabled(!dailies && (running || OneShotAutomation.idleBlocked()));

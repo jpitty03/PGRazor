@@ -29,6 +29,10 @@ int decide(const PgrTransferInput *v) {
     // A shiny below the shiny minimum IV loses only the shiny rule (bit 1); every other rule still applies.
     uint32_t protect=v->protect;
     if(pgr_iv_percent_shown(iv_sum)<pgr_transfer_shiny_min_iv(v->keep_iv))protect&=~2u;
+    // Meltan has its own rule (protect bit 16, facts flag bit 24): the game's rare flag covers it,
+    // but Keep legendary/mythical/ultra beasts (Except Meltan) must not keep it any more. Strip the rare rule for
+    // Meltan on a copy, then let the Meltan rule below decide. Every other rule still applies.
+    if(v->flags&PGR_TF_FLAG_MELTAN)protect&=~1u;
     for(uint32_t bit=0;bit<6;++bit)if(protect&v->flags&(1u<<bit))return 10+bit;
     // Protect bit 7 (128): keep a costumed Pokemon (facts flag bit 8).
     if(v->protect&128){
@@ -52,6 +56,11 @@ int decide(const PgrTransferInput *v) {
     // Protect bit 13 (8192): keep a Max Battle catch; unknown when that fact is missing.
     if((v->protect&8192)&&!(v->flags&PGR_TF_FLAG_MAX_BATTLE_KNOWN))return 6;
     if((v->protect&8192)&&(v->flags&PGR_TF_FLAG_MAX_BATTLE))return 27;
+    // Protect bit 15 (32768): keep a GBL reward catch; unknown when that fact is missing.
+    if((v->protect&PGR_TRANSFER_KEEP_GBL)&&!(v->flags&PGR_TF_FLAG_GBL_KNOWN))return 6;
+    if((v->protect&PGR_TRANSFER_KEEP_GBL)&&(v->flags&PGR_TF_FLAG_GBL))return 29;
+    // Protect bit 16 (65536): keep a Meltan (facts flag bit 24); only Meltan, never Melmetal.
+    if((v->protect&PGR_TRANSFER_KEEP_MELTAN)&&(v->flags&PGR_TF_FLAG_MELTAN))return 30;
     // Protect bit 6 (64): keep a 0/0/0 Pokemon.
     if((v->protect&64)&&v->attack==0&&v->defense==0&&v->stamina==0)return 19;
     return 0;

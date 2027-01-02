@@ -1,3 +1,4 @@
+#include "auto_rocket.h"
 #include "spin_host.h"
 #include "spin_camera.h"
 #include "quick_spin.h"
@@ -130,7 +131,7 @@ int tick(uint64_t tid,uint64_t sequence,uint64_t opener){
  int cr=0,qr=0;
  if(caps.load()&PGR_SPH_CAMERA)cr=camera()->update(enabled,lease,tid,p.epoch);
  if(stopping||entry_revision!=revision.load())revoke();
- if(caps.load()&PGR_SPH_QUICK){bool live=!stopping&&entry_revision==revision.load();qr=quick()->update(enabled&&live,live?lease:0,tid,p.epoch);}
+ if(caps.load()&PGR_SPH_QUICK){bool live=!stopping&&entry_revision==revision.load();qr=quick()->update(enabled&&live&&!pgr_rocket_spin::opening_target,live?lease:0,tid,p.epoch);}
  if(stopping||entry_revision!=revision.load())revoke();
  if(cr){camera_error=cr;stop();}if(qr){quick_error=qr;stop();}
  if(caps.load()&PGR_SPH_CAMERA){int r=camera()->tick(tid);if(r){camera_error=r;stop();}}

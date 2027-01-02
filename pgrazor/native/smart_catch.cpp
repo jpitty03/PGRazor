@@ -1,4 +1,5 @@
-#include "smart_catch.h"
+#include "smart_catch_config.h"
+#include "berry_priority.h"
 #include "runtime_transport.h"
 #include "vgp_incense.h"
 #include "safari_ball_policy.h"
@@ -50,29 +51,17 @@ template<class T>T field(void *o,void *f){T v{};reinterpret_cast<void(*)(void*,v
 void set_field(void *o,void *f,void *v){reinterpret_cast<void(*)(void*,void*,void*)>(b.field_set_value)(o,f,v);}
 void *invoke(void *m,void *o,void **args,int &error){void *ex=nullptr;void *v=reinterpret_cast<Invoke>(b.runtime_invoke)(m,o,args,&ex);if(ex)error=PGR_SMART_ERR_MANAGED;return ex?nullptr:v;}
 template<class T>bool unbox(void *o,void *k,T &value){if(!exact(o,k))return false;void *p=reinterpret_cast<void*(*)(void*)>(b.object_unbox)(o);if(!p)return false;std::memcpy(&value,p,sizeof(T));return true;}
-bool berry_valid(int n){return n==701||n==703||n==705||n==706||n==708;}
 bool number(const std::string &s,int lo,int hi,int &v){
  if(s.empty()||s.size()>6)return false;int n=0;
  for(char c:s){if(c<'0'||c>'9')return false;n=n*10+c-'0';}
  if(n<lo||n>hi)return false;v=n;return true;
 }
-// Ordered, unique standard berries; an empty string is Off.
-bool berry_list(const std::string &text,int32_t *ids,uint32_t &count){
- count=0;if(text.empty())return true;
- size_t pos=0;while(pos<=text.size()){
-  size_t end=text.find(',',pos);if(end==std::string::npos)end=text.size();int id=0;
-  if(count==PGR_SMART_MAX_BERRIES||!number(text.substr(pos,end-pos),701,708,id)||!berry_valid(id))return false;
-  for(uint32_t i=0;i<count;++i)if(ids[i]==id)return false;
-  ids[count++]=id;if(end==text.size())break;pos=end+1;
- }
- return true;
-}
 // Comma-separated dex ids into an ascending, de-duplicated array; an empty string is an empty list.
-bool species_list(const std::string &text,int32_t *ids,uint32_t &count){
+bool species_list(const std::string &text,int32_t *ids,uint32_t max,uint32_t &count){
  count=0;if(text.empty())return true;
  size_t pos=0;while(pos<=text.size()){
   size_t end=text.find(',',pos);if(end==std::string::npos)end=text.size();int id=0;
-  if(count==PGR_SMART_MAX_SPECIES||!number(text.substr(pos,end-pos),1,2000,id))return false;
+  if(count==max||!number(text.substr(pos,end-pos),1,2000,id))return false;
   ids[count++]=id;if(end==text.size())break;pos=end+1;
  }
  std::sort(ids,ids+count);count=uint32_t(std::unique(ids,ids+count)-ids);return true;
@@ -80,10 +69,10 @@ bool species_list(const std::string &text,int32_t *ids,uint32_t &count){
 bool read_config(std::string &text,PgrSmartSettings &settings){
  const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
  PgrRuntimeTransportSample sample{};sample.version=1;sample.size=sizeof(sample);
- char buf[PGR_SMART_CONFIG_MAX+1];uint32_t len=0;int allowed=0;
+ int allowed=0;
  if(!t||t->sample(&sample)!=0||!sample.snapshot_fresh||sample.fault||
-    t->get_bool(36,&allowed)!=0||!allowed||t->get_string(7,buf,sizeof(buf),&len)!=0||len>PGR_SMART_CONFIG_MAX)return false;
- text.assign(buf,len);pgr_smart_parse_settings(text.data(),text.size(),&settings);return settings.enabled!=0;
+    t->get_bool(36,&allowed)!=0||!allowed||!pgr_smart_config_text(t,text))return false;
+ pgr_smart_parse_settings(text.data(),text.size(),&settings);return settings.enabled!=0;
 }
 bool gate(uint64_t deadline,const std::string &expected){
  if(admission_guard&&!admission_guard(admission_context))return false;
@@ -163,12 +152,12 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  const std::string &species=parts[v2?11:9];
  // Version 10 sends an ordered berry list; older versions send one berry number, 0 for Off.
  int single=0;
- if(v10?!berry_list(parts[3],s.berries,s.berry_count):(!number(parts[3],0,708,single)||(single&&!berry_valid(single))))return 0;
+ if(v10?!berry_priority::parse(parts[3],s.berries,s.berry_count):(!number(parts[3],0,708,single)||(single&&!berry_priority::valid(single))))return 0;
  if(!v10&&single){s.berries[0]=single;s.berry_count=1;}
  if(!number(parts[1],0,1,s.enabled)||!number(parts[2],1,3,s.ball)||!number(parts[4],0,1,s.premium)||!number(parts[5],0,10000,s.high_cp)||
     !number(parts[6],0,50,s.high_level)||!number(parts[7],0,3,s.grade)||!number(parts[8],0,1,s.curve))return 0;
- if(!species_list(species,s.species,s.species_count))return 0;
- if(v3&&!species_list(parts[12],s.catch_species,s.catch_count))return 0;
+ if(!species_list(species,s.species,PGR_SMART_MAX_SPECIES,s.species_count))return 0;
+ if(v3&&!species_list(parts[12],s.catch_species,PGR_SMART_MAX_CATCH_SPECIES,s.catch_count))return 0;
  if(v4&&!number(parts[13],0,3,s.variety))return 0;
  if(v5&&!number(parts[14],0,1,s.mighty_safari))return 0;
  if(v6&&!number(parts[15],0,5,s.speed))return 0;
@@ -355,7 +344,7 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
 extern "C" int pgr_smart_berry(void *target,void *itemBag,int32_t item,uint64_t owner,uint64_t lease,uint64_t *promiseHandle,uint64_t *reflectionHandle){
  if(promiseHandle)*promiseHandle=0;if(reflectionHandle)*reflectionHandle=0;
  if(!promiseHandle||!reflectionHandle)return PGR_SMART_ERR_NULL_ARG;
- if(!berry_valid(item))return PGR_SMART_ERR_SHAPE;
+ if(!berry_priority::valid(item))return PGR_SMART_ERR_SHAPE;
  Operation op(owner);if(!op.ok||!lease)return 0;
  uint64_t start=now();if(!start)return PGR_SMART_ERR_CLOCK_FAILURE;
  const uint64_t deadline=start+std::min<uint64_t>(lease,PGR_SMART_MAX_LEASE_MS);

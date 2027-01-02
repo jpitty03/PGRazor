@@ -135,7 +135,7 @@ final class SettingsSearch {
         put(RENAMES, "Priority", "Incubator priority");
 
         put(DESCRIPTIONS, "Location spoofing", "Use the spoofed location instead of the device GPS.");
-        put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
+        put(DESCRIPTIONS, "Walking speed", "Adjust your speed in km/h or set it to zero to pause walking.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
         put(DESCRIPTIONS, "Joystick radius", "Follows overlay scale by default, or set a custom 32 to 96 dp radius.");
@@ -165,7 +165,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Catch berries & overlay", "Use berries automatically and show the berry picker overlay.");
         put(DESCRIPTIONS, "Berry priority", "Choose the berry order for automatic catching.");
         put(DESCRIPTIONS, "Transfer new catches", "Transfer new catches below the IV cutoff after the catch summary.");
-        put(DESCRIPTIONS, "Keep IV at or above", "IV cutoff for auto transfer: catches at or above it are kept. Slider or typed value, 0 to 100.");
+        put(DESCRIPTIONS, "Keep IV at or above", "Keep catches at or above the chosen IV percentage.");
+        put(DESCRIPTIONS, "Keep level at or above", "Keep catches at or above a level from 1 to 50. Set 0 to turn off.");
         put(DESCRIPTIONS, "Custom keep list", "Keep specific species, including all forms, from auto-transfer.");
         put(DESCRIPTIONS, "Keep-all overlay button", "Show a floating Keep All button that holds every catch.");
         put(DESCRIPTIONS, "Keep Great League PvP IVs", "Keep catches that rank well in Great League.");
@@ -179,7 +180,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
         put(DESCRIPTIONS, "Storage list IV display", "Show IV details in the Pokémon storage list.");
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
-        put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
+        put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON, PvPoke CSV, and a CSV with Candy and Candy XL counts.");
         put(DESCRIPTIONS, "Autopilot button", "Show the Autopilot button and status on the map.");
         put(DESCRIPTIONS, "Autopilot status", "Show the status pill under the Autopilot button. When off, it still shows while Autopilot is paused.");
         put(DESCRIPTIONS, "Standard ball", "Ball Autopilot throws when Autoball is off.");
@@ -216,9 +217,11 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
+        put(DESCRIPTIONS, "Auto PvP (Preview)", "Check team weaknesses and league CP limits. Automatic battles are unavailable.");
+        put(DESCRIPTIONS, "Manage modules", "Browse, download or remove optional features with Discord.");
         put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
         put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
-        put(DESCRIPTIONS, "Daily Incense Session", "Choose a heading and walk while Daily Adventure Incense is active.");
+        put(DESCRIPTIONS, "Daily Incense Session", "Walk nearby Routes or follow a heading during Daily Adventure Incense.");
         put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
@@ -255,14 +258,17 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
         put(DESCRIPTIONS, "Minimal graphics", "Hides scenery and sky while keeping normal view distance.");
+        put(DESCRIPTIONS, "Discord account", "Sign in with Discord or sign out of member features.");
+        put(SYNONYMS, "Discord account", "login log in logout log out signin signout join server membership connect disconnect");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
-        put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
-        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon at or above the shiny minimum IV.");
-        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV as storage shows it, 0 to 100. 0 keeps every shiny.");
+        put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts (except Meltan)", "Protects these species except Meltan, which has its own rule.");
+        put(DESCRIPTIONS, "Keep Meltan", "Protect Meltan from auto-transfer independently of other mythical Pokémon.");
+        put(DESCRIPTIONS, "Keep shiny Pokémon", "Protect shinies that meet your IV cutoff.");
+        put(DESCRIPTIONS, "Shiny minimum IV", "Set 0% to keep every shiny when shiny protection is on.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
         put(DESCRIPTIONS, "Keep background Pokemon", "Never auto-transfer Pokémon with a special background.");
         put(DESCRIPTIONS, "Keep XXS", "Never auto-transfer XXS Pokémon.");
@@ -277,14 +283,14 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles, or new Pokémon with an unknown origin.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
-        put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");
-        put(SYNONYMS, "World map", "map place search pin route");
+        put(SYNONYMS, "Walking speed", "custom speed kmh slider manual entry pause resume");
+        put(SYNONYMS, "World map", "map place search pin route coordinates lat lon latitude longitude");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
         put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins tagged favorites");
         put(SYNONYMS, "Gym Slotter & Berry Feeder", "defender tag tagged favorites deploy");
-        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure heading direction");
-        put(SYNONYMS, "Daily Incense Session", "adventure walk heading direction compass bearing galarian birds");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure routes heading direction");
+        put(SYNONYMS, "Daily Incense Session", "adventure walk routes fallback heading direction compass bearing galarian birds");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Autoball", "ball by catch chance pokeball great ultra catch rate");
@@ -293,8 +299,10 @@ final class SettingsSearch {
         put(SYNONYMS, "Ultra Ball by level", "high level threshold");
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");
+        put(SYNONYMS, "Keep level at or above", "level cutoff threshold transfer keep minimum slider");
         put(SYNONYMS, "Keep IV at or above", "iv cutoff threshold percent transfer keep minimum slider");
         put(SYNONYMS, "Shiny minimum IV", "shiny iv cutoff threshold percent transfer keep");
+        put(SYNONYMS, "Keep Meltan", "meltan 808 mythical nut mystery box");
         put(SYNONYMS, "Custom keep list", "keep species list transfer");
         put(SYNONYMS, "Keep Great League PvP IVs", "pvp rank great league");
         put(SYNONYMS, "Keep Ultra League PvP IVs", "pvp rank ultra league");
@@ -333,6 +341,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background");
+        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk walking movement travel interval catch non-shinies non-shiny zorua species exclude family backgrounds berry priority override berries pinap silver candy auto transfer settings keep rules encounter id");
     }
 }
