@@ -324,6 +324,7 @@ export const featureGuides = [
       'Walk nearby Routes during Daily Adventure Incense and finish the last Route before the session ends.',
     where: 'Settings > Automation > One-shot tasks > Daily Incense Session, or Quick Menu > Automation.',
     steps: [
+      "Unreleased: In EZ Button Dailies, choose Reorder & start and tap a task to move it up. The order applies to one single-account run. Incense stays last.",
       'Open Daily Incense Session or check Daily Incense walk in EZ Button Dailies. Both use Walk nearby Routes by default.',
       'Tap Fallback heading to choose a direction for stretches without a Route. The walk keeps checking for Routes. Turn off Walk nearby Routes to use the heading for the entire session.',
       'Drag the arrow, tap a compass direction, or enter 0–359° clockwise from north. Use + and − to zoom around the blue dot marking your in-game position.',
