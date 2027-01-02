@@ -16,7 +16,7 @@ import org.jf.dexlib2.writer.pool.DexPool;
  * transactional output; no ART hooks and no runtime code generation. */
 public final class BridgeRewriter {
     static final String DISPATCH="Ldev/pgrazor/GameBridgeDispatch;";
-    static final String OBJECT="Ljava/lang/Object;", STRING="Ljava/lang/String;";
+    static final String OBJECT="Ljava/lang/Object;", STRING="Ljava/lang/String;", BYTES_REF="[B";
     static final String ACTIVITY="Landroid/app/Activity;";
     static final String PERMISSION="Lcom/nianticlabs/platform/niaadvsynccore/permission/PermissionStatus;";
     static final String PREFIX="$pgrazor$original$";
@@ -40,6 +40,19 @@ public final class BridgeRewriter {
             new Spec("Lcom/nianticlabs/background/configuration/"+x+";","onCreate","V",false,x.equals("FinalDialog")?"dialogClose":"dialogCancel","Landroid/os/Bundle;");
         new Spec("Lcom/unity3d/player/X;","handleMessage","Z",false,"renderLoop","Landroid/os/Message;");
         new Spec("Lcom/nianticlabs/webauthrunner/WebAuthRunner;","startFlow","V",false,"webAuth","I",STRING,STRING,ACTIVITY);
+        // Saturday (postcard/Coin Bag): answered in-process by SaturdayBridge when enabled;
+        // these mirror the rooted ART hook family. connectToSwitch declares throws Exception
+        // in the game, which the wrapper preserves automatically (exceptions are not encoded
+        // in the spec; the preserved body keeps its own try/catch).
+        String SAT="Lcom/nianticproject/holoholo/libholoholo/saturday/SaturdayBleService;", BYTES="[B";
+        new Spec(SAT,"connectToSwitch","V",false,"satConnect",STRING,"I");
+        new Spec(SAT,"shareData","V",false,"satShare",BYTES);
+        new Spec(SAT,"shareCompletionData","V",false,"satShareComplete",BYTES);
+        new Spec(SAT,"getShareAck",BYTES,false,"satAck");
+        new Spec(SAT,"getShareComplete","Z",false,"satComplete");
+        new Spec(SAT,"getApplicationId",STRING,false,"satAppId");
+        new Spec(SAT,"getNonce",STRING,false,"satNonce");
+        new Spec(SAT,"disconnectFromSwitch","V",false,"satDisconnect");
     }
     static void require(boolean b,String why){if(!b)throw new IllegalArgumentException(why);}
     static void invoke(MethodImplementationBuilder b,Opcode op,String owner,String name,List<? extends CharSequence> args,String ret,int...regs){
@@ -107,6 +120,52 @@ public final class BridgeRewriter {
             original(b,m,words);
             b.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING,0,new ImmutableStringReference(s.kind.equals("dialogClose")?"onClickClose":"onClickCancel")));
             helper(b,"dismissDialog","V",Arrays.asList(OBJECT,STRING),2,0);
+        }else if(s.kind.equals("satConnect")){
+            // Original first (advertising setup + throws), then arm the virtual side.
+            original(b,m,words);
+            helper(b,"satConnect","V",Arrays.asList(OBJECT,STRING,"I"),2,3,4);
+        }else if(s.kind.equals("satDisconnect")){
+            // Bridge first, then original teardown (matches rooted hook order).
+            helper(b,"satDisconnect","V",Arrays.asList(OBJECT),2);
+            original(b,m,words);
+        }else if(s.kind.equals("satShare")||s.kind.equals("satShareComplete")){
+            // Bridge true = handled virtually, skip the BLE send; false = original.
+            helper(b,s.kind,"Z",Arrays.asList(OBJECT,BYTES_REF),2,3);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
+        }else if(s.kind.equals("satAck")){
+            // Nonnull ack wins; null means run the original getter.
+            helper(b,"satAck",BYTES_REF,Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            return b.getMethodImplementation();
+        }else if(s.kind.equals("satComplete")){
+            // True wins (constant 1); false means run the original getter.
+            helper(b,"satComplete","Z",Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11n(Opcode.CONST_4,0,1));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN,0));
+            return b.getMethodImplementation();
+        }else if(s.kind.equals("satAppId")||s.kind.equals("satNonce")){
+            // Nonnull string wins; null means run the original getter.
+            helper(b,s.kind,STRING,Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            return b.getMethodImplementation();
         }else{
             if(s.kind.startsWith("before"))helper(b,s.kind,"V",Arrays.asList(OBJECT),2);
             original(b,m,words);
