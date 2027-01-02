@@ -111,6 +111,9 @@ public final class ControlSettingsReloadTest {
         if(Control.transferProtect()!=4)throw new AssertionError("Old backup enabled hatch protection");
         // Meltan was covered by the legendary bit (bit 0) before it got its own sub-option:
         // an old backup with that bit on keeps Meltan too, one with it off does not gain Meltan.
+        // Use a fresh legacy backup without the shadow and Max migration markers set above.
+        oldProtect = new java.util.Properties();
+        oldProtect.setProperty("transferProtectSplit","1"); // Event and costume were already separate.
         oldProtect.setProperty("transferProtect","1");
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         if(Control.transferProtect()!=(1|256|1536|65536))throw new AssertionError("Backup from before Keep Meltan did not keep Meltan with legendaries");
