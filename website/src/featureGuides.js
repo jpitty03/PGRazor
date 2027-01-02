@@ -81,6 +81,7 @@ export const featureGuides = [
       'Build a looping route through nearby stops and gyms, or import and save GPX paths to walk automatically.',
     where: 'Quick Menu > Autowalk and the World Map route builder.',
     steps: [
+      "Unreleased: Dynamic Auto-walk tries another stop after 15 seconds without progress. A skipped stop stays out of the count and becomes eligible again after five minutes. Pausing movement keeps the current target.",
       "Unreleased: Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.",
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',

@@ -56,7 +56,10 @@ final class AutoWalkDynamic {
     private static boolean running, lureFirst, waiting;
     private static AutoWalkPlanner.LiveLoop loop;
     private static int limit, done;
-    private static long route, generation, arrivedAt, pickedAt;
+    private static final long STALL_MS = 15000;
+    private static long route, generation, arrivedAt, pickedAt, progressAt, checkedAt;
+    private static double closest;
+    private static final List<double[]> stalled = new ArrayList<>();
     private static double targetLat, targetLon;
     /** [lat, lon, elapsedRealtime ms] of stops reached in this run. */
     private static final List<double[]> visited = new ArrayList<>();
@@ -75,7 +78,7 @@ final class AutoWalkDynamic {
             limit = Math.max(0, stopLimit); done = 0;
             route = 0; arrivedAt = 0; pickedAt = 0;
             generation = Control.engine.routeGeneration();
-            visited.clear(); lap.clear();
+            visited.clear(); lap.clear(); stalled.clear();
         }
         Control.event("autowalk-dynamic", String.format(Locale.US, "Started limit=%d lureFirst=%s loop=%s", stopLimit, luredFirst, looping));
     }
@@ -94,7 +97,7 @@ final class AutoWalkDynamic {
     }
 
     private static void end(String reason) {
-        running = false; waiting = false; route = 0; loop = null; visited.clear(); lap.clear();
+        running = false; waiting = false; route = 0; loop = null; visited.clear(); lap.clear(); stalled.clear();
         Control.event("autowalk-dynamic", reason + " after " + done + " stops");
     }
 
@@ -127,8 +130,24 @@ final class AutoWalkDynamic {
             if (!running) return;
             if (manual || !Control.canEnable() || Control.engine.routeGeneration() != generation) { end("Movement changed"); return; }
             Control.leaseMapPoi();
-            if (route != 0 && Control.engine.activeRouteToken() == route) return; // still walking there
             long now = SystemClock.elapsedRealtime();
+            if (route != 0 && Control.engine.activeRouteToken() == route) {
+                if (now - checkedAt < PICK_EVERY_MS) return;
+                checkedAt = now;
+                double left = AutoWalkPlanner.meters(Control.engine.latitude, Control.engine.longitude, targetLat, targetLon);
+                if (left < closest || Control.engine.metersPerSecond() == 0) {
+                    closest = left; progressAt = now;
+                    return;
+                }
+                if (now - progressAt < STALL_MS) return;
+                synchronized (Control.engine) {
+                    if (!Control.engine.stopRoute(route)) return;
+                    generation = Control.engine.routeGeneration();
+                }
+                stalled.add(new double[]{targetLat, targetLon, now});
+                route = 0;
+                Control.event("autowalk-dynamic", "Walk stalled, skipping target temporarily");
+            }
             if (route != 0) {
                 reached(now);
                 if (limit > 0 && done >= limit) { finish(); return; }
@@ -141,7 +160,10 @@ final class AutoWalkDynamic {
             if (stops == null || stops.points.length == 0) { waiting = true; return; }
             for (Iterator<double[]> it = visited.iterator(); it.hasNext();) if (now - (long) it.next()[2] > VISITED_MS) it.remove();
             // A lap being built for looping takes each stop once, however long it runs.
-            double[][] seen = loop != null ? lap.toArray(new double[lap.size()][]) : visited.toArray(new double[visited.size()][]);
+            for (Iterator<double[]> it = stalled.iterator(); it.hasNext();) if (now - (long) it.next()[2] > VISITED_MS) it.remove();
+            List<double[]> reached = loop != null ? lap : visited;
+            double[][] seen = reached.toArray(new double[reached.size() + stalled.size()][]);
+            for (int i = 0; i < stalled.size(); i++) seen[reached.size() + i] = stalled.get(i);
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
             int index = loop != null
                 ? loop.next(lat, lon, stops.points, stops.spun, lureFirst ? stops.lured : null, seen, limit - done)
@@ -150,7 +172,7 @@ final class AutoWalkDynamic {
             // Nothing unspun is loaded: head for the nearest stop not visited lately, which loads more of the map.
             if (fallback) index = AutoWalkPlanner.next(lat, lon, stops.points, stops.spun, stops.lured, seen, false, false);
             if (index < 0) {
-                if (loop != null && lap.size() >= 2) { finish(); return; } // every loaded stop is in the lap: loop what there is
+                if (loop != null && lap.size() >= 2 && stalled.isEmpty()) { finish(); return; } // every loaded stop is in the lap: loop what there is
                 waiting = true; return;
             }
             waiting = false;
@@ -161,8 +183,10 @@ final class AutoWalkDynamic {
             catch (IllegalArgumentException invalid) { end("Route refused"); return; }
             generation = Control.engine.routeGeneration();
             route = Control.engine.activeRouteToken();
+            closest = AutoWalkPlanner.meters(lat, lon, targetLat, targetLon);
+            checkedAt = progressAt = now;
             Control.event("autowalk-dynamic", String.format(Locale.US, "Next stop %d: %.0f m, lured=%s, spun=%s, loaded=%d, on cooldown=%d%s",
-                done + 1, AutoWalkPlanner.meters(lat, lon, targetLat, targetLon), stops.lured[index], stops.spun[index],
+                done + 1, closest, stops.lured[index], stops.spun[index],
                 stops.points.length, spun, fallback ? ", none unspun" : ""));
             if (route == 0) { // already standing on it, or the walk could not start
                 if (!Control.canEnable() || Control.engine.routeGeneration() != generation) { end("Movement changed"); return; }
