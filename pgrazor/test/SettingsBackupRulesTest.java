@@ -315,14 +315,14 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"701,701","701,703,705,706","702","701,","701, 703","0"}){berries.getJSONObject("settings").put("berryPriority",bad);rejects(berries);}
         JSONObject vgpBerries=valid();
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
-        for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
+        for(String bad:new String[]{"none","707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
         JSONObject sniperBerries=valid();
         sniperBerries.getJSONObject("settings").put("smartCatchBerry","706,701").put("berryPriority","701");
-        for(String good:new String[]{"","705","708,705","705,708,706","701,703"}){
+        for(String good:new String[]{"","none","705","708,705","705,708,706","701,703"}){
             sniperBerries.getJSONObject("settings").put("shundoBerries",good);
             SettingsBackupRules.validate(sniperBerries);
         }
-        for(String bad:new String[]{"0","707","705,705","705,708,701,706","705,","705, 701","705|706"}){
+        for(String bad:new String[]{"0","none,701","701,none","707","705,705","705,708,701,706","705,","705, 701","705|706"}){
             sniperBerries.getJSONObject("settings").put("shundoBerries",bad);
             rejects(sniperBerries);
         }

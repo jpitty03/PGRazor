@@ -570,6 +570,7 @@ public final class Pad {
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
         if (!closed) Modules.foreground(activity);
         if(settings.isVisible())settings.refresh();
+        settings.refreshSniperChild();
     }
     // The toggles' drawn state; they are redrawn only when it changes, not on every 100 ms tick.
     private int vgpToggleLook=-1,transferToggleLook=-1;
@@ -761,7 +762,9 @@ public final class Pad {
             } catch (IllegalArgumentException error) { Toast.makeText(activity,error.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
         });
     }
-    /** Opens the existing settings panel full screen; the game runtime is left untouched. */
+    AlertDialog showSniperChild(SettingsPanel.SniperPage page, Runnable onReturn) {
+        return settings.showSniperChild(page, onReturn);
+    }
     void openModules() {
         if (!settings.isVisible()) openSettings();
         settings.openModules();

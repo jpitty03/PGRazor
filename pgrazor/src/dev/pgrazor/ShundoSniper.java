@@ -6,9 +6,8 @@ import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.CheckBox;
+import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayDeque;
@@ -53,8 +52,8 @@ public final class ShundoSniper {
     // How far from where the sniper started a spawn may be, in km; 0 is no limit.
     static final int[] MAX_KMS = {0, 1, 5, 10, 25, 50, 100, 500};
     static final String[] MAX_KM_LABELS = {"No limit", "1 km", "5 km", "10 km", "25 km", "50 km", "100 km", "500 km"};
-    static final int[] MIN_IVS = {100, 90, 80, 0};
-    static final String[] MIN_IV_LABELS = {"100% only", "90% or more", "80% or more", "Any IV"};
+    static final int[] MIN_IVS = {0, 80, 90, 100};
+    static final String[] MIN_IV_LABELS = {"Any", "80%+", "90%+", "100%"};
     // Nearby can also poll the shared endpoint four times a minute.
     static final long SHARED_MS = 60_000;
     // It is read through SniperAccess (GET /v1/sniper/feed on the PGRazor Live server), which serves it to
@@ -175,7 +174,7 @@ public final class ShundoSniper {
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
             useTransferRules = "true".equals(p.getProperty("shundoUseTransferRules"));
             minIv = minIv(p.getProperty("shundoMinIv", catchAll ? "100" : "0"));
-            berryOverride = BerryPriority.standardOrEmpty(p.getProperty("shundoBerries", ""));
+            berryOverride = BerryPriority.sniperOrDefault(p.getProperty("shundoBerries", ""));
             extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
             backgroundsOnly = "true".equals(p.getProperty("shundoBackgrounds"));
         }
@@ -214,20 +213,14 @@ public final class ShundoSniper {
         for (int iv : MIN_IVS) if (String.valueOf(iv).equals(raw)) return iv;
         return 100;
     }
-    private static String minIvLabel() {
-        synchronized (LOCK) {
-            for (int i = 0; i < MIN_IVS.length; i++) if (MIN_IVS[i] == minIv) return "Min IV: " + MIN_IV_LABELS[i];
-            return "Min IV: " + MIN_IV_LABELS[0];
-        }
-    }
     // Under LOCK: the IV words of the idle line ("100% IV ", "90%+ IV ", or nothing for any IV).
     private static String ivWords() { return minIv >= 100 ? "100% IV " : minIv > 0 ? minIv + "%+ IV " : ""; }
     // Under LOCK: whether a feed row's IV passes the floor (unknown IV passes only "Any IV").
     static boolean ivOk(boolean known, double iv) { return minIv <= 0 || (known && iv >= minIv); }
     private static String maxKmLabel() {
         synchronized (LOCK) {
-            for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return "Max distance from start: " + MAX_KM_LABELS[i];
-            return "Max distance from start: " + MAX_KM_LABELS[0];
+            for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return MAX_KM_LABELS[i];
+            return MAX_KM_LABELS[0];
         }
     }
     /** A saved extra wait if it is one of EXTRA_MINS, else the default. */
@@ -236,12 +229,12 @@ public final class ShundoSniper {
         return DEFAULT_EXTRA_MIN;
     }
     private static String extraLabel() {
-        synchronized (LOCK) { return "Extra wait after cooldown: " + (extraMin == 0 ? "None" : "+" + extraMin + " min"); }
+        synchronized (LOCK) { return extraMin == 0 ? "None" : "+" + extraMin + " min"; }
     }
     private static String gapLabel() {
         synchronized (LOCK) {
-            for (int i = 0; i < GAPS.length; i++) if (GAPS[i] == gapSeconds) return "Time between teleports: " + GAP_LABELS[i];
-            return "Time between teleports: " + GAP_LABELS[0];
+            for (int i = 0; i < GAPS.length; i++) if (GAPS[i] == gapSeconds) return GAP_LABELS[i];
+            return GAP_LABELS[0];
         }
     }
     /** The dex numbers of a comma list, ignoring anything that isn't one (1..2000), at most MAX_SPECIES. */
@@ -356,7 +349,7 @@ public final class ShundoSniper {
     }
     private static void selectBerry(int id) {
         synchronized (LOCK) {
-            String next = BerryPriority.select(berryOverride, id, BerryPriority::validVgpId);
+            String next = BerryPriority.selectSniper(berryOverride, id);
             if (next.equals(berryOverride)) return;
             berryOverride = next;
         }
@@ -415,7 +408,7 @@ public final class ShundoSniper {
     private static String looking() {
         if (filter.nothingLeft()) return "Every chosen species is excluded";
         java.util.TreeSet<Integer> left = filter.remaining();
-        if (!catchAll && left.size() == 1 && left.first() == ZORUA) return "Zorua needs \"Catch non-shiny too\"";
+        if (!catchAll && left.size() == 1 && left.first() == ZORUA) return "Turn on Catch non-shinies for Zorua.";
         String within = maxKm > 0 ? " within " + maxKm + " km" : "";
         String iv = ivWords();
         return species.isEmpty() ? "Looking for " + iv + "Pokémon" + within
@@ -428,12 +421,11 @@ public final class ShundoSniper {
         String name = names == null ? "" : names.optString(Integer.toString(dex), "");
         return name.isEmpty() ? "#" + dex : name;
     }
-    private static String startLabel() { return enabled ? "Stop Shiny Sniper" : "Start Shiny Sniper"; }
-    private static String speciesLabel() {
-        synchronized (LOCK) { return "Species: " + (species.isEmpty() ? "All" : species.size() + " selected"); }
-    }
-    private static String excludedLabel() {
-        synchronized (LOCK) { return "Exclude species: " + (excluded.isEmpty() ? "None" : excluded.size() + " selected"); }
+    private static String selectionLabel(java.util.TreeSet<Integer> ids, String empty) {
+        synchronized (LOCK) {
+            if (ids.isEmpty()) return empty;
+            return ids.size() == 1 ? ShinyScanner.name(ids.first()) : ids.size() + " selected";
+        }
     }
     public static boolean active() { return enabled; }
     private static boolean walkingLocked() { return destination == null && target == null ? walkToTargets : walkingTarget; }
@@ -474,7 +466,7 @@ public final class ShundoSniper {
      * "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>" (native finds that species nearest the point with at least floor percent IV), else
      * "S1|0|0|0|<running>|-1|0" (transport slot 19). keep is -1 for shinies only, else Min IV; bg 1 is backgrounds only. running blocks the player's own taps on map Pokémon,
      * PokéStops and gyms. A walking destination with request zero reserves the spawn for Sniper without
-     * starting an encounter until arrival. Active targets can append |B= followed by the ordered berry IDs
+     * starting an encounter until arrival. Active targets can append |B= followed by "none" or the ordered berry IDs
      * and a final |T=1 to apply Auto Transfer settings to a successful catch.
      */
     public static String config() {
@@ -535,6 +527,7 @@ public final class ShundoSniper {
             return;
         }
         synchronized (LOCK) {
+            if (!on && resumeAt != 0) status = "";
             resumeAt = 0;  // pressing Start or closing the card replaces a pending automatic start
             if (on == enabled) return;
             if (on && !LiveShare.ready()) { stopLocked(LiveShare.unavailable()); return; }
@@ -1080,7 +1073,7 @@ public final class ShundoSniper {
             double[] km = {0}; Target[] reveal = {null};
             best = nearest(now, lat, lon, km, reveal); bestKm = km[0]; locked = reveal[0];
             if (best == null) {
-                status = looking();
+                status = locked == null ? "No matches yet · " + looking() : looking();
                 if (locked == null) return;
             } else {
                 walkingTarget = walking;
@@ -1239,28 +1232,17 @@ public final class ShundoSniper {
         }
     }
 
-    static String statusText() {
-        synchronized (LOCK) {
-            StringBuilder b = new StringBuilder();
-            if (!status.isEmpty()) b.append(status);
-            if (enabled && useFeed && !feedNote.isEmpty()) b.append('\n').append(feedNote);
-            if (enabled) Modules.feeds().status(b);
-            b.append(b.length() > 0 ? "\n" : "").append("This session: checked ").append(checked).append(" · shiny ").append(shinies).append(" · caught ").append(caught);
-            for (String line : recent) b.append("\n• ").append(line);
-            return b.toString();
-        }
-    }
-
     public static void show(Activity activity) {
         Control.openSniper(activity);
     }
 
     /** Plain navigation data only. Reopening the UI must not start Sniper or commit the picker. */
     static final class DialogState {
-        final int scrollY;
+        final int scrollY, expanded;
         final SpeciesPickerDraft species;
-        DialogState(int scrollY, SpeciesPickerDraft species) {
+        DialogState(int scrollY, int expanded, SpeciesPickerDraft species) {
             this.scrollY = scrollY;
+            this.expanded = expanded;
             this.species = species;
         }
     }
@@ -1268,12 +1250,25 @@ public final class ShundoSniper {
     /** The current Pad owns the dialog and its picker, even when Settings isn't open. */
     static final class DialogSession {
         private AlertDialog dialog;
-        private ScrollView scroll;
+        private SniperPanel panel;
+        private AlertDialog child;
         private PokemonSpeciesDialog.Session editors;
+
+        void openChild(Activity activity, SettingsPanel.SniperPage page, Runnable onReturn) {
+            Pad pad = Control.panelFor(activity);
+            if (pad == null || dialog == null || !dialog.isShowing()) return;
+            AlertDialog parent = dialog;
+            child = pad.showSniperChild(page, () -> {
+                if (dialog == parent && parent.isShowing()) {
+                    child = null;
+                    onReturn.run();
+                }
+            });
+        }
 
         DialogState save() {
             if (dialog == null || !dialog.isShowing()) return null;
-            return new DialogState(scroll.getScrollY(), editors.snapshot());
+            return new DialogState(panel.scroll.getScrollY(), panel.expanded(), editors.snapshot());
         }
 
         void show(Activity activity, DialogState previous) {
@@ -1282,239 +1277,245 @@ public final class ShundoSniper {
         }
 
         void close() {
+            if (child != null) child.dismiss();
+            child = null;
             if (editors != null) editors.close();
             if (dialog != null && dialog.isShowing()) dialog.dismiss();
             dialog = null;
-            scroll = null;
+            panel = null;
             editors = null;
+        }
+    }
+
+    private static void choose(Activity activity, Context ui, String title, String[] labels,
+                               java.util.function.IntConsumer selected) {
+        AlertDialog dialog = ChoiceList.attach(Theme.builder(ui).setTitle(title)
+            .setNegativeButton("Cancel", null).create(), labels, selected::accept);
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(d -> Theme.chrome(dialog));
+        dialog.show();
+    }
+
+    /** Keep provider-owned controls in their module. Refreshing this screen never fetches sightings. */
+    private static final class Sources {
+        final Activity activity;
+        final SniperPanel panel;
+        final DialogSession session;
+        FeedModule module;
+        Runnable update;
+
+        Sources(Activity activity, SniperPanel panel, DialogSession session) {
+            this.activity = activity;
+            this.panel = panel;
+            this.session = session;
+            synchronized (LOCK) { panel.shared.setChecked(useFeed); }
+            panel.shared.setOnCheckedChangeListener((v, checked) -> {
+                synchronized (LOCK) { useFeed = checked; lastFeed = nextShared = 0; }
+                Control.saveSettings();
+            });
+            bind();
+        }
+
+        void bind() {
+            module = Modules.feeds();
+            panel.sources.removeAllViews();
+            panel.sources.addView(panel.shared);
+            Context ui = panel.getContext();
+            update = module.controls(activity, ui, panel.sources, Theme.dp(ui, 16));
+            // The parent survives module changes. Only these source controls need to be rebound.
+            if (Modules.available()) {
+                panel.link(panel.sources, "Manage modules", "").setOnClickListener(v ->
+                    session.openChild(activity, SettingsPanel.SniperPage.MODULES, this::syncModule));
+            }
+            panel.styleSources();
+            refresh();
+        }
+
+        void syncModule() {
+            if (module != Modules.feeds()) bind();
+        }
+
+        void refresh() {
+            int limit;
+            synchronized (LOCK) { limit = maxKm; }
+            panel.shared.setText("PGRazor · " + ShundoPacing.feedCoverage(limit));
+            update.run();
+            panel.updateSources();
         }
     }
 
     private static void showDialog(Activity activity, DialogSession session, DialogState previous) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = Theme.wrap(activity);
-        LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
-        // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
-        // The button is small and in the top right corner, away from Start: it was being pressed by mistake.
-        LinearLayout accessRow = new LinearLayout(ui); accessRow.setOrientation(LinearLayout.HORIZONTAL);
-        accessRow.setGravity(android.view.Gravity.CENTER_VERTICAL); accessRow.setPadding(0, 0, 0, pad / 2);
-        // Signed in, the Sign out button says so; the line is for sign-in progress and problems.
-        TextView access = new TextView(ui); access.setText(SniperAccess.signedIn(activity) ? "" : SniperAccess.status(activity)); access.setTextSize(12);
-        accessRow.addView(access, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
-        accessButton.setTextSize(12); accessButton.setMinHeight(0); accessButton.setMinimumHeight(0); accessButton.setMinWidth(0); accessButton.setMinimumWidth(0);
-        accessButton.setPadding(pad * 3 / 4, pad / 4, pad * 3 / 4, pad / 4);
-        accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out" : "Sign in");
-        accessRow.addView(accessButton, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ui, 32)));
-        body.addView(accessRow);
-        // It teleports and catches far more than a player could: say so before the controls.
-        TextView warning = new TextView(ui);
-        warning.setText("Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.");
-        warning.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        warning.setPadding(0, 0, 0, pad / 2);
-        body.addView(warning);
-        accessButton.setOnClickListener(v -> {
-            if (SniperAccess.signedIn(activity)) SniperAccess.confirmSignOut(activity);
-            else SniperAccess.signIn(activity);
-        });
-        android.widget.Button on = new android.widget.Button(ui); on.setAllCaps(false); on.setText(startLabel()); body.addView(on);
-        TextView help = new TextView(ui);
-        help.setText("Catches wait until your cooldown ends. Autopilot can run while walking and pauses in teleport mode.");
-        body.addView(help);
-        CheckBox feedBox = new CheckBox(ui);
-        synchronized (LOCK) { feedBox.setChecked(useFeed); }
-        TextView sources = new TextView(ui); sources.setText("Sources"); sources.setPadding(0, pad / 2, 0, 0);
-        body.addView(sources); body.addView(feedBox);
-        TextView distanceHelp = new TextView(ui);
-        Runnable refreshSources = Modules.feeds().controls(activity, ui, body, pad);
-        Runnable updateCoverage = () -> {
-            int limit;
-            synchronized (LOCK) { limit = maxKm; }
-            refreshSources.run();
-            feedBox.setText("PGRazor feed · " + ShundoPacing.feedCoverage(limit) + " · " + minIvLabel());
-            distanceHelp.setText(limit == 0
-                    ? "No limit lets Sniper travel to any match. Each source still has its own search area."
-                    : "Sniper only visits matches within " + limit + " km of your starting point.");
-        };
-        updateCoverage.run();
-        android.widget.Button speciesButton = new android.widget.Button(ui); speciesButton.setAllCaps(false);
-        speciesButton.setText(speciesLabel()); body.addView(speciesButton);
+        SniperPanel panel = new SniperPanel(ui, previous == null ? 0 : previous.expanded);
+        AlertDialog dialog = Theme.builder(ui).setView(panel).create();
+        panel.close.setOnClickListener(v -> dialog.dismiss());
         PokemonSpeciesDialog.Session editors = new PokemonSpeciesDialog.Session();
+        Sources sources = new Sources(activity, panel, session);
+
+        LinearLayout targets = panel.group("Targets");
+        SniperPanel.Link speciesButton = panel.link(targets, "Pokémon", selectionLabel(species, "All"));
         editors.bind(SpeciesPickerDraft.Setting.SNIPER, speciesButton, activity, "Shiny Sniper species", MAX_SPECIES,
             ShundoSniper::speciesList, ShundoSniper::setSpecies, () -> {
-                speciesButton.setText(speciesLabel()); updateCoverage.run();
+                speciesButton.value(selectionLabel(species, "All"));
+                sources.refresh();
             }, "All species (no selection)");
-        android.widget.Button excludeButton = new android.widget.Button(ui); excludeButton.setAllCaps(false);
-        excludeButton.setText(excludedLabel()); body.addView(excludeButton);
+        SniperPanel.Link excludeButton = panel.link(targets, "Exclude species", selectionLabel(excluded, "None"));
         editors.bindEdits(SpeciesPickerDraft.Setting.SNIPER_EXCLUDE, excludeButton, activity, "Species to exclude", MAX_SPECIES,
             ShundoSniper::excludedList, (opened, saved) -> {
                 if (!editExcluded(opened, saved)) Toast.makeText(activity, "Not saved: a catch filled the exclude list. Choose at most "
                     + MAX_SPECIES + " species.", Toast.LENGTH_LONG).show();
-            }, () -> { excludeButton.setText(excludedLabel()); updateCoverage.run(); }, "None excluded");
-        CheckBox excludeCaughtBox = new CheckBox(ui); excludeCaughtBox.setText("Exclude a species after catching it");
-        synchronized (LOCK) { excludeCaughtBox.setChecked(excludeCaught); }
-        body.addView(excludeCaughtBox);
-        TextView excludeHelp = new TextView(ui); excludeHelp.setText("Also excludes its whole evolution family.");
-        body.addView(excludeHelp);
-        excludeCaughtBox.setOnCheckedChangeListener((v, checked) -> {
+            }, () -> { excludeButton.value(selectionLabel(excluded, "None")); sources.refresh(); }, "None excluded");
+
+        int floor = MIN_IVS.length - 1;
+        for (int i = 0; i < MIN_IVS.length; i++) if (minIv == MIN_IVS[i]) floor = i;
+        panel.options(targets, "Minimum IV", MIN_IV_LABELS, floor, i -> setMinIv(MIN_IVS[i], sources::refresh));
+        panel.toggle(targets, "Exclude family after catch", excludeCaught, checked -> {
             synchronized (LOCK) { excludeCaught = checked; }
             Control.saveSettings();
             Control.event("shundo-sniper", "exclude caught " + (checked ? "ON" : "OFF"));
         });
-        android.widget.Button minIvButton = new android.widget.Button(ui); minIvButton.setAllCaps(false);
-        minIvButton.setText(minIvLabel()); body.addView(minIvButton);
-        minIvButton.setOnClickListener(v -> {
-            AlertDialog choose = ChoiceList.attach(Theme.builder(ui).setTitle("Min IV")
-                .setNegativeButton("Cancel", null).create(), MIN_IV_LABELS, i -> setMinIv(MIN_IVS[i], () -> {
-                    minIvButton.setText(minIvLabel()); updateCoverage.run();
-                }));
-            DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> Theme.chrome(choose));
-            choose.show();
-        });
-        CheckBox allBox = new CheckBox(ui); allBox.setText("Catch non-shiny too (needed for Zorua)");
-        synchronized (LOCK) { allBox.setChecked(catchAll); }
-        body.addView(allBox);
-        CheckBox transferBox = new CheckBox(ui); transferBox.setText("Use Auto Transfer settings");
-        synchronized (LOCK) { transferBox.setChecked(useTransferRules); }
-        transferBox.setOnCheckedChangeListener((v, checked) -> {
+        panel.toggle(targets, "Backgrounds only", backgroundsOnly, ShundoSniper::setBackgroundsOnly);
+        panel.addSources();
+
+        LinearLayout catching = panel.group("Catching");
+        panel.toggle(catching, "Catch non-shinies", catchAll, ShundoSniper::setCatchAll);
+        TextView transferNote = panel.note("");
+        Runnable showTransfer = () -> {
+            boolean apply;
+            synchronized (LOCK) { apply = useTransferRules; }
+            SniperPanel.showNote(transferNote, !apply ? "" : Control.autoTransferEnabled()
+                ? "Transfer rules also apply to shinies." : "Turn on Transfer new catches to apply your rules.");
+        };
+        panel.toggle(catching, "Use transfer settings", useTransferRules, checked -> {
             synchronized (LOCK) { useTransferRules = checked; }
             Control.saveSettings();
+            showTransfer.run();
         });
-        body.addView(transferBox);
-        TextView transferHelp = new TextView(ui);
-        transferHelp.setText("Requires Auto Transfer. Your rules apply to every new Sniper catch, including shinies. Check your keep settings first.");
-        body.addView(transferHelp);
-        BerryPriorityPicker.Source berrySource = new BerryPriorityPicker.Source("Shiny Sniper berries", "Default",
+        showTransfer.run();
+        catching.addView(transferNote);
+        panel.link(catching, "Review transfer rules", "").setOnClickListener(v ->
+            session.openChild(activity, SettingsPanel.SniperPage.TRANSFER, showTransfer));
+        BerryPriorityPicker.Source berrySource = BerryPriorityPicker.Source.sniper(
             ShundoSniper::berries, ShundoSniper::selectBerry);
-        android.widget.Button berryButton = new android.widget.Button(ui); berryButton.setAllCaps(false);
-        Runnable updateBerries = () -> berryButton.setText("Berry override: " + berrySource.summary());
-        BerryPriorityPicker berryPicker = new BerryPriorityPicker(activity, updateBerries, berrySource);
-        berryButton.setOnClickListener(v -> berryPicker.show());
-        updateBerries.run();
-        body.addView(berryButton);
-        TextView berryHelp = new TextView(ui);
-        berryHelp.setText("Default tries Golden Razz, then Razz. Pick Pinap first for extra Candy. If all your choices run out, Sniper throws without a berry.");
-        body.addView(berryHelp);
-        CheckBox backgroundBox = new CheckBox(ui); backgroundBox.setText("Backgrounds only");
-        synchronized (LOCK) { backgroundBox.setChecked(backgroundsOnly); }
-        body.addView(backgroundBox);
-        TextView backgroundHelp = new TextView(ui); backgroundHelp.setText("Catches only shinies with a location or special background. With Catch non-shiny too, any match with one.");
-        body.addView(backgroundHelp);
-        CheckBox idBox = new CheckBox(ui); idBox.setText("Only spawns with an encounter ID");
-        idBox.setChecked(encounterIdOnly);
-        idBox.setOnCheckedChangeListener((v, checked) -> {
+        SniperPanel.Link berry = panel.link(catching, "Berry priority", berrySource.summary());
+        BerryPriorityPicker picker = new BerryPriorityPicker(activity, () -> berry.value(berrySource.summary()), berrySource);
+        berry.setOnClickListener(v -> picker.show());
+
+        LinearLayout movement = panel.group("Movement");
+        SniperPanel.Link gap = panel.new Link("Teleport interval");
+        panel.options(movement, "Travel mode", new String[]{"Teleport", "Walk"}, walkToTargets ? 1 : 0, i -> {
+            synchronized (LOCK) { walkToTargets = i == 1; }
+            gap.setVisibility(i == 1 ? View.GONE : View.VISIBLE);
+            Control.saveSettings();
+        });
+        SniperPanel.Link distance = panel.link(movement, "Max distance from start", maxKmLabel());
+        distance.setOnClickListener(v -> choose(activity, ui, "Max distance from start", MAX_KM_LABELS, i -> {
+            setMaxKm(MAX_KMS[i]);
+            distance.value(maxKmLabel());
+            sources.refresh();
+        }));
+        movement.addView(gap);
+        gap.value(gapLabel());
+        gap.setVisibility(walkToTargets ? View.GONE : View.VISIBLE);
+        gap.setOnClickListener(v -> choose(activity, ui, "Time between teleports", GAP_LABELS, i -> {
+            synchronized (LOCK) { gapSeconds = GAPS[i]; }
+            Control.saveSettings();
+            gap.value(gapLabel());
+            Control.event("shundo-sniper", "teleport gap " + GAPS[i] + " s");
+        }));
+        SniperPanel.Link extra = panel.link(movement, "Extra wait after cooldown", extraLabel());
+        extra.setOnClickListener(v -> {
+            String[] labels = new String[EXTRA_MINS.length];
+            for (int i = 0; i < labels.length; i++) labels[i] = EXTRA_MINS[i] == 0 ? "None" : "+" + EXTRA_MINS[i] + " min";
+            choose(activity, ui, "Extra wait after cooldown", labels, i -> {
+                synchronized (LOCK) { extraMin = EXTRA_MINS[i]; }
+                Control.saveSettings();
+                extra.value(extraLabel());
+                Control.event("shundo-sniper", "extra wait " + EXTRA_MINS[i] + " min");
+            });
+        });
+
+        LinearLayout advanced = panel.fold("Advanced settings", 1);
+        panel.toggle(advanced, "Require encounter ID", encounterIdOnly, checked -> {
             synchronized (LOCK) { applyEncounterIdOnly(checked); }
             Control.saveSettings();
             Control.event("shundo-sniper", "encounter ID only " + (checked ? "ON" : "OFF"));
         });
-        body.addView(idBox);
-        CheckBox walkBox = new CheckBox(ui); walkBox.setText("Walk to each Pokémon");
-        synchronized (LOCK) { walkBox.setChecked(walkToTargets); }
-        body.addView(walkBox);
-        TextView walkHelp = new TextView(ui);
-        walkHelp.setText("Uses your current speed and skips targets too far away to reach in time. Autopilot can catch other Pokémon and spin stops. Changes apply to the next target.");
-        body.addView(walkHelp);
-        android.widget.Button gapButton = new android.widget.Button(ui); gapButton.setAllCaps(false);
-        gapButton.setText(gapLabel()); body.addView(gapButton);
-        Runnable travelOptions = () -> {
-            boolean walking = walkBox.isChecked();
-            walkHelp.setVisibility(walking ? android.view.View.VISIBLE : android.view.View.GONE);
-            gapButton.setEnabled(!walking);
-            gapButton.setAlpha(walking ? 0.4f : 1f);
-        };
-        travelOptions.run();
-        walkBox.setOnCheckedChangeListener((v, checked) -> {
-            synchronized (LOCK) { walkToTargets = checked; }
-            travelOptions.run();
-            Control.saveSettings();
-        });
-        gapButton.setOnClickListener(v -> {
-            AlertDialog choose = ChoiceList.attach(Theme.builder(ui).setTitle("Time between teleports")
-                .setNegativeButton("Cancel", null).create(), GAP_LABELS, i -> {
-                    synchronized (LOCK) { gapSeconds = GAPS[i]; }
-                    Control.saveSettings(); gapButton.setText(gapLabel());
-                    Control.event("shundo-sniper", "teleport gap " + GAPS[i] + " s");
-                });
-            DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> Theme.chrome(choose));
-            choose.show();
-        });
-        android.widget.Button maxKmButton = new android.widget.Button(ui); maxKmButton.setAllCaps(false);
-        maxKmButton.setText(maxKmLabel()); body.addView(maxKmButton);
-        body.addView(distanceHelp);
-        maxKmButton.setOnClickListener(v -> {
-            AlertDialog choose = ChoiceList.attach(Theme.builder(ui).setTitle("Max distance from start")
-                .setNegativeButton("Cancel", null).create(), MAX_KM_LABELS, i -> {
-                    setMaxKm(MAX_KMS[i]); maxKmButton.setText(maxKmLabel()); updateCoverage.run();
-                });
-            DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> Theme.chrome(choose));
-            choose.show();
-        });
-        android.widget.Button extraButton = new android.widget.Button(ui); extraButton.setAllCaps(false);
-        extraButton.setText(extraLabel()); body.addView(extraButton);
-        extraButton.setOnClickListener(v -> {
-            String[] labels = new String[EXTRA_MINS.length];
-            for (int i = 0; i < labels.length; i++) labels[i] = EXTRA_MINS[i] == 0 ? "None" : "+" + EXTRA_MINS[i] + " min";
-            AlertDialog choose = ChoiceList.attach(Theme.builder(ui).setTitle("Extra wait after cooldown")
-                .setNegativeButton("Cancel", null).create(), labels, i -> {
-                    synchronized (LOCK) { extraMin = EXTRA_MINS[i]; }
-                    Control.saveSettings(); extraButton.setText(extraLabel());
-                    Control.event("shundo-sniper", "extra wait " + EXTRA_MINS[i] + " min");
-                });
-            DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> Theme.chrome(choose));
-            choose.show();
-        });
-        TextView state = new TextView(ui); state.setText(statusText()); state.setPadding(0, pad / 2, 0, 0); body.addView(state);
-        on.setOnClickListener(v -> {
-            boolean start = !enabled;
-            if (start && !hasSource()) { Toast.makeText(activity, "Pick a source first.", Toast.LENGTH_SHORT).show(); return; }
-            setEnabled(activity, start); on.setText(startLabel()); state.setText(statusText());
-        });
-        allBox.setOnCheckedChangeListener((v, checked) -> { setCatchAll(checked); state.setText(statusText()); });
-        backgroundBox.setOnCheckedChangeListener((v, checked) -> { setBackgroundsOnly(checked); state.setText(statusText()); });
-        feedBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useFeed = checked; lastFeed = nextShared = 0; } Control.saveSettings(); });
+        advanced.addView(panel.note("Skip reports that only provide a location and species."));
+        panel.fold("Session activity", 2).addView(panel.history);
+        LinearLayout help = panel.fold("Help & safety", 4);
+        help.addView(panel.note("Frequent teleporting and remote catches can lead to account warnings or bans. Avoid using your main account."));
+        help.addView(panel.note("For nests, choose Any IV. Each source has its own coverage. No limit removes only your distance cutoff."));
+        help.addView(panel.note("For Zorua, turn on Catch non-shinies. Backgrounds only limits catches to Pokémon with a location or special background."));
+        help.addView(panel.note("Default uses Golden Razz, then Razz. Choose None to skip berries. If your choices run out, Sniper throws without a berry."));
+        help.addView(panel.note("Catches wait for cooldown. Walking uses your current speed and skips unreachable targets. Autopilot pauses during teleports. Travel changes apply to the next target."));
 
-        ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = Theme.builder(ui).setTitle("Shiny Sniper").setView(scroll).setPositiveButton("Done", null).create();
         Runnable refresh = new Runnable() {
             public void run() {
                 if (!dialog.isShowing()) return;
-                on.setText(startLabel());
-                state.setText(statusText());
-                excludeButton.setText(excludedLabel());  // a catch can add to it while this is open
-                boolean signedIn = SniperAccess.signedIn(activity);
-                access.setText(signedIn ? "" : SniperAccess.status(activity));
-                accessButton.setText(signedIn ? "Sign out" : SniperAccess.linking() ? "Waiting…" : "Sign in");
-                accessButton.setEnabled(signedIn || !SniperAccess.linking());
-                on.setEnabled(signedIn || enabled);
+                sources.syncModule();
+                speciesButton.value(selectionLabel(species, "All"));
+                excludeButton.value(selectionLabel(excluded, "None"));
+                refreshPanel(activity, panel);
                 main.postDelayed(this, 1000);
             }
         };
+        panel.action.setOnClickListener(v -> {
+            SniperAction action = panel.displayed;
+            if (action.accepts(runningOrPending(), SniperAccess.discordState(activity))) {
+                if (action == SniperAction.SIGN_IN) SniperAccess.signIn(activity);
+                else setEnabled(activity, action == SniperAction.START);
+            }
+            refreshPanel(activity, panel);
+        });
         DialogLifecycle.bind(activity, dialog, () -> {
             main.removeCallbacks(refresh);
-            berryPicker.close();
-            // A delayed dismiss from a previous window must not close its replacement.
+            picker.close();
             if (session.dialog == dialog) session.close();
         });
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
-            warning.setTextColor(Theme.warn());
-            Theme.card(dialog);
-            main.post(refresh);
+            Theme.fullScreen(dialog);
+            Theme.chrome(dialog);
+            refresh.run();
         });
         session.dialog = dialog;
-        session.scroll = scroll;
+        session.panel = panel;
         session.editors = editors;
-        Modules.trackFeedWindow(dialog);
         dialog.show();
         if (previous != null) {
-            scroll.post(() -> { if (dialog.isShowing()) scroll.scrollTo(0, previous.scrollY); });
+            panel.scroll.post(() -> { if (dialog.isShowing()) panel.scroll.scrollTo(0, previous.scrollY); });
             if (dialog.isShowing()) Control.event("sniper-window-restored", "Shiny Sniper");
             editors.restore(previous.species);
         }
+    }
+
+    private static void refreshPanel(Activity activity, SniperPanel panel) {
+        DiscordState discord = SniperAccess.discordState(activity);
+        String detail;
+        StringBuilder reports = new StringBuilder();
+        StringBuilder events = new StringBuilder();
+        boolean running, pending;
+        int checks, shinyCount, catches;
+        synchronized (LOCK) {
+            running = enabled;
+            pending = resumeAt != 0;
+            checks = checked;
+            shinyCount = shinies;
+            catches = caught;
+            if (running && useFeed) reports.append(feedNote);
+            if (running) Modules.feeds().status(reports);
+            if (!status.isEmpty()) events.append(status);
+            for (String line : recent) events.append("\n• ").append(line);
+            if (running || pending) detail = overlayStep();
+            else if (discord != DiscordState.SIGNED_IN) detail = SniperAccess.discordHint(discord);
+            else if (!hasSource()) detail = "Choose at least one source below.";
+            else if (!filter.hasTarget(catchAll, ZORUA)) detail = looking();
+            else if (!status.isEmpty()) detail = status;
+            else detail = "Teleporting and remote catches can lead to an account ban.";
+        }
+        panel.refresh(running, pending, discord, detail, checks, shinyCount, catches);
+        SniperPanel.showNote(panel.sourceStatus, reports.toString().trim());
+        SniperPanel.showNote(panel.history, events.length() == 0 ? "No activity yet." : events.toString().trim());
     }
 }

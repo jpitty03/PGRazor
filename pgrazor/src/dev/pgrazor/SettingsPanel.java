@@ -813,12 +813,68 @@ final class SettingsPanel {
         if(transferShinyMinIvField==null)return;
         if(force||!transferShinyMinIvField.hasFocus())set(transferShinyMinIvField,String.valueOf(Control.transferShinyMinIv()));
     }
+    private LinearLayout transferRules;
+    private AlertDialog sniperChild;
+    private ModulePanel childModules;
+
+    enum SniperPage { TRANSFER, MODULES }
+
+    /** Show the same rules editor or a live module list without changing the Settings back stack. */
+    AlertDialog showSniperChild(SniperPage page, Runnable onReturn) {
+        if (sniperChild != null) return sniperChild;
+        boolean modules = page == SniperPage.MODULES;
+        ScrollView scroll = new ScrollView(ui);
+        scroll.setPadding(dp(12), 0, dp(12), dp(8));
+        scroll.setFocusableInTouchMode(true);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        AlertDialog child = Theme.builder(ui).setTitle(modules ? "Manage modules" : "Transfer rules")
+            .setView(scroll).setPositiveButton("Done", null).create();
+        // Transfer callbacks, numeric edits and the species picker stay bound to the original controls.
+        ViewGroup owner = (ViewGroup) transferRules.getParent();
+        int index = owner.indexOfChild(transferRules);
+        ViewGroup.LayoutParams params = transferRules.getLayoutParams();
+        sniperChild = child;
+        if (modules) {
+            childModules = Modules.panel(activity, ui);
+            scroll.addView(childModules);
+            childModules.enter();
+        } else {
+            owner.removeView(transferRules);
+            scroll.addView(transferRules);
+        }
+        DialogLifecycle.bind(activity, child, () -> {
+            if (!modules) {
+                transferRules.clearFocus();
+                scroll.removeView(transferRules);
+                owner.addView(transferRules, index, params);
+            }
+            childModules = null;
+            sniperChild = null;
+            onReturn.run();
+        });
+        child.setOnShowListener(d -> Theme.chrome(child));
+        refreshSniperChild();
+        child.show();
+        return child;
+    }
+
+    void refreshSniperChild() {
+        if (sniperChild == null) return;
+        if (childModules != null) childModules.refresh();
+        else if (!isVisible()) {
+            refreshSummaryVisibility();
+            refreshTransfer();
+            refreshTransferDependencies();
+        }
+    }
+
     private void buildPokemonPage() {
         LinearLayout page = page(MenuIcon.BOX, "Pokémon & Transfer");
-        unavailableNote(page, false);
+        transferRules = plain(page);
+        unavailableNote(transferRules, false);
 
         // ----- Transfer on catch (gated by catch-summary support) -----
-        LinearLayout transfer = plain(page); summaryGated.add(transfer);
+        LinearLayout transfer = plain(transferRules); summaryGated.add(transfer);
         LinearLayout txC = group(transfer, "Transfer on catch");
         autoTransferSwitch = switchRow(txC, "Transfer new catches"); autoTransferSwitch.setChecked(Control.autoTransferEnabled());
         autoTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoTransferEnabled())return; Control.setAutoTransferEnabled(autoTransferSwitch.isChecked()); host.refresh(); });
@@ -1434,6 +1490,7 @@ final class SettingsPanel {
     void hide(){panel.setVisibility(View.GONE);host.onSettingsVisibilityChanged(false);SettingsUi.systemBars(activity,false);}
     /** Release this panel's dialog polling when its owning activity panel is detached. */
     void close(){
+        if (sniperChild != null) sniperChild.dismiss();
         speciesEditors.close();
         if(berryPicker!=null)berryPicker.close();
         for(AlertDialog dialog:new java.util.ArrayList<>(itemDialogs))dialog.dismiss();
@@ -1739,20 +1796,7 @@ final class SettingsPanel {
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
         SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());SettingsUi.enabled(vgpTimer,Control.vgpOverlay());smartRefresh.run();
-        for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
-        SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
-        SettingsUi.enabled(keepIv, Control.autoTransferEnabled());
-        SettingsUi.enabled(keepLevel, Control.autoTransferEnabled());
-        if(transferShinyMinIvRow!=null)SettingsUi.enabled(transferShinyMinIvRow,Control.autoTransferEnabled()&&(Control.transferProtect()&2)!=0);
-        SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
-        // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
-        // the selected-species list only matters in "Selected species only" mode.
-        SettingsUi.enabled((View)evolveTransferSwitch.getParent(),Control.autoTransferEnabled());
-        boolean evolveOn=Control.autoTransferEnabled()&&Control.evolveTransferEnabled();
-        SettingsUi.enabled(evolveTransferStages,evolveOn);
-        SettingsUi.enabled(evolveTransferMaxCandy,evolveOn);
-        SettingsUi.enabled(evolveTransferMode,evolveOn);
-        SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
+        refreshTransferDependencies();
         SettingsUi.enabled(incubatorPriority,Control.autoIncubate()&&Control.incubatorAvailable());
         SettingsUi.enabled(giftChoices[2],!GiftBatchSettings.running());
         if (pinPostcardsChoice != null) SettingsUi.enabled(pinPostcardsChoice, !GiftBatchSettings.running());
@@ -1795,6 +1839,23 @@ final class SettingsPanel {
         for(View root:ballGated)root.setVisibility(ball ? View.VISIBLE : View.GONE);
         for(TextView note:summaryNotes)note.setVisibility(summary ? View.GONE : View.VISIBLE);
         for(TextView note:ballNotes)note.setVisibility(summary && ball ? View.GONE : View.VISIBLE);
+    }
+
+    private void refreshTransferDependencies() {
+        for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
+        SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
+        SettingsUi.enabled(keepIv, Control.autoTransferEnabled());
+        SettingsUi.enabled(keepLevel, Control.autoTransferEnabled());
+        if(transferShinyMinIvRow!=null)SettingsUi.enabled(transferShinyMinIvRow,Control.autoTransferEnabled()&&(Control.transferProtect()&2)!=0);
+        SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
+        // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
+        // the selected-species list only matters in "Selected species only" mode.
+        SettingsUi.enabled((View)evolveTransferSwitch.getParent(),Control.autoTransferEnabled());
+        boolean evolveOn=Control.autoTransferEnabled()&&Control.evolveTransferEnabled();
+        SettingsUi.enabled(evolveTransferStages,evolveOn);
+        SettingsUi.enabled(evolveTransferMaxCandy,evolveOn);
+        SettingsUi.enabled(evolveTransferMode,evolveOn);
+        SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
     }
 
     private void refreshTransfer() {

@@ -71,6 +71,13 @@ int main() {
     assert(order.choose(stock, item) == 701);
     bag[706] = 10;
     assert(order.choose(stock, item) == 706);
+    char skipId[] = "S1|7|98765|1|1|-1|0|B=none";
+    assert(order.extract(skipId) && !std::strcmp(skipId, original));
+    assert(!order.choose(stock, item) && !order.choose(stock, item)); // Initial throw and retry, both berries stocked.
+    char skipSpot[] = "S2|7|25|48|2|1|1|80|0|80|B=none|T=1";
+    assert(extract_transfer(skipSpot) && order.extract(skipSpot) && spot(skipSpot));
+    assert(!order.choose(stock, item));
+    assert(order.extract(original) && order.choose(stock, item) == 706);
     char byId[] = "S1|7|98765|1|1|-1|0|B=705";
     assert(order.extract(byId) && !std::strcmp(byId, original));
     assert(!order.choose(stock, item)); // No unselected Golden Razz or Razz when out of Pinaps.
@@ -87,13 +94,13 @@ int main() {
     bag[703] = 0;
     assert(!order.choose(stock, item));
     assert(order.extract(original) && order.choose(stock, item) == 706);
-    const char *bad[] = {"", "0", "707", "705,705", "705,708,703,701", "705,", "705, 701", "705|B=706", "705x", "000705"};
+    const char *bad[] = {"", "0", "none,701", "701,none", "none|B=705", "707", "705,705", "705,708,703,701", "705,", "705, 701", "705|B=706", "705x", "000705"};
     for (auto value : bad) {
         char cfg[80];
         std::snprintf(cfg, sizeof(cfg), "%s|B=%s", original, value);
         assert(!order.extract(cfg));
     }
-    std::puts("PASS Shiny Sniper berry override: default, ID and spot targets, stock changes, strict priority and invalid lists");
+    std::puts("PASS Shiny Sniper berry override: default, none, ID and spot targets, stock changes, strict priority and invalid lists");
     static_assert(find_ms == 75000, "Keep full map fallback for unknown spawns");
     assert(!waited_for_target(false, 0, 42000));
     assert(!waited_for_target(false, 32000, 33999));

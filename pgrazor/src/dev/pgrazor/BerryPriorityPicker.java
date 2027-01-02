@@ -29,7 +29,21 @@ final class BerryPriorityPicker {
             this(title,IDS,NAMES.clone(),load,BerryPriority::validVgpId,select);
             names[0]=emptyLabel;
         }
-        int[] priority(){return BerryPriority.parse(load.get(),valid);}
+        static Source sniper(Supplier<String> load,IntConsumer select){
+            int[] ids=new int[IDS.length+1];
+            String[] names=new String[ids.length];
+            names[0]="Default";
+            ids[1]=BerryPriority.NONE_OPTION;
+            names[1]="None";
+            System.arraycopy(IDS,1,ids,2,IDS.length-1);
+            System.arraycopy(NAMES,1,names,2,NAMES.length-1);
+            return new Source("Shiny Sniper berries",ids,names,load,BerryPriority::validVgpId,select);
+        }
+        int[] priority(){
+            String value=load.get();
+            if(BerryPriority.SNIPER_NONE.equals(value))return new int[]{BerryPriority.NONE_OPTION};
+            return BerryPriority.parse(value,valid);
+        }
         String summary(){
             StringBuilder out=new StringBuilder();
             for(int id:priority())for(int i=1;i<ids.length;i++)if(ids[i]==id){
@@ -54,7 +68,7 @@ final class BerryPriorityPicker {
     BerryPriorityPicker(Activity activity,Runnable changed,Source source){
         this.activity=activity;this.changed=changed;this.source=source;icons=new Bitmap[source.ids.length];
         // VGP+ Silver Pinap (708) uses the bundled Silver Pinap icon (berry-707.png). A berry without a bundled icon keeps an empty icon slot.
-        for(int i=1;i<source.ids.length;i++)try(InputStream in=PgAssets.open(activity,"pgrazor/map-icons/berry-"+(source.ids[i]==708?707:source.ids[i])+".png")){icons[i]=BitmapFactory.decodeStream(in);}catch(Exception ignored){}
+        for(int i=1;i<source.ids.length;i++)if(source.ids[i]>0)try(InputStream in=PgAssets.open(activity,"pgrazor/map-icons/berry-"+(source.ids[i]==708?707:source.ids[i])+".png")){icons[i]=BitmapFactory.decodeStream(in);}catch(Exception ignored){}
     }
     private int dp(float n){return Theme.dp(activity,n);}
     private int pickerDp(float n){return Theme.dp(pickerContext,n);}
@@ -95,7 +109,9 @@ final class BerryPriorityPicker {
         for(int i=0;i<source.ids.length;i++){
             int rank=0;for(int j=0;j<priority.length;j++)if(priority[j]==source.ids[i])rank=j+1;
             boolean selected=rank>0||(source.ids[i]==0&&priority.length==0);
-            labels[i].setText(source.names[i]+(source.ids[i]==0?"":" ("+Math.max(0,Control.berryCount(source.ids[i]))+")"));
+            rows[i].setSelected(selected);
+            if(source.ids[i]<=0)rank=0;
+            labels[i].setText(source.names[i]+(source.ids[i]<=0?"":" ("+Math.max(0,Control.berryCount(source.ids[i]))+")"));
             labels[i].setTextColor(Theme.ink());ranks[i].setText(rank==0?"":String.valueOf(rank));ranks[i].setTextColor(Theme.accent());
             GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(pickerDp(10));bg.setColor(Theme.surface());if(selected)bg.setStroke(Math.max(1,pickerDp(1)),Theme.accent());rows[i].setBackground(bg);
             // No stock gating: priorities are retained and become usable when inventory replenishes.

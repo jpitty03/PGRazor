@@ -43,20 +43,23 @@ struct TransferWait {
 struct BerryOrder {
     int32_t ids[3]{};
     uint32_t count = 0;
+    bool disabled = false;
 
     // Strip the optional suffix before the existing S1 or S2 parser runs.
     // No suffix retains the original order, even with an older client.
     bool extract(char *config) {
         count = 0;
         char *suffix = std::strstr(config, "|B=");
+        disabled = suffix && !std::strcmp(suffix + 3, "none");
         if (!suffix) return true;
-        if (!suffix[3] || !berry_priority::parse(suffix + 3, ids, count)) return false;
+        if (!disabled && (!suffix[3] || !berry_priority::parse(suffix + 3, ids, count))) return false;
         *suffix = '\0';
         return true;
     }
 
     template<class Stock, class ItemId>
     int choose(Stock stock, ItemId item_id) const {
+        if (disabled) return 0;
         if (!count) {
             int golden = item_id("GoldenRazzBerry");
             if (stock(golden)) return golden;

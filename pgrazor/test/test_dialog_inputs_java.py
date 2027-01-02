@@ -108,6 +108,32 @@ class DialogInputTests(unittest.TestCase):
                 import android.app.*;
                 public class DialogInputsTest {
                     static void check(boolean ok){if(!ok)throw new AssertionError();}
+                    static void sniperBerries(){
+                        check(BerryPriority.sniperOrDefault("").isEmpty());
+                        check(BerryPriority.sniperOrDefault("706,701").equals("706,701"));
+                        String none=BerryPriority.selectSniper("705,708", BerryPriority.NONE_OPTION);
+                        check(none.equals("none") && BerryPriority.sniperOrDefault(none).equals(none));
+                        check(BerryPriority.selectSniper(none,0).isEmpty());
+                        check(BerryPriority.selectSniper(none,705).equals("705"));
+                        check(BerryPriority.selectSniper("705",706).equals("705,706"));
+                        check(BerryPriority.sniperOrDefault("none,701").isEmpty());
+                        check(BerryPriority.standardOrEmpty(none).isEmpty());
+                    }
+                    static void sniperAction(){
+                        check(SniperAction.forState(false, DiscordState.SIGNED_OUT)==SniperAction.SIGN_IN);
+                        check(SniperAction.forState(false, DiscordState.RETRY)==SniperAction.SIGN_IN);
+                        check(SniperAction.forState(false, DiscordState.WAITING)==SniperAction.WAIT);
+                        check(!SniperAction.WAIT.accepts(false, DiscordState.WAITING));
+                        check(SniperAction.START.accepts(false, DiscordState.SIGNED_IN));
+                        for(DiscordState state:DiscordState.values()){
+                            check(SniperAction.STOP.accepts(true, state));
+                            check(!SniperAction.START.accepts(true, state));
+                        }
+                        // A search can stop or sign-in can complete between header refreshes.
+                        check(!SniperAction.STOP.accepts(false, DiscordState.SIGNED_IN));
+                        check(!SniperAction.SIGN_IN.accepts(false, DiscordState.SIGNED_IN));
+                        check(!SniperAction.START.accepts(false, DiscordState.SIGNED_OUT));
+                    }
                     static void speciesDraft(){
                         java.util.Set<Integer> saved=new java.util.TreeSet<>();
                         for(int id=61;id<=82;id++)saved.add(id);
@@ -220,6 +246,8 @@ class DialogInputTests(unittest.TestCase):
                     public static void main(String[] args){
                         retainedWindows();
                         navigation();
+                        sniperAction();
+                        sniperBerries();
                         speciesDraft();
                         sniperCatchDuringAppSwitch();
                         for(String text:new String[]{"42.647372, 23.337947","42.647372,23.337947"," 42.647372 , 23.337947 ","42.647372 23.337947","  42.647372   23.337947 "}){
@@ -274,6 +302,7 @@ class DialogInputTests(unittest.TestCase):
                 paths.append(p)
             paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
             paths += [ROOT / 'src/dev/pgrazor/DialogNavigation.java']
+            paths += [ROOT / 'src/dev/pgrazor/DiscordState.java', ROOT / 'src/dev/pgrazor/SniperAction.java', ROOT / 'src/dev/pgrazor/BerryPriority.java']
             paths += [ROOT / 'src/dev/pgrazor/ShundoSpeciesFilter.java', ROOT / 'src/dev/pgrazor/PokemonCategories.java']
             paths += [ROOT / 'src/dev/pgrazor/CoordinateInput.java', ROOT / 'src/dev/pgrazor/CoordinateClipboard.java', ROOT / 'src/dev/pgrazor/DialogLifecycle.java']
             result = subprocess.run([str(javac), '-d', str(work), *map(str, paths)], capture_output=True, text=True)

@@ -128,6 +128,7 @@ public final class SettingsBackupRules {
         if(key.equals("concealUsernameText")){require(!value.isEmpty()&&value.length()<=24,"Invalid replacement name");for(int i=0;i<value.length();i++){char c=value.charAt(i);require((c>='0'&&c<='9')||(c>='A'&&c<='Z')||(c>='a'&&c<='z'),"Invalid replacement name");}return;}
         // "0" is the off value of backups made before VGP+ took an ordered berry list.
         if(key.equals("smartCatchBerry")&&value.equals("0"))return;
+        if(key.equals("shundoBerries")&&BerryPriority.SNIPER_NONE.equals(value))return;
         if(key.equals("smartCatchBerry")||key.equals("shundoBerries")){
             try{BerryPriority.parse(value,BerryPriority::validVgpId);}
             catch(IllegalArgumentException invalid){throw new JSONException("Invalid berry priorities for "+key);}

@@ -339,6 +339,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background berry override berries pinap silver candy auto transfer settings keep rules");
+        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk walking movement travel interval catch non-shinies non-shiny zorua species exclude family backgrounds berry priority override berries pinap silver candy auto transfer settings keep rules encounter id");
     }
 }

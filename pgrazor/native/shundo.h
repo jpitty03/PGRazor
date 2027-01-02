@@ -14,7 +14,7 @@
 // a Master Ball) after a Golden Razz (or Razz) Berry, as excellent curveballs. Results go out as
 // "shundo-sniper" events tagged with the request number. With keep at 0..100 a non-shiny with at least that
 // IV percent is held and caught the same way ("keep" instead of "shiny"); that is the only way a Zorua is
-// caught, because its shiny flag is the buddy's. Active requests can append a berry order (|B=...)
+// caught, because its shiny flag is the buddy's. Active requests can append a berry order (|B=...) or skip berries (|B=none)
 // and then |T=1 to submit a successful catch to Auto Transfer when enabled and Keep All is off.
 void pgr_shundo_tick(uint64_t tid, const PgrSharedMetadataOutput *metadata);
 void pgr_shundo_stop(uint64_t tid);

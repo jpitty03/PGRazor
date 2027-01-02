@@ -82,7 +82,7 @@
       "holding a shiny",
       "shiny found"
     ],
-    "answer": "Open **Automation → Shiny Sniper**, select a source and species, then choose **100%** for Min IV. Leave **Catch non-shiny too** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
+    "answer": "Open **Automation → Shiny Sniper**, select a source and species, then choose **100%** for Minimum IV. Leave **Catch non-shinies** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
   },
   {
     "id": "non-shiny",
@@ -94,7 +94,7 @@
       "catch nonshinies",
       "catch regular pokemon with sniper"
     ],
-    "answer": "Open **Automation → Shiny Sniper** and enable **Catch non-shiny too**. Your species, minimum IV and background filters still apply. Turn it off again to catch only shinies."
+    "answer": "Open **Automation → Shiny Sniper** and enable **Catch non-shinies**. Your species, minimum IV and background filters still apply. Turn it off again to catch only shinies."
   },
   {
     "id": "edition",
@@ -133,7 +133,7 @@
       "only spawns with an encounter id",
       "sniper not finding"
     ],
-    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Only spawns with an encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
+    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Advanced settings → Require encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
   },
   {
     "id": "limits",
@@ -224,7 +224,7 @@
       "autopilot wont catch",
       "autopilot isnt catching"
     ],
-    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. If Shiny Sniper is running, turn on **Walk to each Pokémon**. Teleport mode pauses Autopilot.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
+    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. If Shiny Sniper is running, select **Movement → Walk**. Teleport mode pauses Autopilot.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
   },
   {
     "id": "signin",
@@ -431,7 +431,7 @@
       "discord required for sniper",
       "sniper discord sign in"
     ],
-    "answer": "Yes. Join the **PGRazor Discord server**, then tap **Sign in with Discord** at the bottom of Settings or use **Automation → Shiny Sniper → Sign in**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
+    "answer": "Yes. Join the **PGRazor Discord server**, then tap **Sign in with Discord** at the bottom of Settings or use **Automation → Shiny Sniper → Sign in with Discord**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
   },
   {
     "id": "sniper-sharing",
@@ -467,7 +467,7 @@
       "walk to each pokemon",
       "walk to each spawn"
     ],
-    "answer": "In **Automation → Shiny Sniper**, check **Walk to each Pokémon**. Set a speed above zero in **Settings → Location & Map → Walking speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
+    "answer": "In **Automation → Shiny Sniper**, select **Movement → Walk**. Set a speed above zero in **Settings → Location & Map → Walking speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
   },
   {
     "id": "sniper-wait",
@@ -480,7 +480,7 @@
       "sniper catch screen",
       "autopilot pauses during shiny sniper"
     ],
-    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop Shiny Sniper** releases that encounter. With **Walk to each Pokémon** on, Autopilot can catch other Pokémon and spin stops during the wait. Teleport mode pauses Autopilot."
+    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop** releases that encounter. With **Movement → Walk** on, Autopilot can catch other Pokémon and spin stops during the wait. Teleport mode pauses Autopilot."
   },
   {
     "id": "quick-catch",
