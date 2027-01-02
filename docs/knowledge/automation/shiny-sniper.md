@@ -6,7 +6,7 @@ Yes. Join the PGRazor Discord server, then open **Automation → Shiny Sniper �
 
 ## Why am I being asked to share my map?
 
-Shiny Sniper needs **Live map sharing** while it runs. **Share & Start** turns on sharing and starts the search. Choose **Cancel** to leave sharing off. Signing in to Discord alone does not enable sharing.
+Shiny Sniper needs **wild encounter sharing** while it runs. **Share & Start** turns on sharing and starts the search. Choose **Cancel** to leave sharing off. Signing in to Discord alone does not enable sharing.
 
 ## What does Shiny Sniper do and what do I need to use it?
 
@@ -14,7 +14,7 @@ Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one 
 
 ## Which sources and filters can I set?
 
-Sources include the PGRazor feed, LivePokeMap with sign-in, PoGoCoordinates, and PogoMap.fr for sightings in France. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
+Choose the PGRazor feed or an enabled feed module. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
 
 ## Can I run Autopilot while Shiny Sniper walks?
 

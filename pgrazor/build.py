@@ -12,9 +12,32 @@ import json
 
 ROOT = Path(__file__).resolve().parent
 
+def module_sources():
+    value = os.environ.get('PGRAZOR_MODULES')
+    if not value:
+        return {}
+    folder = Path(value).resolve()
+    files = {p.relative_to(folder).as_posix(): p for part in ('feeds', 'pvp')
+             for p in sorted((folder / part / 'src').rglob('*.java'))}
+    required = {'feeds/src/dev/pgrazor/ModuleBindings.java', 'feeds/src/dev/pgrazor/PrivateFeeds.java',
+                'pvp/src/dev/pgrazor/PvpPreview.java'}
+    if not required.issubset(files):
+        raise ValueError('PGRAZOR_MODULES must include feed and PvP implementations')
+    return files
+
+def java_sources(root):
+    optional = module_sources()
+    public = sorted((root/'src').rglob('*.java'))
+    if not optional:
+        return public
+    return [p for p in public if p.name != 'ModuleBindings.java'] + list(optional.values())
+
 def source_fingerprints(root):
     paths = [*sorted((root/'src').rglob('*.java')), root/'VERSION', root/'AndroidManifest.xml']
-    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    result = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+    for key, path in module_sources().items():
+        result['modules/' + key] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
 
 def release_version(root):
     version = os.environ.get('PGRAZOR_VERSION', (root/'VERSION').read_text(encoding='utf-8').strip())
@@ -116,7 +139,17 @@ def main():
     classes=BUILD/('compile-'+uuid.uuid4().hex[:12]); classes.mkdir()
     version_source = classes/'BuildVersion.java'
     version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version + '"; }\n', encoding='utf-8')
-    run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*sorted((ROOT/'src').rglob('*.java')))
+    command = ['javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*java_sources(ROOT)]
+    if os.environ.get('GITHUB_ACTIONS') and os.environ.get('PGRAZOR_MODULES'):
+        # Public job logs must not contain private source snippets or the compiler's file list.
+        if subprocess.run(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            raise RuntimeError('Controls compilation failed. Reproduce with the pinned modules locally.')
+    else:
+        run(*command)
+    if module_sources():
+        for name in ('PrivateFeeds', 'PvpPreview'):
+            if not (classes / f'dev/pgrazor/{name}.class').is_file():
+                raise RuntimeError('Missing compiled optional module')
     for name in ['PreviewActivity','BootstrapProvider','LogActivity','LogExport','Control','Pad','MotionEngine','RuntimeAbi','MapProjection','WorldMapDialog','SavedPlaces','LocationState','CameraSteering','CameraHeadingState']:
         if not (classes/f'dev/pgrazor/{name}.class').is_file():
             raise RuntimeError(f'Android compilation produced no {name} class. Check SDK access and javac output above.')

@@ -8,19 +8,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/**
- * Immutable snapshot of the LivePokeMap viewport display-filter set. Exactly the 21 filter keys observed on the wire are modelled; every default is broad/off
- * so a freshly constructed instance hides nothing it has not been told to hide.
- *
- * <p>{@link #fromJson(JSONObject)} is the only mutable-input entry point: it validates types and
- * ranges, rejecting malformed payloads with a {@link JSONException}, silently ignoring unknown keys,
- * and normalising the species allowlist (deduplicated, bounded to the current Pokédex range).
- * {@link #toViewportJson()} emits the exact 21-key shape captured from the service. LivePokeMap no
- * longer has My Shinies, so "show_my_shinies" is always sent as false, whatever was saved.
- *
- * <p>No value here is a service guarantee. Ranges such as the PvP rank cap are validated purely as an
- * app-side guard against nonsensical input; the server decides what it actually returns.
- */
+/** Shared validation of saved filter presets, including backups made before modules. */
 public final class LiveFeedFilters {
     /** The only two species-filter modes observed; any other value is rejected. */
     public static final String MODE_OFF = "off";
@@ -126,7 +114,7 @@ public final class LiveFeedFilters {
     }
 
     /**
-     * Client-side check for one Pokémon, mirroring the LivePokeMap website: the server only
+     * Client-side check for one Pokémon, matching the saved filters: the server only
      * partly applies the display filters (it ignores the level range, for one), and the site re-filters
      * every viewport result in the browser with these same rules. Unknown values are {@code -1}.
      * "Rare species" can't be judged here (the site uses its own rarity table), so with that exception
@@ -180,7 +168,7 @@ public final class LiveFeedFilters {
         return f;
     }
 
-    /** Full 21-key display-filter object for {@code POST /api/map/viewport}. */
+    /** Filter values without the local display flags. */
     public JSONObject toViewportJson() throws JSONException {
         JSONObject f = new JSONObject();
         f.put("show_all", showAll);

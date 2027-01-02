@@ -161,11 +161,7 @@
       "paid feed",
       "feeds free",
       "feed subscription",
-      "livepokemap",
-      "pogo coordinates",
-      "pogocoordinates",
-      "live poke map",
-      "lpm",
+      "feed modules",
       "vip feed"
     ],
     "answer": "PGRazor’s own feed and third-party feeds have separate access rules. Open **Feeds**, choose your provider and check its sign-in status. A provider may require its own subscription. Paying for access doesn’t guarantee a specific spawn."
@@ -447,7 +443,7 @@
       "sniper map sharing",
       "turn off live map sharing"
     ],
-    "answer": "Shiny Sniper requires **Live map sharing** while it runs. **Share & Start** enables sharing and starts the search. Choose **Cancel** if you want to leave sharing off. Discord sign-in is a separate requirement."
+    "answer": "Shiny Sniper requires **wild encounter sharing** while it runs. Full map sharing is optional. **Share & Start** enables sharing and starts the search. Choose **Cancel** if you want to leave sharing off. Discord sign-in is a separate requirement."
   },
   {
     "id": "sniper-gender",

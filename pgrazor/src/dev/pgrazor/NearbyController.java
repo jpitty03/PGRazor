@@ -27,13 +27,13 @@ final class NearbyController {
     interface Clock { long monotonicMs(); long unixMs(); }
 
     static final long NATIVE_FRESH_MS = 5_000, STALE_KEEP_MS = 10_000, PROVIDER_FRESH_MS = 60_000;
-    static final long FETCH_INTERVAL_MS = 15_000;
+    static final long FETCH_INTERVAL_MS = 30_000;
     /** Showing lapses this long after the last touch (the dialog and the overlay touch about once a second). */
     static final long LEASE_MS = 4_000;
     /** Longest wait between failed feed requests. */
     static final long MAX_RETRY_MS = 300_000;
     /** Feeds in the order they enrich loaded Pokémon (their NAME constants; a test pins them); unknown names come after. */
-    static final List<String> PRIORITY = Collections.unmodifiableList(Arrays.asList("PGRazor Live", "iFlowGo", "LivePokeMap"));
+    static final List<String> PRIORITY = Collections.singletonList("PGRazor Live");
 
     /**
      * Wait before the next feed request after the given number of failures in a row: the fetch interval
@@ -42,7 +42,25 @@ final class NearbyController {
     static long retryDelayMs(int failures, long retryAfterMs) {
         long delay = FETCH_INTERVAL_MS;
         for (int i = 1; i < failures && delay < MAX_RETRY_MS; i++) delay *= 2;
-        return Math.max(Math.min(delay, MAX_RETRY_MS), Math.max(0, Math.min(retryAfterMs, 3_600_000)));
+        return Math.max(Math.min(delay, MAX_RETRY_MS), retryAfterMs);
+    }
+
+    /** The list and overlay share one clock per source. Discarding rows never resets that clock. */
+    static final class Poll {
+        private final int layers;
+        private long next;
+        private int failures;
+
+        Poll(int layers) { this.layers = layers; }
+        boolean needed(int show) { return (show & layers) != 0; }
+        boolean due(long now) { return now >= next; }
+        void sent(long start, long interval) {
+            next = Math.max(next, start + Math.max(FETCH_INTERVAL_MS, interval));
+        }
+        void success() { failures = 0; }
+        void failed(long now, long retryAfter) {
+            next = Math.max(next, now + retryDelayMs(++failures, retryAfter));
+        }
     }
     /** A location jump at least this far between two looks is treated as a teleport. */
     static final double TELEPORT_METERS = 300;

@@ -35,6 +35,7 @@ final class SniperAccess {
     static final String NEEDS_SIGN_IN = "Sign in with Discord first. Shiny Sniper is for PGRazor Discord members.";
     private static final String PREFS = "pgrazor-sniper-access-v1", KEY = "token";
     private static final String USER_AGENT = "PGRazor-ShundoSniper";
+    private static final FeedCooldown CATALOG = new FeedCooldown();
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile String token;      // null = not read yet, "" = signed out
@@ -58,6 +59,8 @@ final class SniperAccess {
     }
     private static void store(Context context, String value) {
         token = value == null ? "" : value;
+        LiveShare.clearPending();
+        Modules.identityChanged();
         SharedPreferences.Editor e = prefs(context).edit();
         if (token.isEmpty()) e.remove(KEY); else e.putString(KEY, token);
         e.apply();
@@ -202,7 +205,17 @@ final class SniperAccess {
         } catch (Exception ignored) { return false; }
     }
 
+    // These routes have separate quotas. Nearby and Sniper share the encounters quota.
+    private static final FeedCooldown FEED = new FeedCooldown(), ENCOUNTERS = new FeedCooldown(), RAIDS = new FeedCooldown();
     private static String request(String url, String method, String body, String bearer) throws IOException {
+        boolean module = url.equals(SERVER + "/v1/modules") || url.equals(SERVER + "/v1/modules/pvp");
+        int maxBytes = module ? 8192 : MAX_BYTES;
+        FeedCooldown limit = module ? CATALOG
+            : url.equals(SERVER + "/v1/sniper/feed") ? FEED
+            : url.equals(SERVER + "/v1/sniper/encounters") ? ENCOUNTERS
+            : url.equals(SERVER + "/v1/raids") ? RAIDS : null;
+        long wait = limit == null ? 0 : limit.remaining(FeedCooldown.now());
+        if (wait > 0) throw new Status(429, false, wait);
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
         http.setConnectTimeout(15_000); http.setReadTimeout(20_000);
         http.setInstanceFollowRedirects(false);
@@ -217,12 +230,18 @@ final class SniperAccess {
                 try (OutputStream out = http.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }
             int code = http.getResponseCode();
-            if (code != 200) throw new Status(code, shareFirst(http, url, code),
-                    SniperSharing.retryAfter(http.getHeaderField("Retry-After")));
+            if (code != 200) {
+                long retry = FeedCooldown.retryAfter(http.getHeaderField("Retry-After"));
+                if (limit != null && (code == 429 || code == 503)) {
+                    retry = Math.max(30_000L, retry);
+                    limit.defer(FeedCooldown.now(), retry);
+                }
+                throw new Status(code, shareFirst(http, url, code), retry);
+            }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = http.getInputStream()) {
                 byte[] buffer = new byte[16384]; int n;
-                while ((n = in.read(buffer)) != -1) { if (bytes.size() + n > MAX_BYTES) throw new IOException("answer too large"); bytes.write(buffer, 0, n); }
+                while ((n = in.read(buffer)) != -1) { if (bytes.size() + n > maxBytes) throw new IOException("answer too large"); bytes.write(buffer, 0, n); }
             }
             return bytes.toString("UTF-8");
         } finally { http.disconnect(); }
