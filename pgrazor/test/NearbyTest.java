@@ -251,6 +251,25 @@ public final class NearbyTest {
             feedSnap("Beta", Arrays.asList(female), null)), now);
         check(genders.size() == 2, "Different genders are different spawns");
 
+        double[] east = at(8, 0), offset = at(7, 0);
+        NearbyItem.Fort park = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, LAT, LON, NearbyItem.GAME);
+        NearbyItem.Fort sign = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, east[0], east[1], NearbyItem.GAME);
+        NearbyItem.Fort report = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, offset[0], offset[1], "Alpha");
+        park.id = report.id = "park"; sign.id = "sign"; report.name = "Park";
+        List<NearbyItem.Fort> pair = Arrays.asList(park, sign);
+        List<NearbyData.ProviderSnapshot> reports = Arrays.asList(feedSnap("Alpha", new ArrayList<>(), Arrays.asList(report)));
+        List<NearbyItem.Fort> matched = NearbyCombiner.places(pair, reports, now);
+        check(matched.size() == 2 && matched.get(0).name.equals("Park") && matched.get(1).name.isEmpty(),
+            "Exact stop ID beats a closer neighbor in range");
+        check(park.name.isEmpty() && sign.name.isEmpty(), "Matching does not change the game snapshot");
+        report.id = "";
+        matched = NearbyCombiner.places(pair, reports, now);
+        check(matched.size() == 2 && matched.get(1).name.equals("Park"), "Missing ID keeps nearest matching");
+        double[] distant = at(60, 0);
+        NearbyItem.Fort far = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, distant[0], distant[1], NearbyItem.GAME);
+        far.id = report.id = "park";
+        check(NearbyCombiner.places(Arrays.asList(far), reports, now).size() == 2, "IDs cannot bypass the distance limit");
+
         // Places: the game's gym keeps its own (no) raid; a feed raid elsewhere is added; a second feed fills its hatched boss.
         NearbyItem.Fort gameGym = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, LAT, LON, NearbyItem.GAME); gameGym.team = "Mystic"; gameGym.slots = 2;
         double[] gymPlus = at(5, 0), other = at(0, 600), otherPlus = at(3, 600), stopAt = at(0, 50);

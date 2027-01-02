@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- **Nearby** prefers a matching place ID when several stops or gyms are close together, keeping feed details on the right pin.
 - **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
 - **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
 
