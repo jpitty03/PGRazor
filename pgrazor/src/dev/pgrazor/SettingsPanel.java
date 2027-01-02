@@ -49,7 +49,9 @@ final class SettingsPanel {
     private final ScrollView bodyScroll;
     private TextView coords, speedReadout, homeStatus;
     private View closeIcon, themeIcon, backIcon;
-    private TextView title, versionLabel, discord;
+    private TextView title, versionLabel, discord, discordInvite, discordStatus;
+    private Button discordAction;
+    private int accountsPage;
     private SettingsUi.Dot homeDot;
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
@@ -77,7 +79,7 @@ final class SettingsPanel {
     private Switch incubatorSwitch, eggPreviewSwitch;
     private Button incubatorPriority;
     private Button uiScale, autoPvp;
-    private TextView moduleStatus;
+    private ModulePanel modulePanel;
     private int modulesPage = -1;
     private TextView incubatorStatus, eggPreviewStatus;
     // Primary action and cycle/dialog rows.
@@ -91,13 +93,8 @@ final class SettingsPanel {
         quickSpinSwitch, bulkTransferSwitch, radiusSpinSwitch, showRewardsSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
         batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, batteryWorldSwitch, proximityPocketSwitch;
     private Button autoBallTarget, berryPriority, areaCatch;
-    // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
-    private LinearLayout transferKeepIvRow;
-    private SeekBar transferKeepIvSlider;
-    private EditText transferKeepIvField;
-    private boolean transferKeepIvDragging;
-    private LinearLayout transferKeepLevelRow;
-    private EditText transferKeepLevelField;
+    private KeepCutoff keepIv, keepLevel;
+    private TextView evolveTransferHint;
     private LinearLayout transferShinyMinIvRow;
     private EditText transferShinyMinIvField;
     // Joystick radius slider.
@@ -362,6 +359,8 @@ final class SettingsPanel {
         if(current<0&&index>=0)homeScroll=bodyScroll.getScrollY();
         clearQuery();
         current=index;refreshHome();
+        refreshDiscord();
+        if (modulePanel != null && current == modulesPage) modulePanel.enter();
         results.setVisibility(View.GONE);
         home.setVisibility(index<0?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
@@ -439,19 +438,18 @@ final class SettingsPanel {
         bodyScroll.addView(body, new ScrollView.LayoutParams(-1,-2));
         content.addView(bodyScroll, new LinearLayout.LayoutParams(-1,0,1));
 
-        discord = text("Join our Discord", (int)Theme.TYPE_META, accent());
-        discord.setGravity(Gravity.CENTER); discord.setMinimumHeight(dp(44)); discord.setPadding(dp(8),dp(8),dp(8),dp(8));
-        discord.setContentDescription("Join the PGRazor Discord community");
-        discord.setClickable(true); discord.setFocusable(true);
-        discord.setBackground(SettingsUi.pressable(ui));
-        content.addView(discord, new LinearLayout.LayoutParams(-1,-2));
-        if(shortWindow)discord.setVisibility(View.GONE);
-        discord.setOnClickListener(v -> {
-            try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://discord.gg/9QqfkDSQX3"))); }
-            catch (android.content.ActivityNotFoundException unavailable) {
-                android.widget.Toast.makeText(activity, "No app available to open Discord links", android.widget.Toast.LENGTH_SHORT).show();
-            }
-        });
+        if (!shortWindow) {
+            LinearLayout footer = new LinearLayout(ui);
+            footer.setGravity(Gravity.CENTER);
+            discord = footerLink(footer, "Sign in with Discord", () -> {
+                // Leave progress or a retry message visible when the browser returns.
+                open(accountsPage);
+                if (!SniperAccess.signedIn(activity)) SniperAccess.signIn(activity);
+            });
+            discordInvite = footerLink(footer, "Join Discord", this::joinDiscord);
+            discordInvite.setContentDescription("Join the PGRazor Discord community");
+            content.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         // Home screen: the live telemetry card, then grouped category cards.
         home = new LinearLayout(ui); home.setOrientation(LinearLayout.VERTICAL); body.addView(home);
@@ -675,89 +673,135 @@ final class SettingsPanel {
 
     private static String areaCatchLabel(){int m=Control.areaCatch();return "Area catch: "+(m==0?"Off":m+" m");}
 
-    /**
-     * "Keep IV at or above" row: the label and a number field on one line, the 0..100 slider under
-     * them. The slider saves when it is released (or moved by keys); the field saves on Done or when
-     * it loses focus, so a half-typed "9" never becomes the cutoff while a catch is being transferred.
-     */
-    private void keepIvRow(LinearLayout owner){
-        LinearLayout row=new LinearLayout(ui);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(10),dp(6),dp(6),dp(4));
-        row.setTag(SettingsUi.TAG_SEARCH_ROW,"Keep IV at or above");
-        LinearLayout line=new LinearLayout(ui);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=text("Keep IV at or above",(int)Theme.TYPE_BODY,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
-        EditText field=new EditText(ui);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
-        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,Theme.TYPE_BODY);field.setIncludeFontPadding(false);
-        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        field.setContentDescription("Keep IV at or above, percent");field.setSelectAllOnFocus(true);
-        line.addView(field,new LinearLayout.LayoutParams(dp(80),dp(44)));
-        TextView unit=text("%",(int)Theme.TYPE_BODY,muted());unit.setPadding(dp(6),0,dp(4),0);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
-        row.addView(line);
-        SeekBar slider=new SeekBar(ui);slider.setMax(100);slider.setContentDescription("Keep IV at or above");
-        LinearLayout.LayoutParams sliderParams=new LinearLayout.LayoutParams(-1,dp(40));sliderParams.topMargin=dp(2);row.addView(slider,sliderParams);
-        transferKeepIvRow=row;transferKeepIvSlider=slider;transferKeepIvField=field;
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
-                if(!fromUser)return;
-                set(field,String.valueOf(value));
-                if(!transferKeepIvDragging){Control.setTransferKeepIv(value);host.refresh();}
-            }
-            public void onStartTrackingTouch(SeekBar bar){transferKeepIvDragging=true;}
-            public void onStopTrackingTouch(SeekBar bar){transferKeepIvDragging=false;Control.setTransferKeepIv(bar.getProgress());host.refresh();}
-        });
-        field.setOnEditorActionListener((v,action,event)->{
-            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
-            commitKeepIvField();field.clearFocus();
-            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
+    /** Commit on Done or blur so a half-typed value never affects a transfer. */
+    private EditText transferNumber(String description, int digits, Runnable commit) {
+        EditText field = new EditText(ui);
+        field.setInputType(InputType.TYPE_CLASS_NUMBER);
+        field.setSingleLine(true);
+        field.setGravity(Gravity.CENTER);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Theme.TYPE_BODY);
+        field.setIncludeFontPadding(false);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(digits)});
+        field.setContentDescription(description);
+        field.setSelectAllOnFocus(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setOnFocusChangeListener((v, focused) -> { if (!focused) commit.run(); });
+        field.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            field.clearFocus();
+            android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)
+                activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(field.getWindowToken(), 0);
             return true;
         });
-        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitKeepIvField();});
-        owner.addView(row);
-        showKeepIv(true);
-    }
-    /** "Keep level at or above" row: 0..50, 0 is off. */
-    private void keepLevelRow(LinearLayout owner){
-        transferKeepLevelField=numberRow(owner,"Keep level at or above","Keep level at or above, 0 is off",2,false,this::commitKeepLevelField);
-        transferKeepLevelRow=(LinearLayout)transferKeepLevelField.getParent();
-        showKeepLevel(true);
-    }
-    /** "Shiny minimum IV" row under Keep shiny Pokemon: 0..100, 0 keeps every shiny. */
-    private void shinyMinIvRow(LinearLayout owner){
-        transferShinyMinIvField=numberRow(owner,"Shiny minimum IV","Shiny minimum IV, percent, 0 keeps every shiny",3,true,this::commitShinyMinIvField);
-        transferShinyMinIvRow=(LinearLayout)transferShinyMinIvField.getParent();
-        showShinyMinIv(true);
-    }
-    /** One labelled number field, committed on Done or when it loses focus. */
-    private EditText numberRow(LinearLayout owner,String title,String description,int digits,boolean percent,Runnable commit){
-        LinearLayout line=new LinearLayout(ui);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
-        line.setTag(SettingsUi.TAG_SEARCH_ROW,title);
-        TextView label=text(title,14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
-        EditText field=new EditText(ui);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
-        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(digits)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        field.setContentDescription(description);field.setSelectAllOnFocus(true);
-        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
-        TextView unit=text("%",14,muted());unit.setPadding(dp(6),0,dp(4),0);if(!percent)unit.setVisibility(View.INVISIBLE);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
-        field.setOnEditorActionListener((v,action,event)->{
-            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
-            commit.run();field.clearFocus();
-            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
-            return true;
-        });
-        field.setOnFocusChangeListener((v,focused)->{if(!focused)commit.run();});
-        owner.addView(line);
         return field;
     }
-    private void commitKeepLevelField(){
-        if(transferKeepLevelField==null)return;
-        int value=-1;try{value=Integer.parseInt(transferKeepLevelField.getText().toString().trim());}catch(NumberFormatException ignored){}
-        if(Control.validTransferKeepLevel(value))Control.setTransferKeepLevel(value);
-        showKeepLevel(true);host.refresh();
+
+    private TextView percentUnit() {
+        TextView unit = text("%", (int) Theme.TYPE_BODY, muted());
+        unit.setPadding(dp(6), 0, dp(4), 0);
+        return unit;
     }
-    private void showKeepLevel(boolean force){
-        if(transferKeepLevelField==null)return;
-        if(force||!transferKeepLevelField.hasFocus())set(transferKeepLevelField,String.valueOf(Control.transferKeepLevel()));
+
+    /** Both cutoffs support typing and dragging. Only the level cutoff is disabled at zero. */
+    private final class KeepCutoff extends LinearLayout implements SeekBar.OnSeekBarChangeListener {
+        private final boolean level;
+        private final String title;
+        private final TextView label;
+        private final EditText field;
+        private final SeekBar slider;
+        private boolean dragging;
+
+        KeepCutoff(boolean level) {
+            super(ui);
+            this.level = level;
+            title = level ? "Keep level at or above" : "Keep IV at or above";
+            setTag(SettingsUi.TAG_SEARCH_ROW, title);
+            setOrientation(VERTICAL);
+            setPadding(dp(10), dp(6), dp(6), dp(4));
+
+            LinearLayout line = new LinearLayout(ui);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            label = text(title, (int) Theme.TYPE_BODY, ink());
+            line.addView(label, new LayoutParams(0, -2, 1f));
+            String description = title + (level ? ", 0 is off" : ", percent");
+            field = transferNumber(description, level ? 2 : 3, this::commit);
+            line.addView(field, new LayoutParams(dp(80), dp(44)));
+            TextView unit = percentUnit();
+            if (level) unit.setVisibility(INVISIBLE);
+            line.addView(unit, new LayoutParams(-2, -2));
+            addView(line);
+
+            slider = new SeekBar(ui);
+            slider.setMax(level ? 50 : 100);
+            slider.setContentDescription(description);
+            slider.setOnSeekBarChangeListener(this);
+            addView(slider, new LayoutParams(-1, dp(42)));
+            refreshValue();
+        }
+
+        private void save(int value) {
+            if (level) Control.setTransferKeepLevel(value);
+            else Control.setTransferKeepIv(value);
+            host.refresh();
+        }
+
+        private void commit() {
+            if (dragging) return;
+            try {
+                int value = Integer.parseInt(field.getText().toString().trim());
+                if (value >= 0 && value <= slider.getMax()) save(value);
+            } catch (NumberFormatException ignored) {}
+            refreshValue();
+        }
+
+        private void display(int value) {
+            set(field, String.valueOf(value));
+            if (level) set(label, value == 0 ? "Keep level at or above (off)" : title);
+        }
+
+        void refreshValue() {
+            if (dragging) return;
+            int value = level ? Control.transferKeepLevel() : Control.transferKeepIv();
+            if (slider.getProgress() != value) slider.setProgress(value);
+            if (!field.hasFocus()) display(value);
+        }
+
+        @Override public void onStartTrackingTouch(SeekBar bar) { dragging = true; }
+        @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+            if (!fromUser) return;
+            display(value);
+            if (!dragging) save(value); // Keyboard or accessibility change.
+        }
+        @Override public void onStopTrackingTouch(SeekBar bar) {
+            dragging = false;
+            save(bar.getProgress());
+        }
     }
+
+    private void shinyRow(LinearLayout owner, CheckBox box) {
+        LinearLayout line = new LinearLayout(ui);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(SettingsUi.rowMinHeight(ui)));
+        line.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        // Only the minimum depends on the checkbox. Keep both search targets in this row.
+        transferShinyMinIvRow = new LinearLayout(ui);
+        transferShinyMinIvRow.setGravity(Gravity.CENTER_VERTICAL);
+        transferShinyMinIvRow.setTag(SettingsUi.TAG_SEARCH_ROW, "Shiny minimum IV");
+        transferShinyMinIvRow.setPadding(dp(4), dp(4), dp(6), dp(4));
+        TextView label = text("Minimum IV", (int) Theme.TYPE_META, muted());
+        label.setMaxWidth(dp(92));
+        label.setPadding(0, 0, dp(8), 0);
+        transferShinyMinIvRow.addView(label, new LinearLayout.LayoutParams(-2, -2));
+        transferShinyMinIvField = transferNumber("Shiny minimum IV, percent, 0 keeps every shiny", 3, this::commitShinyMinIvField);
+        transferShinyMinIvRow.addView(transferShinyMinIvField, new LinearLayout.LayoutParams(dp(72), dp(44)));
+        transferShinyMinIvRow.addView(percentUnit(), new LinearLayout.LayoutParams(-2, -2));
+        line.addView(transferShinyMinIvRow, new LinearLayout.LayoutParams(-2, -2));
+        owner.addView(line);
+        showShinyMinIv(true);
+    }
+
     /** Saves a typed shiny minimum; an empty or out-of-range entry snaps back to the saved value. */
     private void commitShinyMinIvField(){
         if(transferShinyMinIvField==null)return;
@@ -769,23 +813,6 @@ final class SettingsPanel {
         if(transferShinyMinIvField==null)return;
         if(force||!transferShinyMinIvField.hasFocus())set(transferShinyMinIvField,String.valueOf(Control.transferShinyMinIv()));
     }
-    /** Saves a typed cutoff; an empty or out-of-range entry snaps back to the saved value. */
-    private void commitKeepIvField(){
-        if(transferKeepIvField==null)return;
-        String typed=transferKeepIvField.getText().toString().trim();int value=-1;
-        try{value=Integer.parseInt(typed);}catch(NumberFormatException ignored){}
-        if(Control.validTransferKeepIv(value))Control.setTransferKeepIv(value);
-        showKeepIv(true);host.refresh();
-    }
-    /** Mirrors the saved cutoff into the row; leaves a field being typed in or a slider being dragged alone. */
-    private void showKeepIv(boolean force){
-        if(transferKeepIvSlider==null)return;
-        int value=Control.transferKeepIv();
-        if((force||!transferKeepIvDragging)&&transferKeepIvSlider.getProgress()!=value)transferKeepIvSlider.setProgress(value);
-        // While the slider is held, the field shows the slider's unsaved value, not the saved one.
-        if(force||(!transferKeepIvDragging&&!transferKeepIvField.hasFocus()))set(transferKeepIvField,String.valueOf(value));
-    }
-
     private void buildPokemonPage() {
         LinearLayout page = page(MenuIcon.BOX, "Pokémon & Transfer");
         unavailableNote(page, false);
@@ -795,23 +822,33 @@ final class SettingsPanel {
         LinearLayout txC = group(transfer, "Transfer on catch");
         autoTransferSwitch = switchRow(txC, "Transfer new catches"); autoTransferSwitch.setChecked(Control.autoTransferEnabled());
         autoTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoTransferEnabled())return; Control.setAutoTransferEnabled(autoTransferSwitch.isChecked()); host.refresh(); });
-        keepIvRow(txC);
-        keepLevelRow(txC);
-        caption(txC, "Catches at or above the IV cutoff are kept; the rest are transferred. Drag the slider or type a value from 0 to 100. A level from 1 to 50 also keeps every catch at or above that level; 0 turns it off. Transfers are permanent. Favorites and unknown data are always kept.");
+        keepIv = new KeepCutoff(false);
+        keepLevel = new KeepCutoff(true);
+        txC.addView(keepIv);
+        txC.addView(keepLevel);
+        caption(txC, "Keep catches that meet either cutoff. Favorites and Pokémon with unknown data are always kept. Transfers are permanent.");
         transferStatus = caption(txC, "");
 
         LinearLayout keepC = group(transfer, "Always keep");
         // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11), research (12), Max Battle (13), hatch (14) and GBL rewards (15) are listed next to event.
-        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon","Keep hatched Pokémon","Keep GBL rewards"};
-        for(int i:new int[]{0,1,2,7,8,9,10,11,13,12,15,14,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(ui);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
-            box.setOnClickListener(v->{Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit);host.refresh();});
-            if(i==1)shinyMinIvRow(keepC);
-            if(i==13)caption(keepC,"Also keeps new Pokémon when the game doesn't say where they came from. Auto-transfer never touches Pokémon already in your storage.");}
+        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokémon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon","Keep hatched Pokémon","Keep GBL rewards"};
+        for (int i : new int[]{0,1,2,7,8,9,10,11,13,12,15,14,3,4,5,6}) {
+            final int bit = 1 << i;
+            CheckBox box = new CheckBox(ui);
+            box.setText(protections[i]);
+            box.setChecked((Control.transferProtect() & bit) != 0);
+            transferProtection[i] = box;
+            if (i == 1) shinyRow(keepC, box);
+            else keepC.addView(box);
+            box.setOnClickListener(v -> {
+                Control.setTransferProtect(box.isChecked() ? Control.transferProtect() | bit : Control.transferProtect() & ~bit);
+                host.refresh();
+            });
+        }
         transferKeepList = button("Custom keep list"); keepC.addView(transferKeepList);
         TransferKeepDialog.bindKeep(speciesEditors, transferKeepList, activity, host::refresh);
         transferOverlaySwitch = switchRow(keepC, "Keep-all overlay button"); transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());
         transferOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.transferOverlayEnabled())return; Control.setTransferOverlayEnabled(transferOverlaySwitch.isChecked()); host.refresh(); });
-        caption(keepC, "Shiny minimum IV: Keep shiny Pokemon protects only shinies at or above it, using the whole IV percent shown in storage (15/15/14 is 98%); 0 keeps every shiny. Shinies below it can be transferred for good unless another keep rule applies.");
         caption(keepC, "Kept species are never auto-transferred, across all forms. The floating button holds every catch (Keep All) or follows the rules above.");
 
         LinearLayout pvpC = group(transfer, "Keep for PvP");
@@ -843,7 +880,7 @@ final class SettingsPanel {
         evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode((Control.evolveTransferMode()+1)%3); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
         TransferKeepDialog.bindEvolve(speciesEditors, evolveTransferList, activity, host::refresh);
-        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list. New Pokédex entries mode evolves only into a species you haven't registered (forms share an entry) and transfers the rest normally; if the Pokédex can't be read, the catch is kept. Field Research evolutions follow their own switch and aren't limited to new entries.");
+        evolveTransferHint = caption(evolveC, "");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
         LinearLayout iv = group(page, "IV display");
@@ -1226,17 +1263,60 @@ final class SettingsPanel {
     private void buildModulesPage() {
         modulesPage = pages.size();
         LinearLayout page = page(MenuIcon.LAYERS, "Modules");
-        LinearLayout access = group(page, "This session");
-        moduleStatus = caption(access, Modules.summary());
-        launch(access, "Manage modules", () -> Modules.browse(activity));
-        caption(access, "Sign in with Discord to browse optional features. You can remove individual modules or refresh the list here.");
-        LinearLayout details = group(page, "Access");
-        caption(details, "Modules stay available for up to one hour after checking access. Signing out or restarting the app clears them.");
-        caption(details, "Find enabled feeds in Feeds and downloaded automation previews in Automation. Feed providers may require a separate sign-in.");
+        modulePanel = Modules.panel(activity, ui);
+        modulePanel.setTag(SettingsUi.TAG_SEARCH_ROW, "Manage modules");
+        page.addView(modulePanel);
+    }
+
+    void openModules() {
+        if (modulePanel != null) open(modulesPage);
+    }
+
+    private TextView footerLink(LinearLayout footer, String label, Runnable action) {
+        TextView link = text(label, (int) Theme.TYPE_META, accent());
+        link.setGravity(Gravity.CENTER);
+        link.setMinimumHeight(dp(48));
+        link.setPadding(dp(6), dp(6), dp(6), dp(6));
+        link.setFocusable(true);
+        link.setBackground(SettingsUi.pressable(ui));
+        link.setOnClickListener(v -> action.run());
+        footer.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
+        return link;
+    }
+
+    private void joinDiscord() {
+        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SniperAccess.INVITE))); }
+        catch (ActivityNotFoundException unavailable) {
+            Toast.makeText(activity, "No app available to open Discord links", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void refreshDiscord() {
+        DiscordState state = SniperAccess.discordState(activity);
+        if (discord != null) {
+            boolean show = state.showShortcut(current == accountsPage, current >= 0 && current == modulesPage);
+            discord.setVisibility(show ? View.VISIBLE : View.GONE);
+            set(discord, state.shortcut);
+            discord.setEnabled(state != DiscordState.WAITING);
+        }
+        set(discordStatus, SniperAccess.discordHint(state));
+        set(discordAction, state.action);
+        discordAction.setEnabled(state != DiscordState.WAITING);
     }
 
     private void buildAccountsPage() {
+        accountsPage = pages.size();
         LinearLayout page = page(MenuIcon.ACCOUNTS, "Accounts & Backup");
+        LinearLayout access = group(page, "Discord");
+        access.setTag(SettingsUi.TAG_SEARCH_ROW, "Discord account");
+        discordStatus = caption(access, "");
+        discordStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        discordAction = launch(access, "Sign in with Discord", () -> {
+            if (SniperAccess.signedIn(activity)) SniperAccess.confirmSignOut(activity);
+            else SniperAccess.signIn(activity);
+        });
+        if (shortWindow) launch(access, "Join Discord", this::joinDiscord);
+
         LinearLayout data = group(page, "Account & data");
         launch(data, "Accounts", () -> AccountsDialog.show(activity));
         launch(data, "Export / import settings", () -> {
@@ -1307,7 +1387,7 @@ final class SettingsPanel {
         summary(6,EzDailies.standaloneIncenseRunning()?"Daily Incense Session running":EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"Overlays "+Control.uiScalePercent()+"% / Settings "+scalePercent+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
-        summary(9,"Accounts, export / import, run log, diagnostics");
+        summary(accountsPage,"Discord, game accounts, settings backup, diagnostics");
         if (modulesPage >= 0) summary(modulesPage, Modules.summary());
     }
 
@@ -1539,10 +1619,14 @@ final class SettingsPanel {
         if(coords!=null)coords.setTextColor(ink());
         if(speedReadout!=null)speedReadout.setTextColor(accent());
         if(statsCard!=null)statsCard.applyTheme();
+        if (modulePanel != null) modulePanel.resetStyle();
         if(homeStatus!=null)homeStatus.setTextColor(muted());
         if(title!=null)title.setTextColor(ink());
         if(versionLabel!=null)versionLabel.setTextColor(Theme.faint());
-        if(discord!=null)discord.setTextColor(accent());
+        if (discord != null) {
+            discord.setTextColor(accent());
+            discordInvite.setTextColor(accent());
+        }
         for(LinearLayout row:homeRows)row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
         if(updateRow!=null){updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(ui,Theme.accentSoft(),12)));refreshUpdate();}
         for(RowList rows:rowLists)rows.setDividerDrawable(SettingsUi.hairline(ui));
@@ -1610,7 +1694,8 @@ final class SettingsPanel {
     }
     void refresh() {
         Updater.check(activity);
-        if (moduleStatus != null) set(moduleStatus, Modules.summary());
+        refreshDiscord();
+        if (modulePanel != null && current == modulesPage) modulePanel.refresh();
         if (autoPvp != null && (autoPvp.getVisibility() == View.VISIBLE) != Modules.hasPvp()) {
             autoPvp.setVisibility(Modules.hasPvp() ? View.VISIBLE : View.GONE);
             searchIndex = null;
@@ -1656,8 +1741,8 @@ final class SettingsPanel {
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());SettingsUi.enabled(vgpTimer,Control.vgpOverlay());smartRefresh.run();
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
-        if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
-        if(transferKeepLevelRow!=null)SettingsUi.enabled(transferKeepLevelRow,Control.autoTransferEnabled());
+        SettingsUi.enabled(keepIv, Control.autoTransferEnabled());
+        SettingsUi.enabled(keepLevel, Control.autoTransferEnabled());
         if(transferShinyMinIvRow!=null)SettingsUi.enabled(transferShinyMinIvRow,Control.autoTransferEnabled()&&(Control.transferProtect()&2)!=0);
         SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
         // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
@@ -1715,7 +1800,9 @@ final class SettingsPanel {
     private void refreshTransfer() {
         status(quickSummaryStatus,Control.quickSummaryStatus());
         autoTransferSwitch.setChecked(Control.autoTransferEnabled());
-        showKeepIv(false);showKeepLevel(false);showShinyMinIv(false);
+        keepIv.refreshValue();
+        keepLevel.refreshValue();
+        showShinyMinIv(false);
         for(int i=0;i<transferProtection.length;i++)transferProtection[i].setChecked((Control.transferProtect()&(1<<i))!=0);
         for(int i=0;i<3;i++){pvpKeep[i].setChecked(Control.pvpKeep(i));set(pvpRank[i],"Top "+Control.pvpRank(i));pvpRank[i].setEnabled(Control.pvpKeep(i));}
         if(transferKeepList!=null){String kept=Control.transferKeepSpecies();int n=kept.isEmpty()?0:kept.split(",").length;set(transferKeepList,n>0?"Custom keep list ("+n+")":"Custom keep list");}
@@ -1723,7 +1810,11 @@ final class SettingsPanel {
         if(evolveTransferSwitch!=null)evolveTransferSwitch.setChecked(Control.evolveTransferEnabled());
         set(evolveTransferStages,"Evolve: "+(Control.evolveTransferStages()==2?"all available stages":"once"));
         set(evolveTransferMaxCandy,"Max candy per evolution: "+(Control.evolveTransferMaxCandy()==0?"no limit":String.valueOf(Control.evolveTransferMaxCandy())));
-        set(evolveTransferMode,"Applies to: "+(Control.evolveTransferMode()==1?"selected species only":Control.evolveTransferMode()==2?"new Pokédex entries only":"current transfer rules"));
+        int mode = Control.evolveTransferMode();
+        set(evolveTransferMode, "Applies to: " + (mode == 1 ? "selected species only" : mode == 2 ? "new Pokédex entries only" : "current transfer rules"));
+        set(evolveTransferHint, mode == 1 ? "Unlisted species are kept. Keep rules still apply."
+            : mode == 2 ? "Registered species follow your transfer rules. If the Pokédex is unavailable, the catch is kept."
+            : "Uses candy for new catches only. Keep rules still apply.");
         if(evolveTransferList!=null){String sel=Control.evolveTransferSpecies();int n=sel.isEmpty()?0:sel.split(",").length;set(evolveTransferList,n>0?"Selected species ("+n+")":"Selected species");}
         status(transferStatus,Control.transferStatus());
     }

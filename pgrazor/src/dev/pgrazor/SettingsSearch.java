@@ -165,7 +165,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Catch berries & overlay", "Use berries automatically and show the berry picker overlay.");
         put(DESCRIPTIONS, "Berry priority", "Choose the berry order for automatic catching.");
         put(DESCRIPTIONS, "Transfer new catches", "Transfer new catches below the IV cutoff after the catch summary.");
-        put(DESCRIPTIONS, "Keep IV at or above", "IV cutoff for auto transfer: catches at or above it are kept. Slider or typed value, 0 to 100.");
+        put(DESCRIPTIONS, "Keep IV at or above", "Keep catches at or above the chosen IV percentage.");
+        put(DESCRIPTIONS, "Keep level at or above", "Keep catches at or above a level from 1 to 50. Set 0 to turn off.");
         put(DESCRIPTIONS, "Custom keep list", "Keep specific species, including all forms, from auto-transfer.");
         put(DESCRIPTIONS, "Keep-all overlay button", "Show a floating Keep All button that holds every catch.");
         put(DESCRIPTIONS, "Keep Great League PvP IVs", "Keep catches that rank well in Great League.");
@@ -257,14 +258,16 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
         put(DESCRIPTIONS, "Minimal graphics", "Hides scenery and sky while keeping normal view distance.");
+        put(DESCRIPTIONS, "Discord account", "Sign in with Discord or sign out of member features.");
+        put(SYNONYMS, "Discord account", "login log in logout log out signin signout join server membership connect disconnect");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
         put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
-        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon at or above the shiny minimum IV.");
-        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV as storage shows it, 0 to 100. 0 keeps every shiny.");
+        put(DESCRIPTIONS, "Keep shiny Pokémon", "Protect shinies that meet your IV cutoff.");
+        put(DESCRIPTIONS, "Shiny minimum IV", "Set 0% to keep every shiny when shiny protection is on.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
         put(DESCRIPTIONS, "Keep background Pokemon", "Never auto-transfer Pokémon with a special background.");
         put(DESCRIPTIONS, "Keep XXS", "Never auto-transfer XXS Pokémon.");
@@ -295,6 +298,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Ultra Ball by level", "high level threshold");
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");
+        put(SYNONYMS, "Keep level at or above", "level cutoff threshold transfer keep minimum slider");
         put(SYNONYMS, "Keep IV at or above", "iv cutoff threshold percent transfer keep minimum slider");
         put(SYNONYMS, "Shiny minimum IV", "shiny iv cutoff threshold percent transfer keep");
         put(SYNONYMS, "Custom keep list", "keep species list transfer");

@@ -1315,7 +1315,7 @@ public final class ShundoSniper {
         warning.setPadding(0, 0, 0, pad / 2);
         body.addView(warning);
         accessButton.setOnClickListener(v -> {
-            if (SniperAccess.signedIn(activity)) { if (runningOrPending()) setEnabled(activity, false); SniperAccess.signOut(activity); }
+            if (SniperAccess.signedIn(activity)) SniperAccess.confirmSignOut(activity);
             else SniperAccess.signIn(activity);
         });
         android.widget.Button on = new android.widget.Button(ui); on.setAllCaps(false); on.setText(startLabel()); body.addView(on);

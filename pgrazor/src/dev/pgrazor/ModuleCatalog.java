@@ -9,7 +9,13 @@ import org.json.JSONObject;
 /** A bounded, non-executable list of compatible, locally compiled modules. */
 final class ModuleCatalog {
     static final int API = 1;
-    enum Id { FEEDS, PVP }
+    enum Id {
+        FEEDS(1), PVP(2);
+        final int bit;
+        Id(int bit) { this.bit = bit; }
+    }
+
+    enum Action { NONE, CHECK_ACCESS, RESTORE_PVP }
     final EnumMap<Id, String> versions = new EnumMap<>(Id.class);
 
     PvpDownload pvp;
@@ -24,6 +30,13 @@ final class ModuleCatalog {
 
         boolean matches(PvpDownload other) {
             return other != null && version.equals(other.version) && sha256.equals(other.sha256);
+        }
+
+        // A cache hit is usable only under the digest from a freshly authorized catalog.
+        JSONObject cached(String data) {
+            if (data == null || data.isEmpty()) return null;
+            try { return verify(data); }
+            catch (Exception outdated) { return null; }
         }
 
         JSONObject verify(String data) throws Exception {
@@ -50,6 +63,31 @@ final class ModuleCatalog {
         private boolean downloading;
         private T installed;
 
+        // Only explicit choices survive process death. A catalog grant never does.
+        private int selected;
+        private long retryAt, backoff;
+        static final long RENEW_EARLY_MS = 5 * 60_000L;
+        int selected() { return selected; }
+        boolean wants(Id id) { return (selected & id.bit) != 0; }
+        void restore(int mask) { selected = mask & (Id.FEEDS.bit | Id.PVP.bit); }
+        void choose(Id id, boolean enabled) {
+            if (enabled) selected |= id.bit;
+            else selected &= ~id.bit;
+        }
+
+        Action due(long now) {
+            if (selected == 0 || loading || downloading || now < retryAt) return Action.NONE;
+            if (!loaded() || now >= expiresAt - RENEW_EARLY_MS) return Action.CHECK_ACCESS;
+            if (wants(Id.PVP) && installed == null && offer() != null) return Action.RESTORE_PVP;
+            return Action.NONE;
+        }
+
+        // A failed refresh cannot extend the previous grant. Respect a longer server cooldown.
+        void failed(long now, long retryAfter) {
+            backoff = Math.min(15 * 60_000L, Math.max(60_000L, backoff * 2));
+            retryAt = now + Math.max(backoff, retryAfter);
+        }
+
         PvpDownload offer() { return loaded() ? catalog.pvp : null; }
         T installed() { return installed; }
         boolean downloading() { return downloading; }
@@ -66,6 +104,7 @@ final class ModuleCatalog {
             downloading = false;
             if (expired(elapsed)) return false;
             installed = module;
+            if (module != null) retryAt = backoff = 0;
             return true;
         }
 
@@ -93,12 +132,21 @@ final class ModuleCatalog {
             if (result != null) {
                 if (offer() == null || !offer().matches(result.pvp)) removePvp();
                 catalog = result;
+                if (!result.versions.containsKey(Id.FEEDS)) choose(Id.FEEDS, false);
+                if (result.pvp == null) choose(Id.PVP, false);
+                retryAt = backoff = 0;
                 expiresAt = elapsed + LIFETIME_MS;
             }
             return true;
         }
 
         void clear() {
+            selected = 0;
+            retryAt = backoff = 0;
+            expire();
+        }
+
+        void expire() {
             generation++;
             loading = downloading = false;
             installed = null;

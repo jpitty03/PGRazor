@@ -1,6 +1,7 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,7 +19,7 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 /**
- * Shiny Sniper access: the sniper is for members of the PGRazor Discord server.
+ * Shared Discord membership for Shiny Sniper, Hot raids, Friends and optional modules.
  *
  * <p>The app holds no Discord secret. It asks the PGRazor Live server for a sign-in link, opens it in the
  * browser (Discord's own page), and polls with a secret only this install knows until the server has
@@ -34,6 +35,8 @@ final class SniperAccess {
     static final String INVITE = "https://discord.gg/9QqfkDSQX3";
     static final String NEEDS_SIGN_IN = "Sign in with Discord first. Shiny Sniper is for PGRazor Discord members.";
     private static final String PREFS = "pgrazor-sniper-access-v1", KEY = "token";
+    private static final String MODULES = "modules", RULES = "pvp-rules";
+    private static volatile int identity;
     private static final String USER_AGENT = "PGRazor-ShundoSniper";
     private static final FeedCooldown CATALOG = new FeedCooldown();
     private static final int MAX_BYTES = 8 * 1024 * 1024;
@@ -52,17 +55,35 @@ final class SniperAccess {
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
-    private static String token(Context context) {
+    private static synchronized String token(Context context) {
         String t = token;
         if (t == null) { t = prefs(context).getString(KEY, ""); token = t == null ? "" : t; t = token; }
         return t;
     }
     private static void store(Context context, String value) {
-        token = value == null ? "" : value;
+        synchronized (SniperAccess.class) {
+            token = value == null ? "" : value;
+            identity++;
+            SharedPreferences.Editor e = prefs(context).edit().remove(MODULES).remove(RULES);
+            if (token.isEmpty()) e.remove(KEY); else e.putString(KEY, token);
+            e.apply();
+        }
         LiveShare.clearPending();
         Modules.identityChanged();
+    }
+
+    // Keep choices in the same private preferences as Discord sign-in, outside Settings Backup.
+    static int identity() { return identity; }
+    static synchronized int moduleChoices(Context context) {
+        return signedIn(context) ? prefs(context).getInt(MODULES, 0) : 0;
+    }
+    static String savedRules(Context context) { return prefs(context).getString(RULES, ""); }
+    static synchronized void saveModules(Context context, int owner, int mask, String rules) {
+        if (owner != identity || !signedIn(context)) return;
         SharedPreferences.Editor e = prefs(context).edit();
-        if (token.isEmpty()) e.remove(KEY); else e.putString(KEY, token);
+        if (mask == 0) e.remove(MODULES); else e.putInt(MODULES, mask);
+        if ((mask & ModuleCatalog.Id.PVP.bit) == 0) e.remove(RULES);
+        else if (rules != null) e.putString(RULES, rules);
         e.apply();
     }
 
@@ -70,6 +91,19 @@ final class SniperAccess {
     /** The feed token ("" when signed out), for LiveShare's Discord name link. */
     static String feedToken(Context context) { return context == null ? "" : token(context); }
     static boolean linking() { return linking; }
+
+    static DiscordState discordState(Context context) {
+        return DiscordState.from(signedIn(context), linking, note);
+    }
+
+    static String discordHint(DiscordState state) {
+        switch (state) {
+            case SIGNED_IN: return "Signed in";
+            case WAITING: return "Finish signing in through your browser.";
+            case RETRY: return note;
+            default: return "Use the account that joined the PGRazor Discord server.";
+        }
+    }
 
     /** One line for the sniper dialog. */
     static String status(Context context) {
@@ -80,7 +114,7 @@ final class SniperAccess {
 
     /** Opens Discord's sign-in in the browser and waits for the server to confirm the membership. */
     static void signIn(Activity activity) {
-        if (activity == null || linking) return;
+        if (activity == null || linking || signedIn(activity)) return;
         Context app = activity.getApplicationContext();
         linking = true; note = ""; int run = ++linkRun;
         Thread t = new Thread(() -> {
@@ -131,8 +165,29 @@ final class SniperAccess {
         t.setDaemon(true); t.start();
     }
 
+    static void confirmSignOut(Activity activity) {
+        int account = identity();
+        if (!signedIn(activity)) return;
+        String effect = "This signs you out of Discord features on this device.";
+        if (Modules.available()) effect += " Your module selections will be cleared.";
+        if (ShundoSniper.runningOrPending()) effect += " Shiny Sniper will stop.";
+        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Sign out of Discord?")
+            .setMessage(effect).setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign out", (d, i) -> {
+                if (account != identity() || !signedIn(activity)) return;
+                if (ShundoSniper.runningOrPending()) ShundoSniper.setEnabled(activity, false);
+                signOut(activity);
+            }).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(d -> {
+            Theme.applyPanelMinimumWidth(dialog);
+            Theme.destructiveChrome(dialog);
+        });
+        dialog.show();
+    }
+
     /** Forgets this device's token here and on the server. */
-    static void signOut(Context context) {
+    private static void signOut(Context context) {
         if (context == null) return;
         String old = token(context);
         linkRun++; linking = false; note = "";

@@ -515,7 +515,7 @@ final class NearbyFeeds {
         public NearbyData.Capabilities capabilities() { return SharedEncounters.CAPABILITIES; }
         public boolean ready() { return SniperAccess.signedIn(app) && LiveShare.ready(); }
         public String notReadyReason() {
-            return SniperAccess.signedIn(app) ? LiveShare.unavailable() : "sign in under Shiny Sniper";
+            return SniperAccess.signedIn(app) ? LiveShare.unavailable() : "sign in with Discord in Settings";
         }
         public void cancel() {} // The Nearby session discards a late response.
         public NearbyData.ProviderSnapshot fetch(long generation, double lat, double lon, double radiusKm,
@@ -525,7 +525,7 @@ final class NearbyFeeds {
                 String json = SniperAccess.readEncounters(app, body);
                 return SharedEncounters.nearby(json, nowUnixMs, generation, nowMonotonicMs, lat, lon, radiusKm);
             } catch (SniperAccess.Denied e) {
-                throw new Failure("sign in under Shiny Sniper", 401, 0);
+                throw new Failure("sign in with Discord in Settings", 401, 0);
             } catch (SniperAccess.Status e) {
                 if (e.shareFirst) LiveShare.requestReport();
                 throw new Failure(e.shareFirst ? "waiting for Live map sharing" : "unavailable", e.code, e.retryMs);

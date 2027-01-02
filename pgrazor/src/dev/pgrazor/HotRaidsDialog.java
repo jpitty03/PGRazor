@@ -157,7 +157,7 @@ final class HotRaidsDialog {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
             AlertDialog ask = Theme.builder(Theme.wrap(activity)).setTitle("Hot raids")
-                .setMessage("Sign in to Shiny Sniper with Discord first.")
+                .setMessage("Sign in with Discord to view Hot raids.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
             DialogLifecycle.bind(activity, ask, null);
             ask.setOnShowListener(d -> Theme.chrome(ask));
@@ -277,7 +277,7 @@ final class HotRaidsDialog {
                         if (r.valid(now)) raids.add(r);
                     }
                 } catch (SniperAccess.Denied d) {
-                    error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shiny Sniper.";
+                    error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Sign in with Discord again in Settings.";
                     delay = 0;
                 } catch (SniperAccess.Status s) {
                     delay = Math.max(REFRESH_MS, s.retryMs);

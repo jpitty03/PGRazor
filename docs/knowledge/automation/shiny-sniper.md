@@ -2,7 +2,7 @@
 
 ## Is Discord sign-in mandatory for Shiny Sniper?
 
-Yes. Join the PGRazor Discord server, then open **Automation → Shiny Sniper → Sign in**. Check which Discord account the browser shows before authorizing. It must be the account that joined the server. This check applies even if you only select a third-party feed. A provider may also require a separate login or subscription.
+Yes. Join the PGRazor Discord server, then tap **Sign in with Discord** at the bottom of Settings or use **Automation → Shiny Sniper → Sign in**. Check which Discord account the browser shows before authorizing. It must be the account that joined the server. This check applies even if you only select a third-party feed. A provider may also require a separate login or subscription.
 
 ## Why am I being asked to share my map?
 

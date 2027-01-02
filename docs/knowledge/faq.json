@@ -314,7 +314,7 @@
       "discord access",
       "join the server"
     ],
-    "answer": "Check that the Discord account selected in the authorization browser has joined the PGRazor server. Return to the app and sign in again with that account. If the prompt comes from a feed provider, name that provider. Never post a sign-in link or code."
+    "answer": "Check that the Discord account selected in the authorization browser has joined the PGRazor server. Return to **Settings → Accounts & Backup → Discord** and sign in again with that account. If the prompt comes from a feed provider, name that provider. Never post a sign-in link or code."
   },
   {
     "id": "scanner",
@@ -431,7 +431,7 @@
       "discord required for sniper",
       "sniper discord sign in"
     ],
-    "answer": "Yes. Join the **PGRazor Discord server**, then open **Automation → Shiny Sniper → Sign in**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
+    "answer": "Yes. Join the **PGRazor Discord server**, then tap **Sign in with Discord** at the bottom of Settings or use **Automation → Shiny Sniper → Sign in**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
   },
   {
     "id": "sniper-sharing",

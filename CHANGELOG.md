@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Settings → Modules** lets Discord members enable Live feeds and download the Auto PvP team analyzer preview on supported builds. Selected modules return after the app confirms access.
+- **Discord sign-in** is available at the bottom of Settings. Manage it under **Accounts & Backup**.
+
+### Improvements & fixes
+
+- **Pokémon & Transfer** adds a level slider with an off position at zero and puts Minimum IV beside Keep shiny Pokémon.
+- Feed screens share cooldowns and skip unnecessary requests. With encounter sharing enabled, only your own encounters contribute sightings.
+
 ## v0.3.35
 
 [Full release notes](docs/releases/v0.3.35.md)

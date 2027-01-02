@@ -568,7 +568,7 @@ public final class Pad {
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
-        Modules.checkExpiry();
+        if (!closed) Modules.foreground(activity);
         if(settings.isVisible())settings.refresh();
     }
     // The toggles' drawn state; they are redrawn only when it changes, not on every 100 ms tick.
@@ -762,6 +762,10 @@ public final class Pad {
         });
     }
     /** Opens the existing settings panel full screen; the game runtime is left untouched. */
+    void openModules() {
+        if (!settings.isVisible()) openSettings();
+        settings.openModules();
+    }
     void openSettings() {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);

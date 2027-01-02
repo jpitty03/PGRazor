@@ -14,9 +14,17 @@ The Nearby list and overlay share a refresh schedule. Each feed checks at most o
 
 Nearby skips feeds that cannot supply any of the categories you selected. For example, turn off **Pokémon** and Nearby stops requesting sightings from PGRazor Live and Pokémon-only modules. Shiny Sniper has its own source settings.
 
+## Where do I sign in with Discord?
+
+Open **Settings** and tap **Sign in with Discord** at the bottom. If you haven’t joined the PGRazor server yet, tap **Join Discord** first. Use the same Discord account in your browser. You can also search Settings for **Discord account** or go to **Accounts & Backup → Discord** to check your status or sign out.
+
+One sign-in works for Shiny Sniper, Friends, Hot raids and optional modules. Signing in leaves your sharing preferences unchanged.
+
 ## How do I enable optional feeds?
 
-In a module-enabled build, sign in with Discord and choose **Feeds → Load Feed Modules**. Availability lasts for the current session, up to one hour. Manage access under **Settings → Modules → Manage modules**. Providers may require their own accounts. The public build keeps Nearby and community sightings without external integrations.
+In a module-enabled build, sign in with Discord and choose **Feeds → Load feed modules**. You can also open **Settings → Modules** and tap **Enable** next to **Live feeds**. Tap a source to open it. Some sources require a separate sign-in.
+
+The app remembers your choices and checks Discord access on startup. To remove a module, tap its trash icon and confirm. Removing Live feeds removes all its sources together. Nearby and Hot raids stay available. Signing out clears your module selections.
 
 ## What does encounter sharing send?
 

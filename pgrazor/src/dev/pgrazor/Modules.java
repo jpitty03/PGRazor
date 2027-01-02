@@ -8,7 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.WeakHashMap;
 import static dev.pgrazor.ModuleCatalog.Id;
 
@@ -23,7 +22,9 @@ final class Modules {
     private static final WeakHashMap<Dialog, Boolean> windows = new WeakHashMap<>();
     private static final WeakHashMap<Dialog, Boolean> pvpWindows = new WeakHashMap<>();
     private static final WeakHashMap<Dialog, Boolean> moduleWindows = new WeakHashMap<>();
-    private static final Runnable expire = Modules::clear;
+    private static final Runnable expire = Modules::expireAccess;
+    private static int owner = -1;
+    private enum Request { BROWSE, FEEDS, AUTOMATIC }
 
     static boolean available() { return LOCAL != null || PVP != null; }
     static boolean hasPvp() { return session.installed() != null; }
@@ -36,7 +37,7 @@ final class Modules {
         checkExpiry();
         if (hasPvp() && SniperAccess.signedIn(activity))
             session.installed().open(activity, Modules::trackPvpWindow);
-        else show(activity);
+        else browse(activity);
     }
 
     static FeedModule adapters() { return LOCAL == null ? EMPTY : LOCAL; }
@@ -50,16 +51,56 @@ final class Modules {
 
     // Handler delays pause during deep sleep. Check elapsed time on return to the foreground too.
     static void checkExpiry() {
-        if (session.expired(SystemClock.elapsedRealtime())) clear();
+        if (session.expired(SystemClock.elapsedRealtime())) expireAccess();
     }
 
     static void identityChanged() {
-        if (Looper.myLooper() == Looper.getMainLooper()) clear();
-        else MAIN.post(Modules::clear);
+        if (Looper.myLooper() == Looper.getMainLooper()) resetIdentity();
+        else MAIN.post(Modules::resetIdentity);
     }
 
-    private static void clear() {
+    private static void resetIdentity() {
+        if (owner == SniperAccess.identity()) return;
+        owner = -1;
+        catalogProblem = null;
         session.clear();
+        closeModules();
+    }
+
+    private static void readChoices(Activity activity) {
+        if (owner == SniperAccess.identity()) return;
+        resetIdentity();
+        owner = SniperAccess.identity();
+        session.restore(SniperAccess.moduleChoices(activity));
+        if (LOCAL == null) session.choose(Id.FEEDS, false);
+        if (PVP == null) session.choose(Id.PVP, false);
+    }
+
+    // Pad stops ticking on pause. No background polling and no refresh for an empty selection.
+    static void foreground(Activity activity) {
+        if (!available() || activity.isDestroyed() || activity.isFinishing()) return;
+        readChoices(activity);
+        checkExpiry();
+        if (session.selected() == 0 || !SniperAccess.signedIn(activity)) return;
+        switch (session.due(SystemClock.elapsedRealtime())) {
+            case CHECK_ACCESS: load(activity, Request.AUTOMATIC); return;
+            case RESTORE_PVP: downloadPvp(activity, true); break;
+            default: break;
+        }
+        if (!hasFeeds() && session.wants(Id.FEEDS) && session.version(Id.FEEDS) != null
+                && !ShundoSniper.runningOrPending()) activateFeeds();
+    }
+
+    private static void save(Activity activity, String rules) {
+        SniperAccess.saveModules(activity, owner, session.selected(), rules);
+    }
+
+    private static void expireAccess() {
+        session.expire();
+        closeModules();
+    }
+
+    private static void closeModules() {
         MAIN.removeCallbacks(expire);
         disableFeeds();
         dismiss(pvpWindows);
@@ -82,88 +123,104 @@ final class Modules {
     }
 
     static String summary() {
-        if (!hasFeeds() && !hasPvp()) return "None loaded";
-        List<String> items = new ArrayList<>();
-        if (active != EMPTY) items.add("Feeds v" + session.version(Id.FEEDS));
-        if (hasPvp()) items.add("Auto PvP v" + session.version(Id.PVP));
-        return String.join(" · ", items);
+        if (hasFeeds() && hasPvp()) return "2 installed";
+        if (hasFeeds() || hasPvp()) return "1 installed";
+        if (session.loading() || session.downloading()) return "Checking access…";
+        return session.selected() == 0 ? "Browse modules" : "Waiting for access";
     }
 
-    private static void menu(Activity activity, List<String> labels, List<Runnable> actions) {
-        int ticket = session.generation();
-        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Modules · " + summary())
-            .setNegativeButton("Done", null).create();
+    private static String catalogProblem;
+    static String catalogProblem() { return catalogProblem; }
+    static boolean offered(Id id) {
+        return id == Id.FEEDS ? LOCAL != null && session.version(id) != null
+                              : PVP != null && session.offer() != null;
+    }
+
+    static ModulePanel panel(Activity activity, android.content.Context ui) {
+        return new ModulePanel(activity, ui, session);
+    }
+
+    static void browse(Activity activity) {
+        Pad pad = Control.panelFor(activity);
+        if (pad != null && !activity.isFinishing() && !activity.isDestroyed()) pad.openModules();
+    }
+
+    static void checkCatalog(Activity activity, boolean manual) {
+        readChoices(activity);
+        checkExpiry();
+        if (!SniperAccess.signedIn(activity)) return;
+        // Foreground restoration owns retries for saved selections, including server backoff.
+        if (manual || (session.selected() == 0 && !session.loaded() && catalogProblem == null))
+            load(activity, Request.BROWSE);
+    }
+
+    static void openFromFeeds(Activity activity) {
+        readChoices(activity);
+        checkExpiry();
+        if (!hasFeeds() && !session.loading() && !session.downloading() && SniperAccess.signedIn(activity)) {
+            if (!session.loaded()) { load(activity, Request.FEEDS); return; }
+            if (offered(Id.FEEDS)) { enableFeeds(activity, true); return; }
+        }
+        browse(activity);
+    }
+
+    static void install(Activity activity, Id id) {
+        checkExpiry();
+        if (owner != SniperAccess.identity() || !offered(id) || session.loading() || session.downloading()) return;
+        if (id == Id.FEEDS) enableFeeds(activity, false);
+        else downloadPvp(activity, false);
+    }
+
+    static void confirmRemoval(Activity activity, Id id, String name) {
+        int account = owner;
+        if (!session.wants(id) || account != SniperAccess.identity()) return;
+        String effect = id == Id.FEEDS
+            ? "This removes all feed sources. Nearby and Hot raids will stay available."
+            : "This removes the team analyzer and its downloaded rules.";
+        if (id == Id.FEEDS && ShundoSniper.runningOrPending()) effect += " Shiny Sniper will stop.";
+        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Remove " + name + "?")
+            .setMessage(effect).setNegativeButton("Cancel", null)
+            .setPositiveButton("Remove", (d, i) -> {
+                if (account != SniperAccess.identity() || !session.wants(id)) return;
+                session.choose(id, false);
+                if (id == Id.FEEDS) disableFeeds();
+                else {
+                    session.removePvp();
+                    dismiss(pvpWindows);
+                }
+                save(activity, null);
+            }).create();
         moduleWindows.put(dialog, true);
-        ChoiceList.attach(dialog, labels.toArray(new String[0]), i -> {
-            checkExpiry();
-            if (ticket == session.generation()) actions.get(i).run();
-            else show(activity);
-        });
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
             Theme.applyPanelMinimumWidth(dialog);
-            Theme.chrome(dialog);
-            dialog.getWindow().setBackgroundDrawable(Theme.shape(dialog.getContext(),
-                Theme.surface() | 0xff000000, Theme.border(), Theme.Size.DIALOG_RADIUS_DP));
+            Theme.destructiveChrome(dialog);
         });
         dialog.show();
     }
 
-    static void openFromFeeds(Activity activity) {
-        checkExpiry();
-        if (!session.loaded() && SniperAccess.signedIn(activity)) load(activity, true);
-        else show(activity);
-    }
-
-    static void browse(Activity activity) {
-        checkExpiry();
-        if (!session.loaded() && SniperAccess.signedIn(activity)) load(activity, false);
-        else show(activity);
-    }
-
-    static void show(Activity activity) {
-        if (activity.isFinishing() || activity.isDestroyed()) return;
-        checkExpiry();
-        List<String> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        FeedModule.Menu add = (label, action) -> { labels.add(label); actions.add(action); };
-        boolean signedIn = SniperAccess.signedIn(activity);
-        if (!signedIn) {
-            clear();
-            add.add("Sign in with Discord", () -> SniperAccess.signIn(activity));
-        } else {
-            add.add(session.loading() ? "Checking access…" : !session.loaded() ? "Browse modules" : "Refresh module list",
-                () -> load(activity, false));
-            if (session.loaded()) {
-                if (session.version(Id.FEEDS) != null && LOCAL != null) {
-                    if (active == EMPTY) add.add("Enable feed modules", () -> enableFeeds(activity));
-                    else add.add("Remove feed modules", () -> { disableFeeds(); show(activity); });
-                }
-                if (session.offer() != null && PVP != null) {
-                    if (hasPvp()) {
-                        add.add("Open Auto PvP\nPreview in Automation → Battles", () -> openPvp(activity));
-                        add.add("Remove Auto PvP", () -> {
-                            session.removePvp();
-                            dismiss(pvpWindows);
-                            show(activity);
-                        });
-                    } else {
-                        add.add("Download Auto PvP · v" + session.offer().version
-                            + "\nTeam analyzer only. Available until sign-out, restart or access expiry.",
-                            () -> downloadPvp(activity));
-                    }
-                }
-                add.add("Remove all modules", () -> { clear(); show(activity); });
-            }
-        }
-        menu(activity, labels, actions);
-    }
-
-    private static void downloadPvp(Activity activity) {
+    private static void downloadPvp(Activity activity, boolean automatic) {
         if (session.loading() || session.downloading() || hasPvp() || !SniperAccess.signedIn(activity)) return;
         ModuleCatalog.PvpDownload offer = session.offer();
         if (offer == null) return;
         int ticket = session.beginDownload();
+        AlertDialog progress = automatic ? null : progressDialog(activity, ticket);
+        Thread worker = new Thread(() -> {
+            try {
+                String rules = automatic ? SniperAccess.savedRules(activity) : "";
+                org.json.JSONObject cached = offer.cached(rules);
+                String json = cached != null ? rules : SniperAccess.call(activity, "/v1/modules/pvp", "{}");
+                PvpModule preview = PVP.create(cached != null ? cached : offer.verify(json));
+                MAIN.post(() -> completeDownload(activity, progress, ticket, preview, json, null));
+            } catch (Exception error) {
+                MAIN.post(() -> completeDownload(activity, progress, ticket, null, null, error));
+            }
+        }, "pgrazor-pvp-rules");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static AlertDialog progressDialog(Activity activity, int ticket) {
         AlertDialog progress = Theme.builder(Theme.wrap(activity)).setTitle("Auto PvP")
             .setMessage("Downloading league rules and type matchups…")
             .setNegativeButton("Cancel", (d, i) -> d.cancel()).create();
@@ -177,48 +234,53 @@ final class Modules {
             Theme.card(progress);
         });
         progress.show();
-        Thread worker = new Thread(() -> {
-            try {
-                String json = SniperAccess.call(activity, "/v1/modules/pvp", "{}");
-                PvpModule preview = PVP.create(offer.verify(json));
-                MAIN.post(() -> completeDownload(activity, progress, ticket, preview, null));
-            } catch (Exception error) {
-                MAIN.post(() -> completeDownload(activity, progress, ticket, null, error));
-            }
-        }, "pgrazor-pvp-rules");
-        worker.setDaemon(true);
-        worker.start();
+        return progress;
+    }
+
+    private static void failed(Exception error) {
+        long delay = error instanceof SniperAccess.Status ? ((SniperAccess.Status) error).retryMs : 0;
+        session.failed(SystemClock.elapsedRealtime(), delay);
     }
 
     private static void completeDownload(Activity activity, AlertDialog progress, int ticket,
-                                         PvpModule preview, Exception error) {
-        boolean visible = progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed();
+                                         PvpModule preview, String rules, Exception error) {
+        boolean automatic = progress == null;
+        boolean accepted = automatic || (progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed());
         checkExpiry();
-        if (!SniperAccess.signedIn(activity)) { clear(); return; }
-        boolean accepted = session.finishDownload(ticket, visible ? preview : null, SystemClock.elapsedRealtime());
-        progress.dismiss();
-        if (!accepted || !visible) return;
+        if (owner != SniperAccess.identity() || !SniperAccess.signedIn(activity)) { resetIdentity(); return; }
+        boolean finished = session.finishDownload(ticket, accepted ? preview : null, SystemClock.elapsedRealtime());
+        if (!automatic) progress.dismiss();
+        if (!finished || !accepted) return;
         if (preview != null) {
-            Toast.makeText(activity, "Auto PvP added to Automation → Battles", Toast.LENGTH_LONG).show();
-            AutomationPanel.show(activity);
+            session.choose(Id.PVP, true);
+            save(activity, rules);
+            if (automatic) return;
+            Toast.makeText(activity, "Auto PvP added to Automation", Toast.LENGTH_LONG).show();
         } else {
+            failed(error);
+            if (automatic) return;
             String message = "Auto PvP download failed. Refresh the module list and retry.";
             if (error instanceof SniperAccess.Status && ((SniperAccess.Status) error).code == 429)
                 message = "Too many module requests. Try again later.";
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-            show(activity);
         }
     }
 
-    private static void enableFeeds(Activity activity) {
+    private static void enableFeeds(Activity activity, boolean open) {
         if (active != EMPTY || !SniperAccess.signedIn(activity)) return;
         if (ShundoSniper.runningOrPending()) {
             Toast.makeText(activity, "Stop Shiny Sniper before loading feeds.", Toast.LENGTH_LONG).show();
             return;
         }
+        session.choose(Id.FEEDS, true);
+        save(activity, null);
+        activateFeeds();
+        if (open) FeedChooser.show(activity);
+    }
+
+    private static void activateFeeds() {
         active = LOCAL;
         NearbyFeeds.modulesChanged();
-        FeedChooser.show(activity);
     }
 
     private static String failureMessage(Exception error) {
@@ -230,40 +292,39 @@ final class Modules {
         return "Could not load the module catalog.";
     }
 
-    private static void load(Activity activity, boolean activate) {
+    private static void load(Activity activity, Request request) {
         if (session.loading() || session.downloading()) return;
         if (LOCAL == null && PVP == null) {
             Toast.makeText(activity, "This build has no optional modules.", Toast.LENGTH_LONG).show();
             return;
         }
         int ticket = session.begin();
-        Toast.makeText(activity, "Checking available modules…", Toast.LENGTH_SHORT).show();
+        catalogProblem = null;
+        if (request == Request.FEEDS) Toast.makeText(activity, "Checking access…", Toast.LENGTH_SHORT).show();
         Thread worker = new Thread(() -> {
             try {
                 ModuleCatalog next = ModuleCatalog.parse(
                     SniperAccess.call(activity, "/v1/modules", "{}"), BuildVersion.NAME);
                 MAIN.post(() -> {
-                    if (!SniperAccess.signedIn(activity)) { clear(); return; }
+                    if (owner != SniperAccess.identity() || !SniperAccess.signedIn(activity)) { resetIdentity(); return; }
+                    int previous = session.selected();
                     if (!session.finish(ticket, next, SystemClock.elapsedRealtime())) return;
+                    if (previous != session.selected()) save(activity, null);
                     MAIN.removeCallbacks(expire);
                     MAIN.postDelayed(expire, ModuleCatalog.Session.LIFETIME_MS);
                     if (!next.versions.containsKey(Id.FEEDS)) disableFeeds();
                     if (!hasPvp()) dismiss(pvpWindows);
-                    if (activity.isDestroyed() || activity.isFinishing()) return;
-                    if ((LOCAL == null || !next.versions.containsKey(Id.FEEDS)) && (PVP == null || next.pvp == null))
-                        Toast.makeText(activity, "No compatible modules available.", Toast.LENGTH_LONG).show();
-                    if (activate && next.versions.containsKey(Id.FEEDS) && LOCAL != null && active == EMPTY) enableFeeds(activity);
-                    else show(activity);
+                    if (request != Request.FEEDS || activity.isDestroyed() || activity.isFinishing()) return;
+                    if (offered(Id.FEEDS) && !hasFeeds()) enableFeeds(activity, true);
+                    else browse(activity);
                 });
             } catch (Exception error) {
                 MAIN.post(() -> {
-                    if (!session.finish(ticket, null, SystemClock.elapsedRealtime())
-                            && (!(error instanceof SniperAccess.Denied) || SniperAccess.signedIn(activity))) return;
-                    if (!activity.isDestroyed() && !activity.isFinishing())
-                        Theme.builder(Theme.wrap(activity)).setTitle("Modules")
-                            .setMessage(error instanceof SniperAccess.Denied
-                                ? "Sign in with Discord again." : failureMessage(error))
-                            .setPositiveButton("OK", null).show();
+                    if (session.finish(ticket, null, SystemClock.elapsedRealtime())) {
+                        failed(error);
+                        catalogProblem = failureMessage(error);
+                    } else if (!(error instanceof SniperAccess.Denied) || SniperAccess.signedIn(activity)) return;
+                    if (request == Request.FEEDS) browse(activity);
                 });
             }
         }, "pgrazor-modules");

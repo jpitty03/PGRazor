@@ -5,6 +5,91 @@ import org.json.*;
 public final class ModulesTest {
     static void check(boolean condition) { if (!condition) throw new AssertionError(); }
 
+    private static void persistence(ModuleCatalog catalog, ModuleCatalog feedsOnly) {
+        ModuleCatalog.Session<String> session = new ModuleCatalog.Session<>();
+        long hour = ModuleCatalog.Session.LIFETIME_MS;
+        long renewal = hour - ModuleCatalog.Session.RENEW_EARLY_MS;
+        check(renewal == 55 * 60_000L);
+        check(session.due(0) == ModuleCatalog.Action.NONE);
+        check(session.finish(session.begin(), catalog, 0));
+        check(session.due(renewal) == ModuleCatalog.Action.NONE); // browsing alone opts into nothing
+        session.choose(ModuleCatalog.Id.FEEDS, true);
+        session.choose(ModuleCatalog.Id.PVP, true);
+        int choices = session.selected();
+        session = new ModuleCatalog.Session<>();
+        session.restore(choices);
+        check(!session.loaded() && session.installed() == null && session.offer() == null);
+        check(session.due(0) == ModuleCatalog.Action.CHECK_ACCESS);
+        int auth = session.begin();
+        check(session.due(1) == ModuleCatalog.Action.NONE);
+        check(session.finish(auth, catalog, 10));
+        check(session.due(11) == ModuleCatalog.Action.RESTORE_PVP);
+        int pack = session.beginDownload();
+        check(session.due(12) == ModuleCatalog.Action.NONE);
+        check(session.finishDownload(pack, "restored", 13));
+        check(session.due(10 + renewal - 1) == ModuleCatalog.Action.NONE);
+        check(session.due(10 + renewal) == ModuleCatalog.Action.CHECK_ACCESS);
+        long now = renewal + 11;
+        check(session.finish(session.begin(), catalog, now));
+        check("restored".equals(session.installed()) && !session.expired(10 + hour));
+        check(session.due(now + renewal - 1) == ModuleCatalog.Action.NONE);
+        now += renewal;
+        check(session.finish(session.begin(), null, now));
+        session.failed(now, 0);
+        check(session.due(now + 59_999) == ModuleCatalog.Action.NONE);
+        check(session.due(now + 60_000) == ModuleCatalog.Action.CHECK_ACCESS);
+        session.failed(now + 60_000, 0);
+        check(session.due(now + 179_999) == ModuleCatalog.Action.NONE);
+        check(session.due(now + 180_000) == ModuleCatalog.Action.CHECK_ACCESS);
+        session.failed(now + 180_000, 240_000);
+        check(session.expired(now + 300_000));
+        session.expire();
+        check(!session.loaded() && session.installed() == null && session.selected() == choices);
+        check(session.due(now + 419_999) == ModuleCatalog.Action.NONE);
+        check(session.due(now + 420_000) == ModuleCatalog.Action.CHECK_ACCESS);
+        check(session.finish(session.begin(), catalog, now + 420_000));
+        int cancelled = session.beginDownload();
+        session.choose(ModuleCatalog.Id.PVP, false);
+        session.removePvp();
+        check(!session.finishDownload(cancelled, "cancelled", now + 420_001));
+        check(session.due(now + 420_002) == ModuleCatalog.Action.NONE);
+        check(session.selected() == ModuleCatalog.Id.FEEDS.bit);
+        session.choose(ModuleCatalog.Id.PVP, true);
+        check(session.finish(session.begin(), feedsOnly, now + 420_003));
+        check(!session.wants(ModuleCatalog.Id.PVP) && session.wants(ModuleCatalog.Id.FEEDS));
+        int signedOut = session.begin();
+        session.clear();
+        check(!session.finish(signedOut, catalog, now + 420_004));
+        check(session.selected() == 0 && session.due(Long.MAX_VALUE) == ModuleCatalog.Action.NONE);
+        session.restore(128);
+        check(session.selected() == 0);
+    }
+
+    private static void independentRemoval(ModuleCatalog both) {
+        ModuleCatalog.Session<String> session = new ModuleCatalog.Session<>();
+        check(session.finish(session.begin(), both, 0));
+        session.choose(ModuleCatalog.Id.FEEDS, true);
+        session.choose(ModuleCatalog.Id.PVP, true);
+        check(session.finishDownload(session.beginDownload(), "analyzer", 1));
+
+        // A late refresh must not restore the feed bundle after its trash action.
+        int refresh = session.begin();
+        session.choose(ModuleCatalog.Id.FEEDS, false);
+        check(session.finish(refresh, both, 2));
+        check(session.selected() == ModuleCatalog.Id.PVP.bit);
+        check("analyzer".equals(session.installed()));
+        check(session.version(ModuleCatalog.Id.FEEDS) != null); // still available to enable
+
+        session.choose(ModuleCatalog.Id.FEEDS, true);
+        session.choose(ModuleCatalog.Id.PVP, false);
+        session.removePvp();
+        check(session.installed() == null && session.offer() != null);
+        check(session.selected() == ModuleCatalog.Id.FEEDS.bit);
+        check(session.due(3) == ModuleCatalog.Action.NONE);
+        session.choose(ModuleCatalog.Id.FEEDS, false);
+        check(session.selected() == 0 && session.due(Long.MAX_VALUE) == ModuleCatalog.Action.NONE);
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length >= 1) {
             String reply = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0])), "UTF-8");
@@ -54,6 +139,12 @@ public final class ModulesTest {
             hash.append(String.format("%02x", b & 255));
         item.put("sha256", hash.toString());
         ModuleCatalog ready = ModuleCatalog.parse(root.toString(), "v0.3.35");
+        ModuleCatalog both = ModuleCatalog.parse(new JSONObject().put("api", 1).put("modules",
+            new JSONArray().put(item).put(new JSONObject(item.toString()).put("id", "feeds"))).toString(), "v0.3.35");
+        persistence(both, feeds);
+        independentRemoval(both);
+        check(ready.pvp.cached(null) == null && ready.pvp.cached("") == null);
+        check(ready.pvp.cached(rules) != null && ready.pvp.cached(rules + " ") == null);
         check(session.finish(session.begin(), ready, 300));
         check(session.offer().verify(rules).getString("id").equals("pvp"));
         try {

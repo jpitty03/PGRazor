@@ -13,13 +13,13 @@ final class FeedChooser {
         FeedModule.Menu menu = (label, open) -> { items.add(label); actions.add(open); };
         menu.add("Nearby\nPokémon, raids and places from the game and active feeds", () -> NearbyDialog.show(activity));
         menu.add("Hot raids\nBusy raids worldwide and community reports", () -> HotRaidsDialog.show(activity));
-        if (Modules.available()) menu.add((Modules.hasFeeds() ? "Manage Modules" : "Load Feed Modules")
-            + "\n" + Modules.summary(), () -> Modules.openFromFeeds(activity));
         FeedModule module = Modules.feeds();
         module.menu(activity, (label, open) -> menu.add(label, () -> {
             if (Modules.feeds() == module) open.run();
-            else Modules.show(activity);
+            else Modules.browse(activity);
         }));
+        if (Modules.available()) menu.add(Modules.hasFeeds() ? "Manage modules" : "Load feed modules",
+            () -> Modules.openFromFeeds(activity));
         AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create();
         android.widget.ScrollView scroll = ChoiceList.attachScrollable(choose, items.toArray(new String[0]),
