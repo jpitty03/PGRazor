@@ -24,6 +24,7 @@ public final class AutoRocketPreferences {
     public int maxBattles = MAX_BATTLES_DEFAULT;
     /** Walk to each stop (the default) instead of teleporting. */
     public boolean walk = true;
+    public boolean skipTargetSpins = false;
     /** Only battle within this many kilometres of where the session started; 0 is no limit. */
     public int maxDistanceKm = 2;
     /** Hand each caught shadow Pokémon to the transfer rules; false keeps every catch. */
@@ -70,6 +71,7 @@ public final class AutoRocketPreferences {
         c.targets = targets;
         c.maxBattles = maxBattles;
         c.walk = walk;
+        c.skipTargetSpins = skipTargetSpins;
         c.maxDistanceKm = maxDistanceKm;
         c.useTransferRules = useTransferRules;
         c.gruntTypes = gruntTypes;
@@ -103,6 +105,7 @@ public final class AutoRocketPreferences {
         targets = number(p, "Targets", TARGETS_GRUNTS, TARGETS_GRUNTS, TARGETS_GRUNTS_AND_LEADERS);
         maxBattles = number(p, "MaxBattles", MAX_BATTLES_DEFAULT, MAX_BATTLES_MIN, MAX_BATTLES_MAX);
         walk = flag(p, "Walk", true);
+        skipTargetSpins = flag(p, "SkipTargetSpins", false);
         maxDistanceKm = number(p, "MaxDistanceKm", 2, 0, 10);
         if (!validDistance(maxDistanceKm)) maxDistanceKm = 2;
         useTransferRules = flag(p, "TransferRules", false);
@@ -116,6 +119,7 @@ public final class AutoRocketPreferences {
         p.setProperty("autoRocketTargets", String.valueOf(targets));
         p.setProperty("autoRocketMaxBattles", String.valueOf(maxBattles));
         p.setProperty("autoRocketWalk", String.valueOf(walk));
+        p.setProperty("autoRocketSkipTargetSpins", String.valueOf(skipTargetSpins));
         p.setProperty("autoRocketMaxDistanceKm", String.valueOf(maxDistanceKm));
         p.setProperty("autoRocketTransferRules", String.valueOf(useTransferRules));
         p.setProperty("autoRocketGruntTypes", String.valueOf(gruntTypes));

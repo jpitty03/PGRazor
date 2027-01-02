@@ -242,7 +242,7 @@ FakeObj *g_current_play_ptr = nullptr;
 int g_request_nearby_invokes = 0;
 int g_start_route_invokes = 0;
 int g_confirm_complete_invokes = 0;
-int g_pause_route_invokes = 0;
+int g_pause_route_invokes = 0, g_resume_route_invokes = 0;
 int g_ctor_invokes = 0;
 int g_dismiss_gui_invokes = 0;
 void *g_last_dismissed_gui = nullptr;
@@ -522,6 +522,10 @@ void *fake_runtime_invoke(const void *method_raw, void *obj, void **args, void *
       call_reward_init(&g_reward_gui, &g_gui_arg, nullptr);
     }
     return nullptr;
+  }
+  if (m->name == "ResumeRoute") {
+    ++g_resume_route_invokes;
+    return &g_promise_dummy;
   }
   if (m->name == "PauseRoute") {
     ++g_pause_route_invokes;
@@ -1067,6 +1071,22 @@ int main(int argc, char **argv) {
     assert(dis_ev && dis_ev->json == "{\"screen\":\"Niantic.Holoholo.Routes.RouteCompletionGuiController\"}");
     assert(g_dismiss_gui_invokes == 1 && g_last_dismissed_gui == &g_reward_gui);
   }
+
+  // A reversed, in-range Route that paused during the encounter can resume exactly once.
+  g_is_paused = true; g_in_range_resume = true;
+  set_obj_u8(&g_play_obj, 0x3d, 1);
+  set_obj_u8(&g_play_obj, 0x70, 1);
+  check_opt(1, "{\"seq\":7,\"action\":\"resume\",\"id\":\"route-alpha\",\"reversed\":true}", PGR_RH_OPT_ACCEPTED, "", 7, 5);
+  assert(host->tick(self_tid()) == PGR_RH_OK);
+  {
+    auto evs = drain_all(host);
+    const Popped *act_ev = find_ev(evs, PGR_RH_EV_ACTION);
+    assert(act_ev && act_ev->json == "{\"seq\":7,\"action\":\"resume\",\"status\":\"submitted\"}");
+    assert(g_resume_route_invokes == 1 && g_pause_route_invokes == 1);
+  }
+  g_is_paused = false;
+  set_obj_u8(&g_play_obj, 0x3d, 0);
+  set_obj_u8(&g_play_obj, 0x70, 0);
 
   // --- Phase 8: real Dobby tracking hooks (Feature 50) -------------------------------
   assert(fixture_location() == 0); // outside CheckTrackingErrorStatus -> base value 0

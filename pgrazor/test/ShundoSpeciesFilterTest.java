@@ -32,6 +32,13 @@ public final class ShundoSpeciesFilterTest {
     }
 
     public static void main(String[] args) {
+        ShundoSpeciesFilter targets = new ShundoSpeciesFilter(5);
+        check(targets.hasTarget(false, 570), "all species still searches");
+        targets.chosen.addAll(set(415, 570));
+        targets.excluded.add(415);
+        check(!targets.hasTarget(false, 570) && targets.hasTarget(true, 570), "only Zorua left");
+        targets.excluded.add(570);
+        check(!targets.hasTarget(true, 570), "no polling with every target excluded");
         ShundoSpeciesFilter f = new ShundoSpeciesFilter(500);
         check(f.wants(1) && f.wants(0) && !f.nothingLeft() && f.searchIds().isEmpty(), "no lists: every species");
 

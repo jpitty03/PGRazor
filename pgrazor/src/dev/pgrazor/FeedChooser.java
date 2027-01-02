@@ -8,23 +8,24 @@ final class FeedChooser {
     private FeedChooser() {}
 
     static void show(Activity activity) {
-        String[] labels = {"Nearby\nPokémon, raids and places from the game and supported feeds; optional overlay",
-                           "LivePokeMap\nNearby Pokémon, stops, gyms, raids and power spots",
-                           "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
-                           "iPlateau\nWorld map and Hundo Monitor · sign in with Discord",
-                           "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
-                           "PogoMap.fr\nPokémon in France, with IVs; sign in to list them and add them to Nearby"};
+        java.util.List<String> items = new java.util.ArrayList<>();
+        java.util.List<Runnable> actions = new java.util.ArrayList<>();
+        FeedModule.Menu menu = (label, open) -> { items.add(label); actions.add(open); };
+        menu.add("Nearby\nPokémon, raids and places from the game and active feeds", () -> NearbyDialog.show(activity));
+        menu.add("Hot raids\nBusy raids worldwide and community reports", () -> HotRaidsDialog.show(activity));
+        FeedModule module = Modules.feeds();
+        module.menu(activity, (label, open) -> menu.add(label, () -> {
+            if (Modules.feeds() == module) open.run();
+            else Modules.browse(activity);
+        }));
+        if (Modules.available()) menu.add(Modules.hasFeeds() ? "Manage modules" : "Load feed modules",
+            () -> Modules.openFromFeeds(activity));
         AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create();
-        android.widget.ScrollView scroll = ChoiceList.attachScrollable(choose, labels, which -> {
-                if (which == 0) NearbyDialog.show(activity);
-                else if (which == 1) LiveFeedDialog.show(activity);
-                else if (which == 2) PogoFeedDialog.show(activity);
-                else if (which == 3) IPlateauDialog.show(activity);
-                else if (which == 4) HotRaidsDialog.show(activity);
-                else LiveFeedDialog.show(activity, PogoMapClient.NAME, new PogoMapFeed(NearbyFeeds.get(activity).pogoMap));
-            });
+        android.widget.ScrollView scroll = ChoiceList.attachScrollable(choose, items.toArray(new String[0]),
+            which -> actions.get(which).run());
         DialogNavigation.bind(activity, choose, DialogNavigation.Page.FEEDS, scroll, null);
+        Modules.trackFeedWindow(choose);
         // The full dialog styling, not just the button colours: it is what gives the window its
         // rounded surface. Without it the chooser opened on the platform's grey dialog background,
         // alone among the map dialogs, which all sit on the app surface.

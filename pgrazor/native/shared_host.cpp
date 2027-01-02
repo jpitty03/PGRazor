@@ -100,7 +100,7 @@ bool scheduler_current(){return !pulse_generation||table<PgrUnitySchedulerApi>(p
 bool transport_current(){if(!(cfg.transport_flags&1))return true;PgrRuntimeTransportSample s{};return transport->sample(&s)==0&&s.snapshot_fresh&&!s.fault&&s.snapshot_seq==transport_sequence&&s.generation==transport_generation;}
 bool refresh_transport_current();
 bool current(uint64_t epoch){if(!owned()||!scheduler_current()||!refresh_transport_current())return false;const auto g=gate();return g.remaining&&g.epoch==epoch;}
-const char *keep_reason(int code){static const char *reasons[]={"none","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-native-input","native-transfer-blocked","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax","protected-raid","protected-research","unverified-form"};return code>=0&&code<27?reasons[code]:"native-transfer-blocked";}
+const char *keep_reason(int code){static const char *reasons[]={"none","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-native-input","native-transfer-blocked","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax","protected-raid","protected-research","unverified-form","protected-max-battle","protected-hatched","protected-gbl","protected-meltan"};return code>=0&&code<31?reasons[code]:"native-transfer-blocked";}
 bool publish(uint32_t opcode,const char *text=nullptr,int boolean=-1){PgrRuntimeTransportString s{text,text?uint32_t(std::strlen(text)):0};const int64_t value=boolean;const int rc=transport->emit(opcode,boolean<0?nullptr:&value,boolean<0?0:1,text?&s:nullptr,text?1:0);if(rc!=0&&rc!=PGR_TRANSPORT_STOPPED){failed=true;stopping=true;return false;}return true;}
 void transport_event(uint32_t kind,uint64_t slot,int status,uint32_t flags,int before,int after,int reason){
  const char *name="native-shared-event",*why="";
@@ -269,7 +269,7 @@ bool install_max_fact(void *display){
 // Keep raid Pokemon: the Pokemon's originDetail_ field and, in its class, the oneof-case field whose enum has
 // a RaidDetail literal (that field's own name is obfuscated). Any miss leaves the raid fact unset, so a
 // transfer with that protection on is kept (unknown).
-bool g_research_fact=false,g_max_battle_fact=false;
+bool g_research_fact=false,g_max_battle_fact=false,g_gbl_fact=false;
 bool install_raid_fact(void *pokemon){
  if(!pokemon||!exports.class_get_field_from_name||!exports.field_get_type||!exports.class_from_type||!exports.class_is_enum||
     !exports.field_get_flags||!extra.field_static_get_value||!extra.class_get_fields)return false;
@@ -302,6 +302,9 @@ bool install_raid_fact(void *pokemon){
  // message carries caught_in_wild, so it is not specific to battles. A miss leaves it unknown.
  const int32_t max_battle=literal_value(found_enum,"BreadBattleDetail");
  if(max_battle>0&&max_battle!=raid&&max_battle!=research){pgr_transfer_facts_set_max_battle(origin,found,max_battle);g_max_battle_fact=true;}
+ // Keep GBL reward Pokemon: the same oneof's VsSeekerDetail case. A miss leaves it unknown.
+ const int32_t gbl=literal_value(found_enum,"VsSeekerDetail");
+ if(gbl>0&&gbl!=raid&&gbl!=research&&gbl!=max_battle){pgr_transfer_facts_set_gbl(origin,found,gbl);g_gbl_fact=true;}
  return true;
 }
 // Keep costume for costume forms: the display's Form field (form_costume.cpp answers per form).
@@ -337,7 +340,7 @@ int install_leaves(){
     // Which optional transfer facts are known; a protection whose fact is missing keeps every catch.
     const bool shadow=install_shadow_fact(k(OC_DISPLAY)),max=install_max_fact(k(OC_DISPLAY)),raid=install_raid_fact(k(OC_PK));
     const bool form_costume=install_form_costume_fact(k(OC_DISPLAY));
-    char json[176];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s,\"research\":%s,\"maxBattle\":%s,\"formCostume\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false",g_research_fact?"true":"false",g_max_battle_fact?"true":"false",form_costume?"true":"false");
+    char json[208];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s,\"research\":%s,\"maxBattle\":%s,\"gbl\":%s,\"formCostume\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false",g_research_fact?"true":"false",g_max_battle_fact?"true":"false",g_gbl_fact?"true":"false",form_costume?"true":"false");
     PgrRuntimeTransportString strings[]={{"quick-close",11},{json,uint32_t(n>0?n:0)}};
     if(n>0&&size_t(n)<sizeof(json))transport->emit(19,nullptr,0,strings,2);
    }

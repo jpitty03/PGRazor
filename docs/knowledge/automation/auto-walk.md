@@ -2,11 +2,13 @@
 
 ## What does Auto-walk do?
 
-Auto-walk moves your avatar for you, either around nearby PokéStops and Gyms, nearest first, or along a GPX route you import or save. Open the Auto-walk window, choose how many stops to visit or pick a route, then press Start. It uses your current walking speed, so if speed is zero it pauses until you resume with the walking icon.
+Auto-walk moves your avatar between nearby PokéStops and Gyms or along a GPX route you import or save. Open Auto-walk, choose how many stops to visit or pick a route, then press Start. You can change speed mid-route with the walking icon or the slider and number field in **Settings → Location & Map → Walking speed**.
 
 ## How do the nearby options work?
 
-In nearby mode you set how many stops to visit or leave the field blank for all loaded locations. Loop route repeats the circuit, Lured stops first visits lured stops earlier, and Skip spun stops picks each next stop on arrival so already spun stops are left out. Nearby stops come from what the game has loaded, so move around in game if none appear yet.
+Choose a stop count or leave it blank for all loaded locations. A one-way walk visits the nearest stop next. **Loop route** plans the whole lap, including the return to the first stop, to reduce crossings and backtracking. The shape depends on where the stops are. **Lured stops first** gives lured stops priority in either mode.
+
+**Skip spun stops** checks for cooldowns on arrival. If every available stop is on cooldown, Auto-walk can head to an unvisited stop to load more of the map. Leave the count blank for an unlimited one-way walk. For a loop, enter at least two stops per lap. Auto-walk adjusts the first lap when the next stop becomes unavailable or a lure takes priority, then repeats the stops it actually visited.
 
 ## How do I use a GPX route?
 

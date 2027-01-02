@@ -56,9 +56,8 @@ final class NearbyFeeds {
     private final ExecutorService worker = Executors.newFixedThreadPool(2, task -> {
         Thread t = new Thread(task, "pgrazor-nearby"); t.setDaemon(true); return t;
     });
-    private final Feed[] feeds;
-    /** The one pogomap.fr client, shared with its sign-in dialog so signing out there stops the feed here. */
-    final PogoMapClient pogoMap;
+    private final List<Feed> feeds = new ArrayList<>();
+    private FeedModule registered;
     private final LiveFeedIcons pokemonIcons;
     private final LruCache<String, Bitmap> placeIcons = new LruCache<>(24);
     /** Pokémon sprites cropped to what is drawn (the bundled art has wide transparent margins), by species. */
@@ -72,23 +71,27 @@ final class NearbyFeeds {
 
     private final class Feed {
         final NearbyProvider provider;
-        long nextAt;
-        int failures;
-        boolean active, refused, inFlight;
+        final NearbyController.Poll poll;
+        volatile boolean active;
+        boolean refused, inFlight;
         String error;
-        Feed(NearbyProvider provider) { this.provider = provider; }
+        Feed(NearbyProvider provider, int layers) {
+            this.provider = provider;
+            poll = new NearbyController.Poll(layers);
+        }
         void stop() {
-            if (active) { try { provider.cancel(); } catch (RuntimeException ignored) {} }
-            active = false; nextAt = 0; failures = 0; refused = false; error = null;
+            if (!active) return;
+            active = false;
+            if (inFlight) { try { provider.cancel(); } catch (RuntimeException ignored) {} }
+            refused = false; error = null;
             Control.nearby.clearProvider(provider.name());
+            viewAt = 0;
         }
     }
 
     private NearbyFeeds(Context app) {
         this.app = app;
-        // Every feed is always used (no per-feed switches).
-        pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
-        feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)), new Feed(pogoMap) };
+        feeds.add(new Feed(new SharedFeed(), NearbyItem.SHOW_POKEMON));
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
             try (InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
@@ -101,6 +104,20 @@ final class NearbyFeeds {
     }
 
     // ------------------------------------------------------------------ settings (per account)
+
+
+    void syncModules() {
+        FeedModule current = Modules.feeds();
+        if (registered == current) return;
+        while (feeds.size() > 1) feeds.remove(feeds.size() - 1).stop();
+        current.nearby(app, (provider, layers) -> feeds.add(new Feed(provider, layers)));
+        registered = current;
+        viewAt = 0;
+    }
+
+    static void modulesChanged() {
+        if (instance != null) instance.syncModules();
+    }
 
     private SharedPreferences prefs() { return AccountProfiles.preferences(app, PREFS); }
     private int readInt(String key, int fallback) {
@@ -137,15 +154,17 @@ final class NearbyFeeds {
 
     /** Renews the leases and starts due feed requests. Main thread; cheap when called more than once a second. */
     void tick() {
+        syncModules();
         long now = SystemClock.elapsedRealtime();
         if (lastTickAt != 0 && now - lastTickAt < 900) return;
         lastTickAt = now;
         Control.nearby.touch();
         Control.leaseMapPoi();
-        boolean moved = Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude);
+        if (Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude)) viewAt = 0;
+        int layers = show();
         for (Feed f : feeds) {
+            if (!f.poll.needed(layers)) { f.stop(); continue; }
             f.active = true;
-            if (moved) { if (f.failures == 0) f.nextAt = 0; f.error = null; }
             maybeFetch(f, now);
         }
     }
@@ -161,34 +180,45 @@ final class NearbyFeeds {
     private void maybeFetch(Feed f, long now) {
         NearbyProvider p = f.provider;
         if (f.inFlight) return;
-        // Signed out (LivePokeMap clears its sign-in on a 401): wait without asking; a new sign-in starts afresh.
-        if (!p.ready()) { f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return; }
-        if (f.refused || (f.nextAt != 0 && now < f.nextAt)) return;
+        // Signed out: wait without asking; a new sign-in starts afresh.
+        if (!p.ready()) {
+            Control.nearby.clearProvider(p.name());
+            f.error = null; f.refused = false; return;
+        }
+        if (f.refused || !f.poll.due(now)) return;
         List<NearbyData.NativeRow> natives = Control.nearby.nativeRows();
         // A fixture answer is made from the loaded rows, so it waits for them; a networked feed does not.
         if (!p.networked() && natives.isEmpty()) return;
         double lat = Control.engine.latitude, lon = Control.engine.longitude;
         if (!NearbyData.validPosition(lat, lon)) return;
-        f.inFlight = true; f.nextAt = now + NearbyController.FETCH_INTERVAL_MS;
+        f.inFlight = true;
         final long token = Control.nearby.beginFetch();
         worker.execute(() -> {
+            // The two worker threads may both have been busy when this request was queued.
+            if (!f.active || !Control.nearby.isOpen() || token != Control.nearby.beginFetch() || !p.ready()) {
+                main.post(() -> f.inFlight = false);
+                return;
+            }
+            final long started = SystemClock.elapsedRealtime();
             NearbyData.ProviderSnapshot answer = null; String error = null; long retryAfter = 0; boolean refusal = false;
             try { answer = p.fetch(token, lat, lon, NearbyController.RADIUS_KM, p.networked() ? null : natives,
-                System.currentTimeMillis(), SystemClock.elapsedRealtime()); }
+                System.currentTimeMillis(), started); }
             catch (NearbyProvider.Failure e) { error = e.getMessage(); retryAfter = e.retryAfterMs; refusal = e.refused(); }
             catch (Exception e) { error = "unavailable"; }
             final NearbyData.ProviderSnapshot done = answer; final String failed = error;
             final long wait = retryAfter; final boolean stop = refusal;
             main.post(() -> {
                 f.inFlight = false;
-                if (!f.active) return;  // switched off meanwhile
+                f.poll.sent(SystemClock.elapsedRealtime(), p.refreshMs());
+                if (done != null) f.poll.success();
+                else if (failed != null && !"Cancelled".equals(failed) && !stop)
+                    f.poll.failed(SystemClock.elapsedRealtime(), wait);
+                if (!f.active || !p.ready() || token != Control.nearby.beginFetch()) return;
                 if (done != null) {
-                    f.failures = 0;
                     if (Control.nearby.acceptProvider(done)) { f.error = null; viewAt = 0; }
                 } else if (failed != null && !"Cancelled".equals(failed)) {
                     f.error = failed;
                     if (stop) f.refused = true;  // not retried until the feed is switched off and on again
-                    else f.nextAt = SystemClock.elapsedRealtime() + NearbyController.retryDelayMs(++f.failures, wait);
                 }
             });
         });
@@ -248,7 +278,9 @@ final class NearbyFeeds {
     /** One line per feed: its age, or why it has nothing. */
     String feedStatus(NearbyController.View v) {
         StringBuilder sb = new StringBuilder();
+        int layers = show();
         for (Feed f : feeds) {
+            if (!f.poll.needed(layers)) continue;
             String name = f.provider.name();
             if (sb.length() > 0) sb.append(" · ");
             sb.append(name).append(": ");
@@ -477,24 +509,30 @@ final class NearbyFeeds {
         return String.format(Locale.US, "%d:%02d", total / 60, total % 60);
     }
 
-    // ------------------------------------------------------------------ LivePokeMap
-
-    /** LivePokeMap's viewport, with the user's own LivePokeMap sign-in. Skipped (no request) while signed out. */
-    private static final class LivePokeMapFeed implements NearbyProvider {
-        private final LiveFeedClient client;
-        LivePokeMapFeed(Context app) { client = new LiveFeedClient(new LiveFeedSession(app)); }
-        public String name() { return NearbyLivePokeMap.NAME; }
+    private final class SharedFeed implements NearbyProvider {
+        public String name() { return SharedEncounters.NAME; }
+        public long refreshMs() { return SniperAccess.encounterWaitMs(); }
         public boolean networked() { return true; }
-        public NearbyData.Capabilities capabilities() { return new NearbyData.Capabilities(false, false); }
-        public boolean ready() { return client.signedIn(); }
-        public String notReadyReason() { return "sign in under Feeds > LivePokeMap"; }
-        public void cancel() { client.cancel(); }
+        public NearbyData.Capabilities capabilities() { return SharedEncounters.CAPABILITIES; }
+        public boolean ready() { return SniperAccess.signedIn(app) && LiveShare.ready(); }
+        public String notReadyReason() {
+            return SniperAccess.signedIn(app) ? LiveShare.unavailable() : "sign in with Discord in Settings";
+        }
+        public void cancel() {} // The Nearby session discards a late response.
         public NearbyData.ProviderSnapshot fetch(long generation, double lat, double lon, double radiusKm,
-                                                 List<NearbyData.NativeRow> natives, long nowUnixMs, long nowMonotonicMs) throws Exception {
-            LiveFeedData.Snapshot snap;
-            try { snap = client.fetch(lat, lon, Math.max(1, radiusKm), 0); }
-            catch (LiveFeedClient.FeedException e) { throw new NearbyProvider.Failure(e.getMessage(), e.status, e.retryAfterMs); }
-            return NearbyLivePokeMap.convert(snap, generation, nowMonotonicMs, lat, lon, radiusKm);
+                List<NearbyData.NativeRow> natives, long nowUnixMs, long nowMonotonicMs) throws Exception {
+            String body = SharedEncounters.request(java.util.Collections.emptyList(), 0, lat, lon, radiusKm);
+            try {
+                FeedReads.Reply reply = SniperAccess.readEncounters(app, body);
+                long age = Math.max(0, FeedCooldown.now() - reply.received);
+                return SharedEncounters.nearby(reply.text, nowUnixMs, generation, nowMonotonicMs - age, lat, lon, radiusKm);
+            } catch (SniperAccess.Denied e) {
+                throw new Failure("sign in with Discord in Settings", 401, 0);
+            } catch (SniperAccess.Status e) {
+                if (e.shareFirst) LiveShare.requestReport();
+                throw new Failure(e.shareFirst ? "waiting for Live map sharing" : "unavailable", e.code, e.retryMs);
+            }
         }
     }
+
 }

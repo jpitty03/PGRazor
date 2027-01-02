@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.function.IntConsumer;
 
 /**
  * "EZ Button Dailies": the daily tasks with a check box each and the last result under it, and one
@@ -31,8 +32,8 @@ public final class EzDailiesDialog {
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while.",
-        "Battles a Team Leader once for the daily training reward. Fast mode claims it in the background without opening the battle screen.",
-        "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
+        "Train against a Team Leader. Fast mode runs in the background. Extra battles do not increase the daily reward limit.",
+        "Finishes the last Route even if the incense ends first. Follows your heading while looking for a Route or when Routes are off.",
     };
 
     public static void show(Activity activity) {
@@ -51,7 +52,9 @@ public final class EzDailiesDialog {
         int saved = EzDailies.steps();
         CheckBox cycle = new CheckBox(ui), buddyBattle = new CheckBox(ui), leaderFast = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
         Button pass = new Button(ui);
+        Button battles = new Button(ui);
         Button heading = IncenseHeadingPicker.button(activity, ui);
+        CheckBox routes = IncenseHeadingPicker.routes(ui, heading);
         CheckBox maxMegas = new CheckBox(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
@@ -76,9 +79,22 @@ public final class EzDailiesDialog {
             if (step == EzDailies.Step.LEADER) {
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 indent.leftMargin = Theme.dp(ui, 32);
+                battles.setAllCaps(false);
+                battles.setText(battlesLabel());
+                battles.setOnClickListener(v -> editNumber(activity, "Battles per run",
+                    "Choose 1–" + EzDailies.MAX_LEADER_BATTLES + " Team Leader battles per account. Buddy heart battles are separate.",
+                    EzDailies.leaderBattles(), 1, EzDailies.MAX_LEADER_BATTLES, n -> {
+                        EzDailies.setLeaderBattles(n);
+                        battles.setText(battlesLabel());
+                    }));
+                body.addView(battles, new LinearLayout.LayoutParams(indent));
                 leaderFast.setText("Fast background training"); leaderFast.setChecked(EzDailies.leaderFast());
                 leaderFast.setOnCheckedChangeListener((b, on) -> EzDailies.setLeaderFast(on));
-                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(leaderFast, on && !EzDailies.running()));
+                box.setOnCheckedChangeListener((b, on) -> {
+                    boolean editable = on && !EzDailies.running() && !MultiAccount.running();
+                    SettingsUi.enabled(battles, editable);
+                    SettingsUi.enabled(leaderFast, editable);
+                });
                 body.addView(leaderFast, indent);
             }
             if (step == EzDailies.Step.MEGA) {
@@ -95,15 +111,21 @@ public final class EzDailiesDialog {
                 indent.leftMargin = Theme.dp(ui, 32);
                 pass.setAllCaps(false);
                 pass.setText(passLabel());
-                pass.setOnClickListener(v -> editPassDistance(activity, pass));
+                pass.setOnClickListener(v -> editNumber(activity, "Max walk for free pass",
+                    "If the nearest raid is out of range, walk to its gym and try once more. Dailies continue from there. Enter 1–5,000 metres or 0 to stay put.",
+                    EzDailies.passMeters(), 0, EzDailies.MAX_PASS_METERS, n -> {
+                        EzDailies.setPassMeters(n);
+                        pass.setText(passLabel());
+                    }));
                 box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(pass, on && !EzDailies.running()));
                 body.addView(pass, indent);
             }
             if (step == EzDailies.Step.INCENSE) {
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 indent.leftMargin = Theme.dp(ui, 32);
+                body.addView(routes, new LinearLayout.LayoutParams(indent));
                 body.addView(heading, new LinearLayout.LayoutParams(indent));
-                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(heading, on && !EzDailies.running()));
+                box.setOnCheckedChangeListener((b, on) -> IncenseHeadingPicker.refresh(routes, heading, on && !EzDailies.running() && !MultiAccount.running()));
                 // Off: pause for a manual catch, then resume the remaining walk.
                 bird.setText("Auto-catch Galarian birds with Auto Throw"); bird.setChecked(Control.incenseBirdAuto());
                 bird.setOnCheckedChangeListener((b, on) -> Control.setIncenseBirdAuto(on));
@@ -132,8 +154,11 @@ public final class EzDailiesDialog {
             }
             SettingsUi.enabled(buddyBattle, !busy && boxes[EzDailies.Step.BUDDY.ordinal()].isChecked());
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
-            SettingsUi.enabled(leaderFast, !busy && boxes[EzDailies.Step.LEADER.ordinal()].isChecked());
-            IncenseHeadingPicker.refresh(heading, !busy && boxes[EzDailies.Step.INCENSE.ordinal()].isChecked());
+            boolean training = !busy && boxes[EzDailies.Step.LEADER.ordinal()].isChecked();
+            battles.setText(battlesLabel());
+            SettingsUi.enabled(battles, training);
+            SettingsUi.enabled(leaderFast, training);
+            IncenseHeadingPicker.refresh(routes, heading, !busy && boxes[EzDailies.Step.INCENSE.ordinal()].isChecked());
             SettingsUi.enabled(bird, !busy);
             SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());
@@ -204,26 +229,28 @@ public final class EzDailiesDialog {
         return "Max walk for free pass: " + (meters == 0 ? "Off" : meters + " m");
     }
 
-    private static void editPassDistance(Activity activity, Button row) {
+    private static String battlesLabel() {
+        return "Battles per run: " + EzDailies.displayedLeaderBattles();
+    }
+
+    private static void editNumber(Activity activity, String title, String message, int current, int min, int max, IntConsumer save) {
         Context ui = Theme.wrap(activity);
         EditText edit = new EditText(ui);
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        edit.setHint("Distance in metres");
-        edit.setText(Integer.toString(EzDailies.passMeters()));
+        edit.setHint(min + "–" + max);
+        edit.setText(Integer.toString(current));
         edit.selectAll();
-        AlertDialog dialog = Theme.builder(ui).setTitle("Max walk for free pass")
-            .setMessage("If the nearest raid is out of range, walk to its gym and try once more. Dailies continue from there. Enter 1–5,000 metres or 0 to stay put.")
+        AlertDialog dialog = Theme.builder(ui).setTitle(title).setMessage(message)
             .setView(edit).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
             Theme.style(edit); Theme.chrome(dialog); Theme.card(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
-                    EzDailies.setPassMeters(Integer.parseInt(edit.getText().toString().trim()));
-                    row.setText(passLabel());
+                    save.accept(Integer.parseInt(edit.getText().toString().trim()));
                     dialog.dismiss();
                 } catch (IllegalArgumentException invalid) {
-                    edit.setError("Enter 0 to " + EzDailies.MAX_PASS_METERS + " metres");
+                    edit.setError("Enter a whole number from " + min + " to " + max);
                 }
             });
         });

@@ -1,3 +1,4 @@
+#include "auto_rocket.h"
 #include "vgp_controller.h"
 #include "pulse_perf.h"
 
@@ -11,8 +12,9 @@
 #include "vgp_marker.h"
 #include "items.h"
 #include "runtime_transport.h"
-#include "smart_catch.h"
+#include "smart_catch_config.h"
 #include "smart_catch_binding.h"
+#include "shundo.h"
 
 #include <atomic>
 #include <cstring>
@@ -241,9 +243,7 @@ void spinTraceEvent(uint64_t now) {
 
 std::string smartConfig(){
   const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
-  char text[4096];uint32_t size=0;
-  if(!t||t->get_string(7,text,sizeof(text),&size)!=0||size>=sizeof(text))return {};
-  return std::string(text,size);
+  std::string text;pgr_smart_config_text(t,text);return text;
 }
 int smartSpeed(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled?options.speed:0;}
 bool smartEnabled(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled!=0;}
@@ -943,7 +943,8 @@ void tickSpinPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uin
 // catchFree / spinFree: that lane has no request in flight (the catch lane is also held by a transfer).
 // Returns true when the scan reached the lane choice with only the spin lane in it (the catch side's status
 // line is then left as it was unless a spin starts).
-bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t now, bool stale, bool catchFree, bool spinFree) {
+bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t now, bool stale, bool catchFree, bool spinFree,
+              const ShundoReservation &sniper) {
   const uint64_t owner = in->owner;
   const bool allowed = in->mask && remaining(in->lease_ms) > 0;
 
@@ -1212,6 +1213,17 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         rootFree(cand);
         continue;
       }
+      if (!isCatch && cres.key_len > 1 && cres.key_len < PGR_VC_KEY_CAPACITY &&
+          pgr_rocket_spin::reserved(std::string_view(cres.key + 1, cres.key_len - 1))) {
+        rootFree(fort);
+        rootFree(cand);
+        continue;
+      }
+      // Leave the walking destination out of both catch modes before the seen policy claims it.
+      if (isCatch && sniper.matches(cres.key, cres.key_len, sniper.dex ? rootGet(cand) : nullptr)) {
+        rootFree(cand);
+        continue;
+      }
       const int seen = POL->seen(owner, cres.key, cres.key_len);
       if (seen < 0) { if (fort) rootFree(fort); rootFree(cand); cleanup(); pauseError(o, seen); return false; }
       if (seen == PGR_VP_YES) {
@@ -1410,8 +1422,16 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
   }
 
   const bool stale = in->generation != generationCounter.load();
+  const auto sniper = !stale && (in->mask & 1) && in->lease_ms ? pgr_shundo_reservation() : ShundoReservation{};
   const int policyRc = POL->update(in->epoch, in->owner);
   if (policyRc < 0) { pauseError(out, policyRc); finalize(out); return PGR_VGC_OK; }
+  // Sniper's spawn can linger on the map after the catch. Apply the same short
+  // exclusion as an Autopilot encounter, only once Sniper commits to the throw.
+  if (sniper.throwing && sniper.key[0]) {
+    const auto len = static_cast<uint32_t>(std::strlen(sniper.key));
+    if (POL->seen(in->owner, sniper.key, len) == PGR_VP_OK)
+      POL->touch(in->owner, sniper.key, len, 30000);
+  }
 
   // Age-out the manual exclusion while the map is visible.
   {
@@ -1438,6 +1458,19 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
       const uint32_t idx = (laneCursor + k) % kCatchLanes;
       Pending &l = catchLanes[idx];
       if (!l.active) continue;
+      // A walk can start after Autopilot queued an encounter. Give that spawn back before
+      // feeding or throwing. Already issued berries and balls still have their results polled.
+      if (l.phase == PGR_VGC_PH_ENCOUNTER || l.phase == PGR_VGC_PH_SMART_WAIT) {
+        if (sniper.matches(l.key, l.key_len, sniper.dex ? rootGet(l.target) : nullptr)) {
+          dropLane(l, out);
+          continue;
+        }
+        if (sniper.throwing) {
+          l.deadline = now + 20000;
+          catchPolled = true;
+          continue;
+        }
+      }
       catchPolled = true;
       if ((xferBusy || xfer.active) && l.phase == PGR_VGC_PH_CATCH) {
         if (l.deadline < now + 20000) l.deadline = now + 20000;  // waiting for the slot is not a timeout
@@ -1467,14 +1500,14 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
   // Ludicrous fills a free lane while others (or a transfer) are busy; one lane waits until it is free.
   const std::string scanConfig = smartConfig();
   const uint32_t lanes = smartEnabled(scanConfig) ? pgr_smart_catch_lanes(smartSpeed(scanConfig)) : 1;
-  const bool catchFree = lanes > 1 ? freeCatchLane(lanes) != nullptr : !catchOwnsStatus;
+  const bool catchFree = !sniper.throwing && (lanes > 1 ? freeCatchLane(lanes) != nullptr : !catchOwnsStatus);
   const bool spinFree = !spinPolled;
   if (!(out->flags & acted) && (catchFree || spinFree)) {
     // The catch side keeps the status line while it is busy, and through a scan that could only spin
     // unless that scan starts a spin ("Pokemon caught" is not replaced by "Watching...").
     const uint32_t status = out->status; const int32_t error = out->error;
     const uint32_t before = activeCatchLanes();
-    const bool spinOnly = tickScan(in, out, now, stale, catchFree, spinFree);
+    const bool spinOnly = tickScan(in, out, now, stale, catchFree, spinFree, sniper);
     const bool newCatch = activeCatchLanes() > before;
     const bool keep = (catchOwnsStatus && !newCatch) || (spinOnly && !(out->flags & PGR_VGC_EV_SPIN_ISSUED));
     if (!tickPaused && keep && out->status != PGR_VGC_ST_OFF) { out->status = status; out->error = error; }
