@@ -16,6 +16,7 @@ public final class ControlSettingsReloadTest {
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch should default off");
         if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding for guaranteed catches should default off");
         if(Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap feeding should default off");
+        if(Control.pvpOptions()!=0)throw new AssertionError("PvP auto attack should default off");
         if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
         if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
@@ -27,6 +28,7 @@ public final class ControlSettingsReloadTest {
         Control.setRaidPremiumCatch(true);
         Control.setPinapGuaranteedCatches(true);
         Control.setScatterbugPinap(true);
+        Control.setPvpOptions(1);
         Control.setLocalTimeOverlay(true);
         if(!"true".equals(Control.exportSettings().getProperty("localTimeOverlay")))
             throw new AssertionError("Export missed local clock toggle");
@@ -38,6 +40,8 @@ public final class ControlSettingsReloadTest {
             throw new AssertionError("Export missed pinap feeding toggle");
         if(!"true".equals(Control.exportSettings().getProperty("scatterbugPinap")))
             throw new AssertionError("Export missed scatterbug pinap toggle");
+        if(!"1".equals(Control.exportSettings().getProperty("pvpOptions")))
+            throw new AssertionError("Export missed pvpOptions setting");
         Control.setBattleOptions(111); Control.setBattleOptions(981);
         if(!"981".equals(Control.exportSettings().getProperty("battleOptions")))
             throw new AssertionError("Export missed latest queued choice");
@@ -46,6 +50,7 @@ public final class ControlSettingsReloadTest {
         incoming.setProperty("localTimeOverlay","false");
         incoming.setProperty("vgpStatusOverlay","false");
         incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701");        incoming.setProperty("gymRepeatEnabled","false"); incoming.setProperty("raidPremiumCatch","false");        incoming.setProperty("pinapGuaranteedCatches","false"); incoming.setProperty("scatterbugPinap","false");
+        incoming.setProperty("pvpOptions","0");
         Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
         if(!Control.incenseBirdAuto())throw new AssertionError("Partial import overwrote an existing opt-in");
         // Reload a complete profile saved before the bird option was introduced.
@@ -60,6 +65,7 @@ public final class ControlSettingsReloadTest {
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch import did not apply false");
         if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding import did not apply false");
         if(Control.scatterbugPinap())throw new AssertionError("Scatterbug pinap import did not apply false");
+        if(Control.pvpOptions()!=0)throw new AssertionError("PvP auto attack import did not apply 0");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
         if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay import did not apply false");
         if(Control.battleOptions()!=5 || Control.autoBerry()!=701 || Control.vgpEnabled())

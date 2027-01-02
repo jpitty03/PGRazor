@@ -42,7 +42,7 @@ enum PgrRuntimeTransportInfo {
   PGR_TRANSPORT_API_VERSION     = 1,
   PGR_TRANSPORT_CONFIG_VERSION  = 1,
   PGR_TRANSPORT_SAMPLE_VERSION  = 1,
-  PGR_TRANSPORT_FRAME_VERSION   = 33,
+  PGR_TRANSPORT_FRAME_VERSION   = 34,
 
   // Version 9 appends one-shot automation commands at string slot 12; version 10 appends the
   // field research config at string slot 13; version 11 appends the storage IV config at slot 14; version 12 the catch chance config at slot 15;
@@ -51,12 +51,13 @@ enum PgrRuntimeTransportInfo {
   // Version 31 adds Raid premium catch at boolean slot 41.
   // Version 32 adds Pinap feeding for guaranteed catches at boolean slot 42.
   // Version 33 adds Scatterbug Pinap feeding at boolean slot 43.
-  PGR_TRANSPORT_BOOLS           = 44,
+  // Version 34 adds PvP readiness at boolean slot 44, PvP config at string slot 32, and actions 61..62 (setPvpReady, setPvpStatus).
+  PGR_TRANSPORT_BOOLS           = 45,
   PGR_TRANSPORT_INTS            = 10,
   PGR_TRANSPORT_DOUBLES         = 2,
-  PGR_TRANSPORT_STRINGS         = 32,   // Settings/config string slots 0 through 31
+  PGR_TRANSPORT_STRINGS         = 33,   // Settings/config string slots 0 through 32
   PGR_TRANSPORT_PULSES          = 3,
-  PGR_TRANSPORT_ACTIONS         = 61,
+  PGR_TRANSPORT_ACTIONS         = 63,
 
   // Bounded transport limits.
   PGR_TRANSPORT_MAX_LEASE_MS    = 2500,      // freshness-window ceiling (legacy default 500)
@@ -88,7 +89,7 @@ enum PgrRuntimeTransportLayout {
   PGR_TRANSPORT_OFF_FLAGS      = 12,
   PGR_TRANSPORT_OFF_SEQ        = 16,   // u64
   PGR_TRANSPORT_OFF_WALL_MS    = 24,   // u64 System.currentTimeMillis() (telemetry; native uses its own clock)
-  PGR_TRANSPORT_OFF_BOOLS      = 32,   // u8[44] +4 zero padding (0/1)
+  PGR_TRANSPORT_OFF_BOOLS      = 32,   // u8[45] +3 zero padding (0/1)
   PGR_TRANSPORT_OFF_INTS       = 80,   // i32[10]
   PGR_TRANSPORT_OFF_DOUBLES    = 120,  // f64[2]  (lat, lon; NaN == "null" coord)
   PGR_TRANSPORT_OFF_PULSES     = 136,  // u64[3]  monotonic pulse counts

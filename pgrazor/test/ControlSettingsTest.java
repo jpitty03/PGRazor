@@ -25,6 +25,10 @@ public final class ControlSettingsTest {
             Control.setScatterbugPinap(true);
             Control.setLocalTimeOverlay(true);
             Control.setRocketOptions(5);
+            Control.setPvpOptions(1);
+            Control.setPvpOptions(2); // invalid: ignored
+            Control.setPvpOptions(-1); // invalid: ignored
+            if(Control.pvpOptions()!=1||!Control.pvpConfig().equals("P1|1"))throw new AssertionError("PvP auto attack setter failed");
             Control.setItemCatalog("1|Poke Ball|150\n101|Potion|4");
             Control.saveItemRules(true,"1:100;101:0;","1:100;101:0;2:250;");
             try{Control.saveItemRules(true,"1:-1;","");throw new AssertionError("Negative cap accepted");}catch(IllegalArgumentException expected){}
@@ -57,6 +61,7 @@ public final class ControlSettingsTest {
         if(!Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap not persisted across process restart");
         if(!Control.localTimeOverlay())throw new AssertionError("Local clock not persisted across process restart");
         if(Control.rocketOptions()!=5||Control.rocketAllowed())throw new AssertionError("Rocket persistence/readiness");
+        if(Control.pvpOptions()!=1||Control.pvpAllowed()||!Control.pvpConfig().equals("P1|1"))throw new AssertionError("PvP auto attack persistence/readiness");
         if(Control.itemAccessAllowed())throw new AssertionError("Item settings bypassed readiness");
         if(!Control.quickSpinEnabled()||!Control.autoTransferEnabled()||Control.transferProtect()!=13||!Control.quickBallEnabled()||!Control.quickSummaryEnabled()||Control.throwGrade()!=3||
            !Control.throwCurve()||Control.mapTapMode()!=2||!Control.cameraRelative())

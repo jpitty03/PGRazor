@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Auto quick attack** adds an optional fast attack toggle for GO Battle League and manual Team Leader training. Charged attacks and shields remain manual.
 - **Invert shown** flips the selection for visible species. Autopilot’s **Catch only** list now fits every species.
 - **Keep Meltan** lets you protect Meltan separately from other mythical Pokémon. Existing settings retain their previous protection.
 

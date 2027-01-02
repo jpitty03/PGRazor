@@ -113,7 +113,7 @@ final class SettingsPanel {
     private static String timerLabel(){int m=Control.vgpTimerMinutes();return "Auto-off timer: "+(m==0?"Off":m<60||m%60!=0?m+" min":m/60+" h");}
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
-        buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
+        buddyStatus, giftStatus, itemStatus, rocketStatus, pvpStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
     // Multi-option groups keep checkboxes / radios.
     private final CheckBox[] transferProtection=new CheckBox[Control.TRANSFER_PROTECTION_COUNT];
     private final Switch[] pvpKeep=new Switch[3];
@@ -127,6 +127,7 @@ final class SettingsPanel {
     private LinearLayout quickMenuList;
     private DragReorder quickMenuDrag;
     private final CheckBox[] rocketChoices=new CheckBox[3];
+    private CheckBox pvpQuickChoice;
     private final CheckBox[] battleChoices=new CheckBox[10];
     private Runnable buddyRefresh=()->{},smartRefresh=()->{};
     // Groups gated by backend readiness (catch-summary support, ball-animation support), refreshed without
@@ -1027,6 +1028,16 @@ final class SettingsPanel {
         rocketStatus = caption(rocketC, "");
         travel(rocketC, "Auto Rocket", () -> AutoRocketDialog.show(activity));
 
+        // ----- PvP / GBL -----
+        LinearLayout pvpAutoC = group(battleC, "PvP / GBL");
+        pvpQuickChoice = new CheckBox(ui);
+        pvpQuickChoice.setText("Auto quick attack");
+        pvpQuickChoice.setChecked(Control.pvpOptionsSetting() != 0);
+        pvpAutoC.addView(pvpQuickChoice);
+        pvpQuickChoice.setOnClickListener(v -> Control.setPvpOptions(pvpQuickChoice.isChecked() ? 1 : 0));
+        caption(pvpAutoC, "Works in GO Battle League and manual Team Leader training.");
+        pvpStatus = caption(pvpAutoC, "");
+
         LinearLayout gymC = group(battleC, "Gyms");
         launch(gymC, "Gym Slotter & Berry Feeder", () -> GymAutomationSettings.show(activity));
         battleChoice(gymC,2,"Auto quick attack");
@@ -1387,7 +1398,7 @@ final class SettingsPanel {
         // ----- Diagnostics (status plumbing kept out of everyday settings) -----
         LinearLayout diag = section(page, "Diagnostics", false);
         state = caption(diag, Control.connection);
-        for(TextView status:new TextView[]{steeringStatus,spawnStatus,quickSummaryStatus,transferStatus,quickSpinStatus,buddyStatus,giftStatus,itemStatus,rocketStatus,battleStatus,quickBallStatus}){
+        for(TextView status:new TextView[]{steeringStatus,spawnStatus,quickSummaryStatus,transferStatus,quickSpinStatus,buddyStatus,giftStatus,itemStatus,rocketStatus,pvpStatus,battleStatus,quickBallStatus}){
             ((ViewGroup)status.getParent()).removeView(status);diag.addView(status);
         }
         cameraRoot = new LinearLayout(ui); cameraRoot.setOrientation(LinearLayout.VERTICAL); diag.addView(cameraRoot);
@@ -1438,7 +1449,7 @@ final class SettingsPanel {
         summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Autoball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Pinap",Control.pinapGuaranteedCatches(),"Scatterbug",Control.scatterbugPinap(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(2,active("Auto-transfer",Control.autoTransferEnabled(),"Evolve first",Control.autoTransferEnabled()&&Control.evolveTransferEnabled(),"IVs shown",Control.ivCatchMode()!=0||Control.ivOwnedMode()!=0||Control.storageIvMode()!=0));
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
-        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
+        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0||Control.pvpOptionsSetting()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
         summary(6,EzDailies.standaloneIncenseRunning()?"Daily Incense Session running":EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
@@ -1777,6 +1788,7 @@ final class SettingsPanel {
         refreshGifts();
         refreshBattles();
         refreshRocket();
+        refreshPvp();
         refreshItems();
         refreshQuickCatch();
         refreshLocationOptions();
@@ -1916,6 +1928,10 @@ final class SettingsPanel {
 
     private void refreshRocket() {
         for(int i=0;i<3;i++)rocketChoices[i].setChecked((Control.rocketOptionsSetting()&(1<<i))!=0);status(rocketStatus,Control.rocketStatus());
+    }
+
+    private void refreshPvp() {
+        pvpQuickChoice.setChecked(Control.pvpOptionsSetting()!=0);status(pvpStatus,Control.pvpStatus());
     }
 
     private void refreshItems() {
