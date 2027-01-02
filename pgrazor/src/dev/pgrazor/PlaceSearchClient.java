@@ -19,7 +19,7 @@ import java.util.Locale;
 
 /** Explicit, bounded place searches. No game state, credentials, or movement access. */
 public final class PlaceSearchClient {
-    static final int LIMIT = 20, MAX_BYTES = 512 * 1024;
+    static final int QUERY_LIMIT = 200, LIMIT = 20, MAX_BYTES = 512 * 1024;
     private static final String ENDPOINT = "https://photon.komoot.io/api/";
     private static long nextRequest;
     private static final LinkedHashMap<String, Cached> CACHE = new LinkedHashMap<>(24, .75f, true);
@@ -34,6 +34,16 @@ public final class PlaceSearchClient {
             this.name=name; this.detail=detail; this.latitude=latitude; this.longitude=longitude;
         }
     }
+    interface Connection { HttpURLConnection open(URL url) throws IOException; }
+    private final Connection connection;
+
+    public PlaceSearchClient() { this(url -> (HttpURLConnection)url.openConnection()); }
+    PlaceSearchClient(Connection connection) { this.connection = connection; }
+
+    static final class Busy extends IOException {
+        Busy(long seconds) { super("Online search busy. Retry in " + seconds + (seconds == 1 ? " second." : " seconds.")); }
+    }
+
     private boolean closed;
     private HttpURLConnection active;
 
@@ -41,7 +51,7 @@ public final class PlaceSearchClient {
         return Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180;
     }
     static String requestUrl(String query, double lat, double lon) throws IOException {
-        if (query==null || query.trim().length()<2 || query.trim().length()>200 || !valid(lat,lon))
+        if (query==null || query.trim().length()<2 || query.trim().length()>QUERY_LIMIT || !valid(lat,lon))
             throw new IOException("Enter a place name or address (2 to 200 characters).");
         // Round the viewed-map bias; do not send the device/account location.
         return ENDPOINT+"?q="+URLEncoder.encode(query.trim(),"UTF-8")
@@ -54,10 +64,10 @@ public final class PlaceSearchClient {
         synchronized(CACHE) {
             Cached cached=CACHE.get(url);
             if(cached!=null && now-cached.at<600_000_000_000L) return cached.places;
-            if(now<nextRequest) throw new IOException("Please wait before searching again.");
+            if(now<nextRequest) throw new Busy((nextRequest-now+999_999_999L)/1_000_000_000L);
             nextRequest=now+1_000_000_000L;
         }
-        HttpURLConnection http=(HttpURLConnection)new URL(url).openConnection();
+        HttpURLConnection http=connection.open(new URL(url));
         synchronized(this) { if(closed) { http.disconnect(); throw new IOException("Search closed."); } active=http; }
         try {
             http.setConnectTimeout(8000); http.setReadTimeout(8000);
@@ -71,7 +81,7 @@ public final class PlaceSearchClient {
                 try { seconds=Math.max(seconds,Math.min(3600,Long.parseLong(http.getHeaderField("Retry-After")))); }
                 catch(Exception ignored) {}
                 synchronized(CACHE) { nextRequest=System.nanoTime()+seconds*1_000_000_000L; }
-                throw new IOException("Place search is busy. Please try again later.");
+                throw new Busy(seconds);
             }
             if(code!=200) throw new IOException("Place search is unavailable. Please try again later.");
             if(http.getContentLength()>MAX_BYTES) throw new IOException("Search response is too large.");
