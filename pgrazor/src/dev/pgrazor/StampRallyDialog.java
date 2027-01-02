@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.database.Cursor;
-import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,6 +18,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.net.URI;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,6 +52,8 @@ public final class StampRallyDialog {
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
         TextView empty = new TextView(ui); empty.setText("No tours yet."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
+        Button discord = button(body, "Import Discord GPX");
+        final boolean[] downloading = {false};
         Button stop = button(body, "Stop");
 
         List<StampRallyData> shown = new ArrayList<>();
@@ -72,7 +74,8 @@ public final class StampRallyDialog {
             SettingsUi.enabled(stampStops, !running && !visit);
             SettingsUi.enabled(catchRewards, !running && !visit && store.stampStops());  // rewards come from stamps
             SettingsUi.enabled(spinStops, !running && !visit);
-            SettingsUi.enabled(importButton, !running);
+            SettingsUi.enabled(importButton, !running && !downloading[0]);
+            SettingsUi.enabled(discord, !running && !downloading[0]);
             stop.setEnabled(running);
             List<StampRallyData> rallies = store.list();
             boolean open = store.listOpen();
@@ -119,6 +122,15 @@ public final class StampRallyDialog {
         // The file picker pauses the game, which closes this dialog; it opens again once the picker returns
         // (once for a multi-file pick, which reports each file separately).
         final AlertDialog[] self = {null};
+        discord.setOnClickListener(v -> discordLink(activity, link -> {
+            downloading[0] = true;
+            update[0].run();
+            String name = tourName(link.getPath());
+            importGpx(activity, store, () -> name, title -> DiscordGpx.read(link, title), () -> {
+                downloading[0] = false;
+                update[0].run();
+            });
+        }));
         importButton.setOnClickListener(v -> {
             final boolean[] reopened = {false};
             final Runnable back = () -> {
@@ -197,16 +209,47 @@ public final class StampRallyDialog {
         d.show();
     }
 
+    private interface LinkChosen { void importLink(URI link); }
+    private static void discordLink(Activity activity, LinkChosen chosen) {
+        Context ui = Theme.wrap(activity);
+        EditText edit = new EditText(ui);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        edit.setSingleLine(true);
+        edit.setHint("Paste GPX attachment link");
+        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Import Discord GPX")
+            .setView(edit).setNegativeButton("Cancel", null).setPositiveButton("Import", null).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(x -> {
+            Theme.style(edit); Theme.chrome(dialog);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    URI link = DiscordGpx.attachment(edit.getText().toString());
+                    dialog.dismiss();
+                    chosen.importLink(link);
+                } catch (IOException e) { edit.setError(e.getMessage()); }
+            });
+        });
+        dialog.show();
+    }
+
+    private interface TourReader { List<GpxRoute> read(String name) throws IOException; }
     private static void importGpx(Activity activity, StampRallyStore store, Uri uri, Runnable update) {
+        importGpx(activity, store, () -> displayName(activity, uri), name -> {
+            try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Could not open the selected file.");
+                return GpxCodec.read(in, name);
+            }
+        }, update);
+    }
+
+    private interface TourName { String get(); }
+    private static void importGpx(Activity activity, StampRallyStore store, TourName sourceName, TourReader reader, Runnable update) {
         if (!alive(activity)) return;
         new Thread(() -> {
             String result;
             try {
-                String name = displayName(activity, uri);
-                List<GpxRoute> routes;
-                InputStream in = activity.getContentResolver().openInputStream(uri);
-                if (in == null) throw new IOException("Could not open the selected file.");
-                try { routes = GpxCodec.read(in, name); } finally { in.close(); }
+                String name = sourceName.get();
+                List<GpxRoute> routes = reader.read(name);
                 // Every point of every track, route and waypoint list, without exact repeats.
                 Set<String> seen = new LinkedHashSet<>();
                 List<double[]> points = new ArrayList<>();
@@ -222,6 +265,17 @@ public final class StampRallyDialog {
             final String message = result;
             MAIN.post(() -> { if (alive(activity)) { toast(activity, message); update.run(); } });
         }, "pgrazor-stamp-import").start();
+    }
+
+    private static String tourName(String name) {
+        if (name == null) return "Tour";
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) name = name.substring(slash + 1);
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) name = name.substring(0, dot);
+        name = name.replace('_', ' ').trim();
+        if (name.length() > StampRallyData.NAME_LIMIT) name = name.substring(0, StampRallyData.NAME_LIMIT).trim();
+        return name.isEmpty() ? "Tour" : name;
     }
 
     private static String displayName(Activity activity, Uri uri) {

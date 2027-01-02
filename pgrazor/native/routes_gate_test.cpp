@@ -65,6 +65,10 @@ int main(int argc,char **argv){
   assert(a->set(newer,1,1,110,PGR_RG_PAUSE,1300)==1);
   std::thread stop([&]{assert(a->clear(newer)==0);});stop.join();
   assert(a->last_seq(newer)==110&&a->take(newer,1300,&out)==0);
+  assert(a->set(newer,1,1,111,PGR_RG_RESUME,1310)==PGR_RG_ACCEPTED);
+  assert(a->take(newer,1310,&out)==1&&out.action==PGR_RG_RESUME&&!out.expired);
+  assert(a->set(newer,1,1,111,PGR_RG_RESUME,1310)==PGR_RG_STALE_SEQ);
+  assert(a->set(newer,1,1,112,PGR_RG_RESUME+1,1310)==PGR_RG_INVALID_COMMAND);
   puts("PASS Routes gate: production ABI, cancellation, replay, clock, reconstruction, thread serialization");
   dlclose(lib);
 }

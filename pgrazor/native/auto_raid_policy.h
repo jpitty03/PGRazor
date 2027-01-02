@@ -91,13 +91,15 @@ enum RaidLocationRequirement : int {
     RAID_LOCATION_REMOTE = 2
 };
 
-// Holoholo.Rpc.BattleStatus enum values.
+// Normalized battle states returned by the raid results adapter.
 enum BattleStatusProto : int {
     BATTLE_STATUS_UNSET     = 0,
     BATTLE_STATUS_ACTIVE    = 1,
     BATTLE_STATUS_VICTORY   = 2,
     BATTLE_STATUS_DEFEAT    = 3,
-    BATTLE_STATUS_TIMED_OUT = 4
+    BATTLE_STATUS_TIMED_OUT = 4,
+    BATTLE_STATUS_QUIT      = 5,
+    BATTLE_STATUS_ERROR     = 6
 };
 
 struct Command {

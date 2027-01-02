@@ -60,7 +60,7 @@ public final class AutomationPanel {
     private static final Task[] TASKS={
         new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
             ()->EzDailies.running()&&!EzDailies.standaloneIncenseRunning()||MultiAccount.running(MultiAccount.Kind.DAILIES),()->MultiAccount.running(MultiAccount.Kind.DAILIES)?MultiAccount.overlayStatus():EzDailies.overlayStatus(),EzDailiesDialog::show),
-        new Task("Daily","auto-incense.png",false,false,"Daily Incense Session","Choose a heading and walk until the incense ends",
+        new Task("Daily","auto-incense.png",false,true,"Daily Incense Session","Walk nearby Routes or follow a heading",
             EzDailies::standaloneIncenseRunning,AutomationPanel::incenseStatus,AutomationPanel::showIncense),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Experimental · teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
@@ -108,6 +108,7 @@ public final class AutomationPanel {
 
     private static void show(Activity activity,boolean activeOnly){
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Modules.checkExpiry();
         Context ui = Theme.wrap(activity);
         int pad = Theme.dp(ui, 16);
         LinearLayout panel = new LinearLayout(ui); panel.setOrientation(LinearLayout.VERTICAL);
@@ -118,15 +119,25 @@ public final class AutomationPanel {
         body.setPadding(pad, 0, pad, pad);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(panel)
-            .setPositiveButton("Close", null).create();
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("Automation").setView(panel)
+            .setPositiveButton("Close", null);
+        if (Modules.available()) builder.setNeutralButton("Modules", (d, i) -> Modules.browse(activity));
+        AlertDialog dialog = builder.create();
+        Modules.trackPvpWindow(dialog);
         final List<Runnable> recolor = new ArrayList<>();
         final List<TextView> headings = new ArrayList<>();
         final List<BooleanSupplier> updates = new ArrayList<>();
         final List<LinearLayout> gridRows = new ArrayList<>();
         final List<View> group = new ArrayList<>();
         String last = null;
-        for (Task task : TASKS) {
+        List<Task> visible = new ArrayList<>(java.util.Arrays.asList(TASKS));
+        if (Modules.hasPvp()) {
+            int index = 0;
+            while (index < visible.size() && !visible.get(index).group.equals("Battles")) index++;
+            visible.add(index, new Task("Battles","type-2.png",false,false,"Auto PvP (Preview)",
+                "Check a team against league limits and shared weaknesses",()->false,()->"",Modules::openPvp));
+        }
+        for (Task task : visible) {
             if (!task.group.equals(last)) {
                 flush(ui, body, group, gridRows);
                 TextView heading = new TextView(ui); heading.setText(task.group); heading.setTextSize(13); heading.setTypeface(Theme.medium());
@@ -340,14 +351,17 @@ public final class AutomationPanel {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
-        description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
-            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
+        description.setText("Starts or resumes Daily Adventure Incense and walks at 10.5 km/h. "
+            + "Finishes the last Route even if the incense ends first. "
+            + "Follows your heading while looking for a Route, or for the whole walk if Routes are off.");
         body.addView(description);
+        Button heading = IncenseHeadingPicker.button(activity, ui);
+        CheckBox routes = IncenseHeadingPicker.routes(ui, heading);
+        body.addView(routes);
+        body.addView(heading);
         CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
         birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
-        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
-        Button heading = IncenseHeadingPicker.button(activity, ui);
-        body.addView(heading);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("The walk pauses for Galarian birds and resumes when the map returns. Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available."); body.addView(birdHelp);
         TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
@@ -359,7 +373,7 @@ public final class AutomationPanel {
             boolean standalone = EzDailies.standaloneIncenseRunning();
             boolean dailies = MultiAccount.running(MultiAccount.Kind.DAILIES) || (EzDailies.running() && !standalone);
             boolean running = dailies || standalone || OneShotAutomation.incenseRunning();
-            IncenseHeadingPicker.refresh(heading, !running);
+            IncenseHeadingPicker.refresh(routes, heading, !running);
             SettingsUi.enabled(birdAuto, !running);
             start.setEnabled(!running);
             stop.setEnabled(!dailies && (running || OneShotAutomation.idleBlocked()));

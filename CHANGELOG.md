@@ -5,24 +5,82 @@
 ### New features
 
 - **Running automations** (Automation): Check Running now in Settings to see active tasks and open their controls.
+- **Auto quick attack** adds an optional fast attack toggle for GO Battle League and manual Team Leader training. Charged attacks and shields remain manual.
+- **Invert shown** flips the selection for visible species. Autopilot’s **Catch only** list now fits every species.
+- **Keep Meltan** lets you protect Meltan separately from other mythical Pokémon. Existing settings retain their previous protection.
 
-- **Auto Gym** and **Gym Slotter** now place favorites with your defender tag. Untagged favorites stay out of the lowest-CP fallback.
-- **Daily Incense Session** and **EZ Button Dailies** now share a saved walking heading. Drag the compass arrow over a zoomable map, type 0–359°, or choose Auto to use your direction when the walk starts.
-- **Session stats** now shows a timer and your gains since opening the app. **Reset session** restarts just that timer and its counters, leaving the hourly, daily and weekly totals intact.
-- **Accounts** lets you update the saved password for each imported PTC account or choose to sign in through your browser. Open **⋯** beside the account to choose either option.
-- **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
-- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
-- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
+- **Settings → Modules** lets Discord members enable Live feeds and download the Auto PvP team analyzer preview on supported builds. Selected modules return after the app confirms access.
+- **Discord sign-in** is available at the bottom of Settings. Manage it under **Accounts & Backup**.
 
 ### Improvements & fixes
 
-- **Auto-Raid** can now spot a return to the same raid entry screen before the six-minute timeout. It pauses for review if the battle result is unknown.
-- **Favorites** now holds 200 places, up from 50. Imports and settings backups support the larger list.
-- **PTC sign-in** limits automatic submission to once per dialog and pauses on recognized error pages. Profiles already linked to a trainer stay on the returning-player path.
-- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
-- **World map** now fills the screen, with tools on the left and your pin or route at the bottom. Tap the star to save a pin to Favorites. Search results and hotspots fill in the name for you.
-- **World map** responds to single Ctrl+wheel steps on MuMu. Scroll over a spot to zoom in or out around it without moving your pin.
-- Swipe to glide across the map. Zooming out is more gradual, cached tiles stay visible as you zoom, and marker icons load in the background.
+- **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
+- **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
+
+- **Shiny Sniper** groups targets, sources, catching and movement on one screen. You can skip berries with **None** and edit transfer rules or manage modules without leaving the screen.
+- **Pokémon & Transfer** adds a level slider with an off position at zero and puts Minimum IV beside Keep shiny Pokémon.
+- **Shiny Sniper** defaults to **Hundos only** for third-party feeds. Sign in to a provider and tap **Customize** to set its IV, level and species filters separately.
+- Nearby, feed screens and Shiny Sniper reuse matching searches and respect provider refresh intervals. Only your own encounters contribute shared sightings.
+
+## v0.3.35
+
+[Full release notes](docs/releases/v0.3.35.md)
+
+### New features
+
+- **PGRazor Root** adds ptrace support for rooted devices without Zygisk or a reboot. Use **Start** for one session or **Auto Injection** for future launches.
+- **Nearby and Shiny Sniper** show shared PGRazor Live sightings across IV ranges. Use **Any IV** when searching a nest.
+- **Shiny Sniper** can apply your Auto Transfer rules to new catches, including shinies. **Use Auto Transfer settings** is off by default.
+- **Auto Transfer** adds **Keep GBL rewards** to protect GO Battle League catches.
+- **Export owned Pokémon** adds a CSV with Candy and Candy XL counts.
+- **World map** routes support 500 stops. Tap a PokéStop and choose **Add to route**.
+- **PokéStop Tours** can import GPX attachment links from Discord.
+- **Settings → Berries** has separate Pinap options for guaranteed catches and Scatterbug. Both try Silver Pinap first.
+- **Auto Rocket** can skip spins at targeted PokéStops.
+
+### Improvements & fixes
+
+- Removed iPlateau from Feeds and Shiny Sniper to stop automatic requests.
+- Auto-Raid attempts to rejoin after the whole party faints and checks for a bonus encounter before counting a loss. Multi-account runs pause if the result stays unclear.
+- Adjust walking speed with a slider or enter a value. Set it to zero to pause without losing your route.
+- Auto-walk plans the return leg from the first lap to reduce backtracking.
+- Buddy Emotion Engine counts both treat hearts when your buddy is excited.
+- The root installer shows app and module versions and improves module status and KriZygisk detection.
+
+### Contributors
+
+- Thanks to [Ansar (@ansararif94)](https://github.com/ansararif94) for ptrace support and the new root installer ([#159](https://github.com/jpitty03/PGRazor/pull/159), [#165](https://github.com/jpitty03/PGRazor/pull/165), [#166](https://github.com/jpitty03/PGRazor/pull/166)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for Discord GPX imports ([#94](https://github.com/jpitty03/PGRazor/pull/94)).
+- Thanks to [@lostarmadilo](https://github.com/lostarmadilo) for the Pinap options ([#156](https://github.com/jpitty03/PGRazor/pull/156)).
+- Thanks to [@7sarus](https://github.com/7sarus) for **Keep GBL rewards** ([#167](https://github.com/jpitty03/PGRazor/pull/167)).
+
+## v0.3.34
+
+[Full release notes](docs/releases/v0.3.34.md)
+
+### New features
+
+- **Daily Incense** and **EZ Button Dailies** follow nearby Routes by default and finish the last Route after incense expires. Pick a compass heading for gaps or turn off **Walk nearby Routes** to use it the whole time.
+- **Shiny Sniper** lets you choose up to three berries in priority order for matching catches. Put Pinap first for extra Candy.
+- **Session stats** tracks your time and gains since opening the app. Reset the session without changing your hourly, daily or weekly totals.
+- **EZ Button Dailies** lets you choose how many Team Leader battles to run per account. The default is one.
+- **Background battles** are optional for buddy hearts in Dailies and the Buddy Emotion Engine. Dailies also offers fast background training.
+- **Accounts** lets you update each imported PTC password or sign in through your browser.
+- **Export owned Pokémon** lets you choose a folder and keeps earlier exports.
+
+### Improvements & fixes
+
+- **Buddy Emotion Engine** can top up your buddy when two hunger bars are empty and a treat heart is available.
+- **Golden Razzberries** if Discord name is Lost Armadilo, Golden Razzberries will be automatically transferred.
+- Buddy care checks feeding progress after a restart and shows the feeding timer separately from mood maintenance.
+- Autopilot can catch and spin while Shiny Sniper walks. Teleporting still pauses it.
+- Daily Incense requests a Route resume after a Galarian bird encounter.
+- Auto Gym and Gym Slotter can place favorites with your defender tag.
+- The full-screen World map has smoother panning, Ctrl+wheel zoom on MuMu and a star to save pins. Favorites now holds 200 places, including imports and backups.
+- Auto-Raid uses quick and charged attacks and pauses sooner if a battle returns to the same gym without a result.
+- Skip cutscenes can bring stalled reward screens back for manual dismissal.
+- PTC sign-in submits once per dialog and pauses on recognized errors.
+- Background training shows awarded Stardust and items.
 
 ## v0.3.33
 

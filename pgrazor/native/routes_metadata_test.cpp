@@ -3,6 +3,7 @@
 // Sparse virtual module reservation touches only the known confirmation prefix
 // page. Injected segment permissions are synthetic, not a /proc/Houdini test.
 #include "routes_metadata.h"
+#include "game_bindings.h"
 #include "pgrazor_native_api.h"
 #include <cassert>
 #include <cstdio>
@@ -123,10 +124,11 @@ PgrMetaExports exports(){
  e.class_get_nested_types=reinterpret_cast<void *>(enumerate);e.class_get_declaring_type=reinterpret_cast<void *>(declaring);return e;
 }
 static constexpr unsigned char PREFIX[]={0xfe,0x5f,0xbd,0xa9,0xf6,0x57,0x1,0xa9,0xf4,0x4f,0x2,0xa9,0x94,0x5c,0x2,0xb0,0xf3,0x3,0x0,0xaa,0x88,0x92,0x66,0x39};
-constexpr uint64_t CONFIRM_RVA=174674884u,DISMISS_RVA=0x957a1c8u;
+constexpr uint64_t CONFIRM_RVA=PGR_GAME_ROUTES_METADATA_CPP_ROUTECONSUMPTIONSERVICE_BIYU_RVA,
+                   DISMISS_RVA=PGR_GAME_ROUTES_METADATA_CPP_GUICONTROLLER_DISMISS_RVA;
 void build_fixture(){
  // Independent facts from routes.js, not generated success expectations alone.
- assert(kClassCount==15&&kFieldCount==24&&kMethodCount==18);
+ assert(kClassCount==15&&kFieldCount==24&&kMethodCount==19);
  assert(std::strcmp(kClasses[2].canonical,"Niantic.Holoholo.Routes.RoutesService")==0);
  assert(std::strcmp(kClasses[5].canonical,"Holoholo.Rpc.SharedRouteProto")==0);
  assert(std::strcmp(kClasses[7].canonical,"Holoholo.Rpc.RouteWaypointProto")==0);
@@ -182,7 +184,7 @@ int main(int argc,char **argv){
  auto get=reinterpret_cast<const void *(*)(uint32_t)>(dlsym(library,"pgrazor_native_api"));assert(get);
  auto *core=static_cast<const pgrazor_native_api_v2 *>(get(2));assert(core&&core->query_feature&&!core->query_feature(53,2));
  api=static_cast<const PgrRoutesMetadataApi *>(core->query_feature(53,1));
- assert(api&&api->version==1&&api->size==24&&api->config_size==88&&api->output_size==504);
+ assert(api&&api->version==1&&api->size==24&&api->config_size==88&&api->output_size==512);
  build_fixture();PgrMetaExports e=exports();config.version=1;config.size=sizeof(config);
  config.binding.version=1;config.binding.size=sizeof(PgrMetaBindConfig);config.binding.exports=&e;
  config.binding.module_base=module_base;config.binding.module_size=module_size;config.binding.seg_query=segment;
@@ -203,6 +205,9 @@ int main(int argc,char **argv){
  methods[2]->generic=true;failure(PGR_MD_ERR_GENERIC);methods[2]->generic=false;
  methods[2]->inflated=true;failure(PGR_MD_ERR_INFLATED);methods[2]->inflated=false;
  {auto saved=methods[16]->param;methods[16]->param=int32_type;failure(PGR_MD_ERR_TYPE);methods[16]->param=saved;}
+ {auto saved=methods[18]->result;methods[18]->result=int32_type;
+  PgrRoutesMetadataOutput out{};assert(api->resolve(&config,&out)==0&&!out.methods[18]&&out.methods[16]);
+  methods[18]->result=saved;success();}
  duplicate=true;failure(PGR_MD_ERR_DUPLICATE);duplicate=false;
  module_base[CONFIRM_RVA]^=1;failure(PGR_MD_ERR_PROLOGUE);module_base[CONFIRM_RVA]^=1;
  {void *saved=methods[2]->code;methods[2]->code=module_base+DISMISS_RVA+4;failure(-33);methods[2]->code=saved;}
@@ -215,7 +220,7 @@ int main(int argc,char **argv){
  extra_methods[4]->flags=0x10;failure(PGR_MD_ERR_STATIC);extra_methods[4]->flags=0;
  reenter=true;success();assert(reentries==1);success();
  assert(names_allocated==names_freed);assert(munmap(module_base,module_size)==0);
- std::puts("PASS Routes metadata actual-library: all15 classes/24 fields/18 methods+5 derived positions, exact source-known mappings, cleared failures, owner/attachment, metadata faults, duplicate class, pinned address/prefix, reentrant BUSY, balanced type-name frees");
+ std::puts("PASS Routes metadata actual-library: all15 classes/24 fields/19 methods+5 derived positions, exact source-known mappings, cleared failures, owner/attachment, metadata faults, duplicate class, pinned address/prefix, reentrant BUSY, balanced type-name frees");
  // No hooks installed. Keep production library until process exit to avoid other
  // process-lifetime native owners' destructor assumptions; no production runtime claim.
  return 0;

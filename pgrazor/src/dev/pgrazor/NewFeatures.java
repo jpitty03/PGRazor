@@ -19,8 +19,8 @@ final class NewFeatures {
 
     /** Settings and dialog labels, without their changing values. */
     static final String[] LABELS = {
-        "Accounts", "Import PTC accounts (CSV)", "Settings scale", "Maximum visible rows",
-        "Shiny Sniper", "Shiny minimum IV", "Applies to", "Export owned Pokemon"
+        "Shiny Sniper", "Auto Rocket", "PokéStop Tour", "World map", "Export owned Pokemon",
+        "Keep GBL rewards", "Pinap feeding for guaranteed catches", "Scatterbug Pinap feeding"
     };
     /** What the chip adds to a label's text: a no-break space and the placeholder the chip draws over. */
     static final String MARK = " ￼";

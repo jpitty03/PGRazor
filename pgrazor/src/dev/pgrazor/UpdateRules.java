@@ -37,7 +37,9 @@ final class UpdateRules {
         int[] a = parse(latest), b = parse(installed);
         if (a == null || b == null) return false;
         for (int i = 0; i < 3; i++) if (a[i] != b[i]) return a[i] > b[i];
-        // The same numbers: a full release replaces a pre-release of it, nothing else does.
+        // Internal module previews are built on top of their numbered stable release.
+        if (installed.trim().matches("[vV]?[0-9]+\\.[0-9]+\\.[0-9]+-modules\\.[0-9]+")) return false;
+        // A full release still replaces its ordinary beta or release candidate.
         return installed.indexOf('-') >= 0 && latest.indexOf('-') < 0;
     }
 

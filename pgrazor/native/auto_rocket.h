@@ -1,5 +1,18 @@
 #pragma once
 #include <stdint.h>
+#include <set>
+#include <string>
+#include <string_view>
+
+// The Rocket controller and spin senders share the Unity owner thread.
+namespace pgr_rocket_spin {
+inline thread_local std::string reserved_fort;
+inline thread_local std::set<std::string, std::less<>> opened_forts;
+inline thread_local bool opening_target = false;
+inline bool reserved(std::string_view id) {
+    return !id.empty() && (reserved_fort == id || opened_forts.find(id) != opened_forts.end());
+}
+}
 struct PgrSharedMetadataOutput;
 // Auto Rocket: walks to invaded PokéStops, starts each Team GO Rocket battle (grunts, optionally
 // leaders), lets the Rocket battle automation fight it, leaves the shadow catch to Auto throw and

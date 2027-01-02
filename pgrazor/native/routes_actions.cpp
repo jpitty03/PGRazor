@@ -24,7 +24,7 @@
 // construction aborts WITHOUT invoking. Once the invoke has issued, the result is SUBMITTED even if a
 // revoke raced the call -- never retried. A busy flag spans all root cleanup; only one matching CURRENT leaf is allowed during confirmation.
 
-static_assert(sizeof(PgrRoutesActionsConfig) == 352, "config 352");
+static_assert(sizeof(PgrRoutesActionsConfig) == 360, "config v2");
 static_assert(sizeof(PgrRoutesActionsRequest) == 328, "request 328");
 static_assert(sizeof(PgrRoutesActionsOutput) == 280, "output 280");
 static_assert(sizeof(PgrRoutesActionsApi) == 40, "table 40");
@@ -394,7 +394,7 @@ int do_start(const Root &svc, const PgrRoutesActionsRequest *r, uint64_t deadlin
   return PGR_RA_SUCCESS;
 }
 
-int do_complete(const Root &svc, const PgrRoutesActionsRequest *r, uint64_t deadline, uint64_t generation,
+int do_current_action(const Root &svc, const PgrRoutesActionsRequest *r, uint64_t deadline, uint64_t generation,
                 PgrRoutesActionsOutput *out) {
   CurrentState cs;
   int status = 0, reason = 0;
@@ -409,6 +409,24 @@ int do_complete(const Root &svc, const PgrRoutesActionsRequest *r, uint64_t dead
   }
   if (cs.is_completing)   { out->status = PGR_RA_REFUSE; out->reason = PGR_RA_REASON_COMPLETING; return PGR_RA_REFUSE; }
   if (cs.acquired_reward) { out->status = PGR_RA_REFUSE; out->reason = PGR_RA_REASON_REWARDED; return PGR_RA_REFUSE; }
+  if (r->action == PGR_RA_ACT_RESUME) {
+    // The game can change the active Route between the map update and this request.
+    if (!g_cfg.m_resume || !cs.paused || !cs.started || !cs.in_range_resume || cs.reversed != (r->reversed != 0)) {
+      out->status = PGR_RA_REFUSE; out->reason = PGR_RA_REASON_NOT_ELIGIBLE; return PGR_RA_REFUSE;
+    }
+    int paused = invoke_getter_bool(g_cfg.m_isPaused, svc, deadline, generation, true, &status, &reason);
+    if (paused < 0) { out->status = status; out->reason = reason; return status; }
+    if (!paused) { out->status = PGR_RA_REFUSE; out->reason = PGR_RA_REASON_NOT_ELIGIBLE; return PGR_RA_REFUSE; }
+    if (!preflight(deadline, generation, &status, &reason)) { out->status = status; out->reason = reason; return status; }
+    void *self = svc.get();
+    if (!self) { out->status = PGR_RA_FAULT; out->reason = PGR_RA_REASON_NATIVE_ERROR; return PGR_RA_FAULT; }
+    void *exc = nullptr;
+    void *promise = reinterpret_cast<Invoke>(g_cfg.runtime_invoke)(g_cfg.m_resume, self, nullptr, &exc);
+    if (exc) { out->status = PGR_RA_FAULT; out->reason = PGR_RA_REASON_NATIVE_ERROR; return PGR_RA_FAULT; }
+    if (promise) { Root tmp; tmp.set(promise); }
+    // Submission alone never releases movement. Java waits for a fresh unpaused snapshot.
+    out->status = PGR_RA_SUCCESS; out->reason = PGR_RA_REASON_NONE; return PGR_RA_SUCCESS;
+  }
   if (cs.paused || !cs.started || !cs.completed_walk || !cs.in_range_end) {
     out->status = PGR_RA_REFUSE; out->reason = PGR_RA_REASON_NOT_ELIGIBLE; return PGR_RA_REFUSE;
   }
@@ -482,7 +500,7 @@ bool validate_config(const PgrRoutesActionsConfig *c, int *rc) {
   if (c->size != sizeof(PgrRoutesActionsConfig)) { *rc = PGR_RA_ERR_BAD_SIZE; return false; }
   void *const *ptrs = reinterpret_cast<void *const *>(
       reinterpret_cast<const unsigned char *>(c) + offsetof(PgrRoutesActionsConfig, runtime_invoke));
-  for (int i = 0; i < PGR_RA_PTR_COUNT; ++i)
+  for (int i = 0; i < PGR_RA_REQUIRED_PTR_COUNT; ++i)
     if (ptrs[i] == nullptr) { *rc = PGR_RA_ERR_MISSING_PTR; return false; }
   *rc = 0;  // success; api_install ignores *rc when this returns true
   return true;
@@ -522,7 +540,7 @@ int api_execute(const PgrRoutesActionsRequest *req, PgrRoutesActionsOutput *out)
   if (req->version != 1) return reject(PGR_RA_ERR_BAD_VERSION, PGR_RA_REASON_NATIVE_ERROR);
   if (req->size != sizeof(*req)) return reject(PGR_RA_ERR_BAD_SIZE, PGR_RA_REASON_NATIVE_ERROR);
   const PgrRoutesActionsRequest r=*req;
-  if (r.action>PGR_RA_ACT_PAUSE || r.reserved || r.reversed>1 || r.id_length>PGR_RA_ID_MAX ||
+  if (r.action>PGR_RA_ACT_RESUME || r.reserved || r.reversed>1 || r.id_length>PGR_RA_ID_MAX ||
       (r.action==PGR_RA_ACT_CURRENT && r.seq!=0)) return reject(PGR_RA_FAULT,PGR_RA_REASON_NATIVE_ERROR);
   const bool mutating=r.action!=PGR_RA_ACT_CURRENT;
   if (!r.tid || r.tid!=current_tid() || !reinterpret_cast<ThreadCur>(g_cfg.thread_current)() || !owner_ready(r.tid))
@@ -570,7 +588,8 @@ int api_execute(const PgrRoutesActionsRequest *req, PgrRoutesActionsOutput *out)
       case PGR_RA_ACT_CURRENT:return do_current(service,deadline,generation,&staged);
       case PGR_RA_ACT_DISCOVER:return do_discover(service,deadline,generation,&staged);
       case PGR_RA_ACT_START:return do_start(service,&r,deadline,generation,&staged);
-      case PGR_RA_ACT_COMPLETE:return do_complete(service,&r,deadline,generation,&staged);
+      case PGR_RA_ACT_RESUME:
+      case PGR_RA_ACT_COMPLETE:return do_current_action(service,&r,deadline,generation,&staged);
       case PGR_RA_ACT_PAUSE:return do_pause(service,deadline,generation,&staged);
     }
     return fail(PGR_RA_FAULT,PGR_RA_REASON_NATIVE_ERROR);

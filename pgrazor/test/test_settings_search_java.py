@@ -32,6 +32,7 @@ class SettingsSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='pgrazor-settings-search-') as work:
             subprocess.run(
                 [javac, '-encoding', 'UTF-8', '-d', work,
+                 str(ROOT / 'src/dev/pgrazor/DiscordState.java'),
                  str(ROOT / 'src/dev/pgrazor/SettingsSearch.java'),
                  str(ROOT / 'test/SettingsSearchTest.java')],
                 check=True, timeout=45)

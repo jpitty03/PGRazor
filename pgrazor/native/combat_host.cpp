@@ -8,6 +8,7 @@
 #include "rocket_actions.h"
 #include "rocket_combat.h"
 #include "rocket_minigame.h"
+#include "pvp_combat.h"
 #include "dailies.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -108,7 +109,11 @@ enum HookSlot : unsigned {
     HK_GYM_NEXT_PRESS = 42,
     HK_GYM_NEXT_LEAVE = 43,
     HK_GYM_NEXT_DISMISS = 44,
-    HK_COUNT           = 45
+    HK_PVP_VS_ENTER    = 45,
+    HK_PVP_VS_EXIT     = 46,
+    HK_PVP_NPC_ENTER   = 47,
+    HK_PVP_NPC_EXIT    = 48,
+    HK_COUNT           = 49
 };
 
 constexpr size_t kEventCap     = 256;
@@ -134,6 +139,7 @@ const PgrRocketMiniApi         *g_rocket_mini    = nullptr;
 const pgr_rocket_actions_api_v1 *g_rocket_actions = nullptr;
 const pgr_rocket_combat_api_v1 *g_rocket_combat  = nullptr;
 const pgr_battle_api_v1        *g_battles        = nullptr;
+const PgrPvpCombatApi          *g_pvp_combat     = nullptr;
 
 std::array<std::atomic<void *>, HK_COUNT> g_originals{};
 std::array<void *, HK_COUNT> g_hook_targets{};
@@ -227,6 +233,9 @@ void ensure_leaves_latched_on_owner(uint64_t tid) {
     }
     if ((caps & PGR_CBH_CAP_BATTLES) && g_battles && !g_in_tick.load(std::memory_order_relaxed)) {
         g_battles->tick(tid, 0);
+    }
+    if (g_pvp_combat && !g_in_tick.load(std::memory_order_relaxed)) {
+        g_pvp_combat->tick(tid, 0);
     }
     if ((caps & PGR_CBH_CAP_ROCKET_MINIGAME) && g_rocket_mini) {
         g_rocket_mini->tick(1);
@@ -576,6 +585,7 @@ struct PinnedArgs {
     void *get(size_t i)const{return handles[i]?reinterpret_cast<void*(*)(uintptr_t)>(g_cfg.gchandle_get_target)(handles[i]):borrowed[i];}
 };
 bool rocket_gate(uint64_t *tid){return (g_capabilities.load()&PGR_CBH_CAP_ROCKET_COMBAT)&&g_rocket_combat&&observation_allowed(tid);}
+bool pvp_gate(uint64_t *tid){return g_pvp_combat&&observation_allowed(tid);}
 bool battle_gate(uint64_t *tid){return (g_capabilities.load()&PGR_CBH_CAP_BATTLES)&&g_battles&&observation_allowed(tid);}
 void hook_rk_enter(void *self,void *a1, void *a2, void *method){
  auto orig=reinterpret_cast<Fn4Ptr>(load_original(HK_RK_ENTER));FrameGuard frame;uint64_t tid=0;
@@ -603,17 +613,33 @@ void hook_rk_ui_close(void *self,void *method){
  if(pins.valid&&rocket_gate(&tid)){g_rocket_combat->observe(PGR_RC_OBS_UI_CLOSE,pins.get(0),0,tid);
   drain_leaf_events(tid);}orig(pins.get(0),method);
 }
+template<HookSlot SLOT> void hook_pvp_enter(void *self,void *a1,void *a2,void *method){
+ auto orig=reinterpret_cast<Fn4Ptr>(load_original(SLOT));FrameGuard frame;uint64_t tid=0;
+ if(!pvp_gate(&tid)){orig(self,a1,a2,method);return;}PinnedArgs pins{self,a1,a2};
+ if(pins.valid&&pvp_gate(&tid))g_pvp_combat->observe(PGR_PVP_OBS_SCOPE_ENTER,pins.get(0),tid);
+ orig(pins.get(0),pins.get(1),pins.get(2),method);
+}
+template<HookSlot SLOT> void hook_pvp_exit(void *self,void *method){
+ auto orig=reinterpret_cast<Fn2Ptr>(load_original(SLOT));FrameGuard frame;uint64_t tid=0;
+ if(!pvp_gate(&tid)){orig(self,method);return;}PinnedArgs pins{self};
+ if(pins.valid&&pvp_gate(&tid))g_pvp_combat->observe(PGR_PVP_OBS_SCOPE_EXIT,pins.get(0),tid);
+ orig(pins.get(0),method);
+}
 void hook_rk_vn_update(void *self,void *a1, void *method){
  auto orig=reinterpret_cast<Fn3Ptr>(load_original(HK_RK_VN_UPDATE));FrameGuard frame;uint64_t tid=0;
- if(!rocket_gate(&tid)){orig(self,a1,method);return;}PinnedArgs pins{self,a1};
- if(pins.valid&&rocket_gate(&tid)){g_rocket_combat->observe(PGR_RC_OBS_VNEXT_UPDATE,pins.get(0),0,tid);
-  drain_leaf_events(tid);}orig(pins.get(0),pins.get(1),method);
+ if(!observation_allowed(&tid)){orig(self,a1,method);return;}PinnedArgs pins{self,a1};
+ if(pins.valid&&observation_allowed(&tid)){
+  if(rocket_gate(&tid)){g_rocket_combat->observe(PGR_RC_OBS_VNEXT_UPDATE,pins.get(0),0,tid);drain_leaf_events(tid);}
+  if(pvp_gate(&tid))g_pvp_combat->observe(PGR_PVP_OBS_VNEXT_UPDATE,pins.get(0),tid);
+ }orig(pins.get(0),pins.get(1),method);
 }
 void hook_rk_vn_close(void *self,void *method){
  auto orig=reinterpret_cast<Fn2Ptr>(load_original(HK_RK_VN_CLOSE));FrameGuard frame;uint64_t tid=0;
- if(!rocket_gate(&tid)){orig(self,method);return;}PinnedArgs pins{self};
- if(pins.valid&&rocket_gate(&tid)){g_rocket_combat->observe(PGR_RC_OBS_VNEXT_CLOSE,pins.get(0),0,tid);
-  drain_leaf_events(tid);}orig(pins.get(0),method);
+ if(!observation_allowed(&tid)){orig(self,method);return;}PinnedArgs pins{self};
+ if(pins.valid&&observation_allowed(&tid)){
+  if(rocket_gate(&tid)){g_rocket_combat->observe(PGR_RC_OBS_VNEXT_CLOSE,pins.get(0),0,tid);drain_leaf_events(tid);}
+  if(pvp_gate(&tid))g_pvp_combat->observe(PGR_PVP_OBS_VNEXT_CLOSE,pins.get(0),tid);
+ }orig(pins.get(0),method);
 }
 void hook_rk_prompt(void *self,uint8_t show, void *method){
  auto orig=reinterpret_cast<FnPtrBoolPtr>(load_original(HK_RK_PROMPT));FrameGuard frame;uint64_t tid=0;
@@ -1341,6 +1367,70 @@ int finish_setup_locked(uint64_t tid) {
         return PGR_CBH_ERR_LEAF_INIT;
     }
 
+    if(g_default_bind_mode&&(caps&PGR_CBH_CAP_ROCKET_COMBAT)) {
+        const auto *api=api_table<PgrMetaApi>(pgrazor_runtime_metadata_api(1));
+        const auto *boot=api_table<PgrBootApi>(pgrazor_runtime_bootstrap_api(1));
+        PgrBootBinding binding{};
+        bool pvp_ok=false;
+        const PgrPvpCombatApi *pvp=api_table<PgrPvpCombatApi>(pgrazor_pvp_combat_api(PGR_PVP_API_VERSION));
+        if(api&&api->resolve_class&&api->validate_method&&boot&&boot->snapshot&&
+           boot->snapshot(&binding)==0&&binding.module_base&&binding.meta.debug_get_method_info&&
+           pvp&&pvp->version==PGR_PVP_API_VERSION&&pvp->size==sizeof(PgrPvpCombatApi)) {
+            auto resolve_cls=[&](const char *name)->void*{
+                PgrMetaClassQuery q{};q.version=1;q.size=sizeof(q);
+                q.name_space="Niantic.Holoholo.Combat.Contexts";q.name=name;q.canonical_match=PGR_MD_MATCH_EXACT;
+                PgrMetaClassResult r{};return api->resolve_class(&q,&r)==0?const_cast<void*>(r.klass):nullptr;
+            };
+            auto verify_code=[&](void *owner_cls,const char *mname,uint32_t pc,const char *p0,const char *p1,uint64_t rva)->void*{
+                if(!owner_cls)return nullptr;
+                PgrMetaMethodQuery q{};q.version=1;q.size=sizeof(q);q.owner=owner_cls;q.name=mname;
+                q.return_type="System.Void";q.return_match=PGR_MD_MATCH_EXACT;q.param_count=pc;
+                q.param_types[0]=p0;q.param_types[1]=p1;
+                q.param_match[0]=q.param_match[1]=PGR_MD_MATCH_EXACT;
+                PgrMetaMethodResult r{};
+                if(api->validate_method(&q,&r)!=0||!r.method)return nullptr;
+                void *info[3]={nullptr,nullptr,nullptr};
+                auto dbg=reinterpret_cast<bool(*)(const void*,void*)>(binding.meta.debug_get_method_info);
+                if(!dbg(r.method,info)||!info[0])return nullptr;
+                const void *expected=static_cast<const char*>(binding.module_base)+rva;
+                return info[0]==expected?info[0]:nullptr;
+            };
+            void *vs_cls=resolve_cls("VsSeekerCombatState");
+            void *npc_cls=resolve_cls("NpcCombatState");
+            void *vs_en=verify_code(vs_cls,"EnterState",2,"Niantic.Platform.GameStates.StateLogic.IStateApi","Niantic.Holoholo.Combat.Contexts.VsSeekerCombatState.Data",PGR_GAME_COMBAT_HOST_CPP_VSSEEKER_ENTER_RVA);
+            void *vs_ex=verify_code(vs_cls,"ExitState",0,nullptr,nullptr,PGR_GAME_COMBAT_HOST_CPP_VSSEEKER_EXIT_RVA);
+            void *npc_en=verify_code(npc_cls,"EnterState",2,"Niantic.Platform.GameStates.StateLogic.IStateApi","Niantic.Holoholo.Combat.Contexts.NpcCombatState.Data",PGR_GAME_COMBAT_HOST_CPP_NPC_ENTER_RVA);
+            void *npc_ex=verify_code(npc_cls,"ExitState",0,nullptr,nullptr,PGR_GAME_COMBAT_HOST_CPP_NPC_EXIT_RVA);
+            if(vs_en&&vs_ex&&npc_en&&npc_ex) {
+                PgrPvpCombatConfig pc{};
+                pc.version=PGR_PVP_API_VERSION;pc.size=sizeof(pc);
+                pc.gchandle_new=reinterpret_cast<void*>(g_cfg.gchandle_new);
+                pc.gchandle_get_target=reinterpret_cast<void*>(g_cfg.gchandle_get_target);
+                pc.gchandle_free=reinterpret_cast<void*>(g_cfg.gchandle_free);
+                pc.object_get_class=reinterpret_cast<void*>(g_cfg.object_get_class);
+                pc.object_unbox=reinterpret_cast<void*>(g_cfg.object_unbox);
+                pc.runtime_invoke=reinterpret_cast<void*>(g_cfg.runtime_invoke);
+                pc.field_get_value=reinterpret_cast<void*>(g_cfg.field_get_value);
+                pc.m_alive=md_m(5);pc.vm_blocked=md_h(H_RK_VN_BLOCKED_M);
+                pc.vm_fast=md_h(H_RK_VN_FAST_M);
+                pc.vf_gesture=md_h(H_RK_VN_GESTURE);
+                pc.vf_enabled=md_h(H_RK_VN_ENABLED);pc.vf_tap=md_h(H_RK_VN_TAP);
+                pc.class_vsseeker=vs_cls;pc.class_npc=npc_cls;
+                pc.class_rvui=md_k(OC_RVUI);pc.class_rvgest=md_k(OC_RVGEST);
+                pc.class_bool=md_c(6);
+                const HookEntry pvp_entries[4]={
+                    {HK_PVP_VS_ENTER, vs_en,  reinterpret_cast<void*>(hook_pvp_enter<HK_PVP_VS_ENTER>)},
+                    {HK_PVP_VS_EXIT,  vs_ex,  reinterpret_cast<void*>(hook_pvp_exit<HK_PVP_VS_EXIT>)},
+                    {HK_PVP_NPC_ENTER,npc_en, reinterpret_cast<void*>(hook_pvp_enter<HK_PVP_NPC_ENTER>)},
+                    {HK_PVP_NPC_EXIT, npc_ex, reinterpret_cast<void*>(hook_pvp_exit<HK_PVP_NPC_EXIT>)}
+                };
+                if(pvp->configure(&pc)==PGR_PVP_OK&&install_hook_group(pvp_entries,4)) {
+                    g_pvp_combat=pvp;pvp_ok=true;
+                }
+            }
+        }
+        transport_ready_action(61,pvp_ok,pvp_ok?"Ready":"Unavailable: pvp-hooks");
+    }
     if(g_default_bind_mode&&(caps&PGR_CBH_CAP_BATTLES)) {
         const bool next_ready=install_gym_next();
         queue_event(PGR_CBH_EV_BATTLE_ACTION,1,0,owner,next_ready?
@@ -1593,6 +1683,7 @@ int api_tick(uint64_t proven_tid) {
     // Re-read and serialize gate publication after each managed leaf pass. A revoke
     // during Rocket work cannot be overwritten by a stale pre-tick Battle snapshot.
     if((caps&PGR_CBH_CAP_ROCKET_COMBAT)&&g_rocket_combat){refresh_leaf_gates();g_rocket_combat->tick(proven_tid,terminal()?1:0);}
+    if(g_pvp_combat){g_pvp_combat->tick(proven_tid,terminal()?1:0);}
     if((caps&PGR_CBH_CAP_ROCKET_MINIGAME)&&g_rocket_mini){refresh_leaf_gates();if(terminal())g_rocket_mini->restore();g_rocket_mini->tick(1);}
     if((caps&PGR_CBH_CAP_BATTLES)&&g_battles){refresh_leaf_gates();g_battles->tick(proven_tid,terminal()?1:0);}
     tick_gym_next();
@@ -1623,6 +1714,9 @@ int api_stop(uint64_t proven_tid) {
     if ((caps & PGR_CBH_CAP_ROCKET_COMBAT) && g_rocket_combat) {
         g_rocket_combat->update(0, 0, tid);
         g_rocket_combat->tick(tid, 1);
+    }
+    if (g_pvp_combat) {
+        g_pvp_combat->stop(tid);
     }
     if ((caps & PGR_CBH_CAP_BATTLES) && g_battles) {
         g_battles->update(0, 0, 1u, tid);

@@ -61,6 +61,14 @@ extern "C" void pgr_transfer_facts_set_max_battle(void *origin_field, void *case
   g_max_battle_case.store(case_field, std::memory_order_relaxed);
   g_max_battle_origin.store(origin_field, std::memory_order_release);
 }
+static std::atomic<int32_t> g_gbl_value{0};
+static std::atomic<void *> g_gbl_case{nullptr};
+static std::atomic<void *> g_gbl_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_gbl(void *origin_field, void *case_field, int32_t gbl_value) {
+  g_gbl_value.store(gbl_value, std::memory_order_relaxed);
+  g_gbl_case.store(case_field, std::memory_order_relaxed);
+  g_gbl_origin.store(origin_field, std::memory_order_release);
+}
 static std::atomic<void *> g_form_field{nullptr};
 extern "C" void pgr_transfer_facts_set_form_costume(void *form_field) {
   g_form_field.store(form_field, std::memory_order_release);
@@ -336,6 +344,12 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       void *origin = field_ptr(pk, max_battle_origin);
       if (origin) origin_case = field_i32(origin, g_max_battle_case.load(std::memory_order_relaxed));
     }
+    void *gbl_origin = g_gbl_origin.load(std::memory_order_acquire);
+    int32_t gbl_origin_case = 0;  // 0: the game named no origin for this Pokemon
+    if (gbl_origin) {
+      void *origin = field_ptr(pk, gbl_origin);
+      if (origin) gbl_origin_case = field_i32(origin, g_gbl_case.load(std::memory_order_relaxed));
+    }
 
     void *display = gc_get(display_root);
     int32_t costume = field_i32(display, g_cfg.f_costume);
@@ -412,6 +426,13 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       flags |= PGR_TF_FLAG_MAX_BATTLE_KNOWN;
       if (origin_case == g_max_battle_value.load(std::memory_order_relaxed)) flags |= PGR_TF_FLAG_MAX_BATTLE;
     }
+    if (gbl_origin_case > 0) {
+      flags |= PGR_TF_FLAG_GBL_KNOWN;
+      if (gbl_origin_case == g_gbl_value.load(std::memory_order_relaxed)) flags |= PGR_TF_FLAG_GBL;
+    }
+    // Species only, read above with the other scalars: no managed call. The policy keeps the rare
+    // flag as the game reports it and strips that rule for Meltan itself.
+    if (species == 808) flags |= PGR_TF_FLAG_MELTAN;
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

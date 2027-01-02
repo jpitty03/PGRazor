@@ -10,7 +10,8 @@
 
 namespace pgr_auto_rocket {
 
-// "T1|token|running|targets|maxBattles|walk|transfer|cooldownMs|radiusM[|gruntTypes]"
+// "T1|token|running|targets|maxBattles|walk|transfer|cooldownMs|radiusM[|gruntTypes[|species[|1]]]"
+// A trailing |1 skips spins at Rocket targets. The species field may then be empty.
 //  targets: 0 grunts only, 1 grunts and leaders. transfer: 0 keep every catch, 1 apply the transfer rules.
 //  gruntTypes: which grunts to battle, bit 0 untyped (mixed) grunts and bit t HoloPokemonType t (1..18);
 //  left out means every grunt.
@@ -26,6 +27,7 @@ struct Command {
     int max_battles = 0;
     bool walk = true;
     bool transfer = false;
+    bool skip_target_spins = false;
     int64_t cooldown_ms = 0;
     int64_t radius_m = 0;
     uint32_t grunt_types = kAllGruntTypes;
@@ -62,11 +64,17 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     if (!data || size < 19 || size > 255 || data[0] != 'T' || data[1] != '1' || data[2] != '|') return false;
     uint64_t v[9]{};
     std::vector<int> species;
+    bool skip_target_spins = false;
     size_t field = 0, start = 3;
     for (size_t i = 3; i <= size; ++i) {
         if (i < size && data[i] != '|') continue;
-        if (field == 9) {  // the species list, last
-            if (i < size || !parse_species(data + start, i - start, species)) return false;
+        if (field == 9) {
+            if (i == start && i == size) return false;
+            if (i != start && !parse_species(data + start, i - start, species)) return false;
+            if (i < size) {
+                if (size - i != 2 || data[i+1] != '1') return false;
+                skip_target_spins = true;
+            }
             ++field;
             break;
         }
@@ -89,6 +97,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     c.radius_m = static_cast<int64_t>(v[7]);
     c.grunt_types = field >= 9 ? static_cast<uint32_t>(v[8]) : kAllGruntTypes;
     c.species = species;
+    c.skip_target_spins = skip_target_spins;
     out = c;
     return true;
 }

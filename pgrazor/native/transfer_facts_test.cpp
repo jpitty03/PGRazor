@@ -341,6 +341,21 @@ int main(int argc, char **argv) {
     assert(g_handles.empty());
   }
 
+  // 3b. Meltan: only species 808 carries the Meltan flag; its evolution and other species do not.
+  { reset_flags();
+    FakeDisplay d = make_display(); FakePokemon pk = make_pokemon(&d); pk.species = 808;
+    g_rare_val = 1;  // the game reports Meltan as rare, like any mythical
+    PgrTransferFactsRequest r = make_request(&pk, 0);
+    assert(api->inspect(&r, &out) == PGR_TF_VALID);
+    assert((out.flags & PGR_TF_FLAG_MELTAN) && (out.flags & PGR_TF_FLAG_RARE));
+    assert(g_handles.empty());
+    pk.species = 809;
+    assert(api->inspect(&r, &out) == PGR_TF_VALID && !(out.flags & PGR_TF_FLAG_MELTAN));
+    pk.species = 25;
+    assert(api->inspect(&r, &out) == PGR_TF_VALID && !(out.flags & PGR_TF_FLAG_MELTAN));
+    assert(g_handles.empty());
+  }
+
   // 4. Costume via costume / original-costume (not an event); event via limited string length.
   { reset_flags();
     FakeDisplay d = make_display(); d.costume = 7;  // != costume_none

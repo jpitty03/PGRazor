@@ -13,7 +13,7 @@ final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
         EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18,
         HOTSPOTS = 19, SHINY = 20, MAP_TAP = 21,
-        SEARCH = 22, LAYERS = 23, LOCATE = 24, CLOSE = 25, COPY = 26;
+        SEARCH = 22, LAYERS = 23, LOCATE = 24, CLOSE = 25, COPY = 26, TRASH = 27, REFRESH = 28;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
@@ -248,6 +248,24 @@ final class MenuIcon extends View {
             case CLOSE: {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2f);
                 canvas.drawLine(6, 6, 18, 18, paint); canvas.drawLine(18, 6, 6, 18, paint);
+                break;
+            }
+            case TRASH: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.75f);
+                canvas.drawLine(3,6,21,6,paint);
+                Path bin = new Path();
+                bin.moveTo(9,6); bin.lineTo(9,3); bin.lineTo(15,3); bin.lineTo(15,6);
+                bin.moveTo(5,6); bin.lineTo(6,19); bin.quadTo(6,21,8,21);
+                bin.lineTo(16,21); bin.quadTo(18,21,18,19); bin.lineTo(19,6);
+                canvas.drawPath(bin,paint);
+                canvas.drawLine(10,10,10,17,paint); canvas.drawLine(14,10,14,17,paint);
+                break;
+            }
+            case REFRESH: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
+                canvas.drawArc(4,4,20,20,14,317,false,paint);
+                canvas.drawLine(19.5f,3,19.5f,8.5f,paint);
+                canvas.drawLine(14,8.5f,19.5f,8.5f,paint);
                 break;
             }
             case COPY: {

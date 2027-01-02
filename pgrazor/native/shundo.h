@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <cstring>
 #include "shared_metadata.h"
 // Shundo Sniper, native half. Java teleports to a 100% IV spawn from the feeds and names its encounter
 // id on transport string slot 19 ("S1|<request>|<encounter id>|<go>|<running>|<keep>"), or, for a spawn a feed
@@ -13,6 +14,21 @@
 // a Master Ball) after a Golden Razz (or Razz) Berry, as excellent curveballs. Results go out as
 // "shundo-sniper" events tagged with the request number. With keep at 0..100 a non-shiny with at least that
 // IV percent is held and caught the same way ("keep" instead of "shiny"); that is the only way a Zorua is
-// caught, because its shiny flag is the buddy's.
+// caught, because its shiny flag is the buddy's. Active requests can append a berry order (|B=...) or skip berries (|B=none)
+// and then |T=1 to submit a successful catch to Auto Transfer when enabled and Keep All is off.
 void pgr_shundo_tick(uint64_t tid, const PgrSharedMetadataOutput *metadata);
 void pgr_shundo_stop(uint64_t tid);
+
+// Sampled once per Autopilot tick on the same Unity owner. No object survives a tick.
+struct ShundoReservation {
+ char key[22]{}; // Autopilot's 'p' followed by the unsigned encounter ID
+ int dex=0;
+ double lat=0,lon=0;
+ bool throwing=false;
+ bool covers_spot(void *candidate) const;
+ bool matches(const char *candidate_key,uint32_t length,void *candidate) const {
+  if(key[0])return length==std::strlen(key)&&!std::memcmp(key,candidate_key,length);
+  return dex>0&&covers_spot(candidate);
+ }
+};
+ShundoReservation pgr_shundo_reservation();

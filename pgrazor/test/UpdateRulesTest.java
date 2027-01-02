@@ -10,6 +10,8 @@ public final class UpdateRulesTest {
         check(UpdateRules.newer("v0.3.10", "v0.3.9"), "numbers compare as numbers, not text");
         check(!UpdateRules.newer("v0.3.6", "v0.3.6"), "same release is not newer");
         check(!UpdateRules.newer("v0.3.5", "v0.3.6"), "older release is not newer");
+        check(!UpdateRules.newer("v0.3.35", "v0.3.35-modules.4"), "module preview stays ahead of its base release");
+        check(UpdateRules.newer("v0.3.36", "0.3.35-modules.4"), "module preview receives the next stable update");
         check(UpdateRules.newer("v0.3.6", "v0.3.6-beta.1"), "a full release replaces its pre-release");
         check(!UpdateRules.newer("v0.3.6-beta.2", "v0.3.6"), "a pre-release does not replace the full release");
         check(!UpdateRules.newer("v0.3.6-beta.2", "v0.3.6-beta.1"), "pre-releases of one version are not ordered");
