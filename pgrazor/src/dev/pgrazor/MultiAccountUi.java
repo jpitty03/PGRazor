@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -118,6 +119,41 @@ final class MultiAccountUi {
         else if (!MultiAccount.stop(kind)) single.run();
     }
 
+    private int maxCap() {
+        switch (kind) {
+            case RAID: return AutoRaidPreferences.MAX_RAIDS_MAX;
+            case GYM: return AutoGymPreferences.MAX_GYMS_MAX;
+            case ROCKET: return AutoRocketPreferences.MAX_BATTLES_MAX;
+            case MAX: return AutoMaxPreferences.MAX_BATTLES_MAX;
+            default: return 0;
+        }
+    }
+
+    private void editCap(Context ui, Properties caps, Button button, String id, String name) {
+        EditText input = new EditText(ui);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("1–" + maxCap());
+        input.setText(caps.getProperty(id, ""));
+        input.selectAll();
+        AlertDialog d = new AlertDialog.Builder(ui).setTitle(name + " · " + kind.label)
+            .setView(input).setPositiveButton("Set limit", null).setNegativeButton("Cancel", null)
+            .setNeutralButton("Use shared", (dialog, which) -> { caps.remove(id); button.setText("Shared"); }).create();
+        DialogLifecycle.bind(activity, d, null);
+        d.setOnShowListener(x -> {
+            Theme.chrome(d); Theme.card(d);
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    int n = Integer.parseInt(input.getText().toString().trim());
+                    if (n < 1 || n > maxCap()) throw new NumberFormatException();
+                    caps.setProperty(id, Integer.toString(n));
+                    button.setText("Max " + n);
+                    d.dismiss();
+                } catch (NumberFormatException bad) { input.setError("Enter 1–" + maxCap()); }
+            });
+        });
+        d.show();
+    }
+
     private void pick() {
         Context ui = Theme.wrap(activity);
         if (!AccountProfiles.globalLocation()) { Toast.makeText(activity, "Turn on Sync location in Accounts first.", Toast.LENGTH_SHORT).show(); return; }
@@ -127,7 +163,16 @@ final class MultiAccountUi {
         String cur = AccountSwitcher.current();
         LinearLayout box = new LinearLayout(ui); box.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); box.setPadding(pad, Theme.dp(ui, 4), pad, 0);
-        TextView note = new TextView(ui); note.setText("Runs on each, then back here."); note.setTextColor(Theme.muted());
+        Properties caps = new Properties();
+        try { caps.putAll(MultiAccount.caps(kind)); }
+        catch (IllegalArgumentException bad) {
+            Toast.makeText(activity, "Account limits could not be read. Set them again before saving.", Toast.LENGTH_LONG).show();
+        }
+        TextView note = new TextView(ui);
+        String unit = kind == MultiAccount.Kind.GYM ? "gyms or placements" : kind == MultiAccount.Kind.RAID ? "raid starts" : "battles";
+        note.setText("Runs on each, then back here." + (maxCap() == 0 ? "" :
+            " Tap Shared to cap " + unit + " for one trainer. The lower of the two limits applies."));
+        note.setTextColor(Theme.muted());
         box.addView(note);
         List<CheckBox> checks = new ArrayList<>();
         for (AccountProfileStore.Profile p : list) {
@@ -135,14 +180,25 @@ final class MultiAccountUi {
             String name = p.trainer.isEmpty() ? "Account" : p.trainer;
             c.setText(p.id.equals(cur) ? name + " (this)" : name);
             c.setChecked(chosen.isEmpty() ? p.id.equals(cur) : chosen.contains(p.id));
-            c.setTag(p.id); checks.add(c); box.addView(c);
+            c.setTag(p.id); checks.add(c);
+            if (maxCap() == 0) { box.addView(c); continue; }
+            LinearLayout row = new LinearLayout(ui); row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            Button cap = new Button(ui); cap.setAllCaps(false);
+            cap.setText(caps.containsKey(p.id) ? "Max " + caps.getProperty(p.id) : "Shared");
+            cap.setEnabled(c.isChecked());
+            c.setOnCheckedChangeListener((view, checked) -> cap.setEnabled(checked));
+            cap.setOnClickListener(v -> editCap(ui, caps, cap, p.id, name));
+            row.addView(cap); box.addView(row);
         }
         ScrollView scroll = new ScrollView(ui); scroll.addView(box);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Accounts").setView(scroll)
             .setPositiveButton("Save", (x, w) -> {
                 List<String> out = new ArrayList<>();
                 for (CheckBox c : checks) if (c.isChecked()) out.add((String) c.getTag());
-                MultiAccount.setSelected(kind, out); refresh(false);
+                if (locked) return;
+                if (!MultiAccount.saveSelection(kind, out, caps)) Toast.makeText(activity, "Could not save accounts", Toast.LENGTH_SHORT).show();
+                refresh(false);
             }).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> { Theme.style(box); Theme.chrome(d); Theme.card(d); });
