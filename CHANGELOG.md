@@ -4,10 +4,16 @@
 
 ### New features
 
+- **Invert shown** flips the selection for visible species. Autopilot’s **Catch only** list now fits every species.
+- **Keep Meltan** lets you protect Meltan separately from other mythical Pokémon. Existing settings retain their previous protection.
+
 - **Settings → Modules** lets Discord members enable Live feeds and download the Auto PvP team analyzer preview on supported builds. Selected modules return after the app confirms access.
 - **Discord sign-in** is available at the bottom of Settings. Manage it under **Accounts & Backup**.
 
 ### Improvements & fixes
+
+- **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
+- **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
 
 - **Shiny Sniper** groups targets, sources, catching and movement on one screen. You can skip berries with **None** and edit transfer rules or manage modules without leaving the screen.
 - **Pokémon & Transfer** adds a level slider with an off position at zero and puts Minimum IV beside Keep shiny Pokémon.

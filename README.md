@@ -39,6 +39,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 
+**Unreleased:** In Auto Transfer’s **Custom keep list** or Autopilot’s **Catch only** filter, start with an empty list and tick the species to skip. Clear the search, choose **All Pokemon**, then tap **Invert shown**. With a search or category active, only matching species change.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
