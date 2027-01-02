@@ -161,9 +161,12 @@ public final class Control {
     private static volatile boolean quickSummaryConfigured, quickSummaryReady, quickSummaryEnabled;
     private static volatile boolean quickSummaryAutoDismiss;
     private static volatile boolean autoTransferEnabled, autoTransferReady;
-    static final int TRANSFER_PROTECTION_COUNT=16;
+    static final int TRANSFER_PROTECTION_COUNT=17;
     private static final int TRANSFER_PROTECTION_MASK=(1<<TRANSFER_PROTECTION_COUNT)-1;
-    private static volatile int transferProtect=2047;
+    /** Protect bit 16: Meltan only. Bit 0 covers every other legendary/mythical/Ultra Beast. */
+    static final int TRANSFER_KEEP_MELTAN=1<<16;
+    private static final int DEFAULT_TRANSFER_PROTECT=2047|TRANSFER_KEEP_MELTAN;
+    private static volatile int transferProtect=DEFAULT_TRANSFER_PROTECT;
     /** Auto transfer keeps every catch at or above this IV percent (0..100). */
     public static final int TRANSFER_KEEP_IV_DEFAULT=90;
     private static volatile int transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;
@@ -646,7 +649,7 @@ public final class Control {
      * keep-level, or "K3|<percent>|<level>|<shiny percent>" with a shiny minimum IV.
      */
     public static String transferKeepIvConfig(){int level=transferKeepLevel,shiny=transferShinyMinIv;if(shiny>0)return "K3|"+transferKeepIv+"|"+level+"|"+shiny;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
-    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=TRANSFER_PROTECTION_MASK?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
+    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=TRANSFER_PROTECTION_MASK?mask:DEFAULT_TRANSFER_PROTECT;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
     /** Main transfer permission; manual Keep All is applied only by the encounter consumer. */
@@ -1812,7 +1815,7 @@ public final class Control {
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
                 quickSpinEnabled=Boolean.parseBoolean(p.getProperty("quickSpin","false"));
                 autoTransferEnabled=Boolean.parseBoolean(p.getProperty("autoTransfer","false"));
-                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>TRANSFER_PROTECTION_MASK)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
+                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect",String.valueOf(DEFAULT_TRANSFER_PROTECT))); if(transferProtect<0||transferProtect>TRANSFER_PROTECTION_MASK)transferProtect=DEFAULT_TRANSFER_PROTECT; } catch(NumberFormatException e){transferProtect=DEFAULT_TRANSFER_PROTECT;}
                 // Keep shadow Pokemon (bit 256) arrived later: settings saved before it keep shadows too.
                 if(p.getProperty("transferProtectShadow")==null)transferProtect|=256;
                 // Keep Dynamax (512) and Keep Gigantamax (1024) arrived later still: older settings keep both.
@@ -1820,6 +1823,8 @@ public final class Control {
                 // "Keep event / costume" (bit 2) was one option before costume got its own bit (7):
                 // settings saved before the split keep costumes whenever they kept events.
                 if(p.getProperty("transferProtectSplit")==null&&(transferProtect&4)!=0)transferProtect|=128;
+                // Before the split, the legendary rule also protected Meltan.
+                if(p.getProperty("transferProtectMeltan")==null&&(transferProtect&1)!=0)transferProtect|=TRANSFER_KEEP_MELTAN;
                 try { transferKeepIv=Integer.parseInt(p.getProperty("transferKeepIv",String.valueOf(TRANSFER_KEEP_IV_DEFAULT))); if(!validTransferKeepIv(transferKeepIv))transferKeepIv=TRANSFER_KEEP_IV_DEFAULT; } catch(NumberFormatException e){transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;}
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
                 try { transferShinyMinIv=Integer.parseInt(p.getProperty("transferShinyMinIv","0")); if(!validTransferShinyMinIv(transferShinyMinIv))transferShinyMinIv=0; } catch(NumberFormatException e){transferShinyMinIv=0;}
@@ -1929,6 +1934,8 @@ public final class Control {
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectSplit"))merged.remove("transferProtectSplit");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectShadow"))merged.remove("transferProtectShadow");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMax"))merged.remove("transferProtectMax");
+            // A backup from before Meltan had its own option keeps Meltan via the legendary rule.
+            if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMeltan"))merged.remove("transferProtectMeltan");
             // A backup from before the shiny minimum IV kept every shiny; a current minimum must not weaken it.
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferShinyMinIv"))merged.remove("transferShinyMinIv");
             VgpTriggerPreferences.prepareImport(incoming,merged);
@@ -1990,7 +1997,7 @@ public final class Control {
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
-        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));p.setProperty("transferShinyMinIv",String.valueOf(transferShinyMinIv));
+        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferProtectMeltan","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));p.setProperty("transferShinyMinIv",String.valueOf(transferShinyMinIv));
         p.setProperty("transferKeepAll",String.valueOf(transferKeepAll)); p.setProperty("transferOverlay",String.valueOf(transferOverlayEnabled)); p.setProperty("transferKeepSpecies",transferKeepSpecies);
         p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));

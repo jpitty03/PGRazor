@@ -82,10 +82,10 @@ public final class ControlSettingsReloadTest {
         java.util.Properties oldProtect=new java.util.Properties(); oldProtect.setProperty("transferProtect","127");
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         // ...and backups from before Keep shadow Pokemon (bit 256) keep shadows.
-        if(Control.transferProtect()!=2047)throw new AssertionError("Old event/costume choice did not keep costumes, shadows and Max Pokemon");
+        if(Control.transferProtect()!=(2047|65536))throw new AssertionError("Old event/costume choice did not keep costumes, shadows, Max or Meltan Pokemon");
         oldProtect.setProperty("transferProtect","123");
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
-        if(Control.transferProtect()!=(123|256|1536))throw new AssertionError("Old event/costume off turned costume keeping on");
+        if(Control.transferProtect()!=(123|256|1536|65536))throw new AssertionError("Old event/costume off turned costume keeping on");
         // A current backup keeps the two choices apart, and the choice survives a reload.
         oldProtect.setProperty("transferProtect","4"); oldProtect.setProperty("transferProtectSplit","1");
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
@@ -103,6 +103,26 @@ public final class ControlSettingsReloadTest {
         if(Control.transferProtect()!=(4|16384))throw new AssertionError("Hatch protection lost on reload");
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         if(Control.transferProtect()!=4)throw new AssertionError("Old backup enabled hatch protection");
+        // Meltan was covered by the legendary bit (bit 0) before it got its own sub-option:
+        // an old backup with that bit on keeps Meltan too, one with it off does not gain Meltan.
+        oldProtect.setProperty("transferProtect","1");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(1|256|1536|65536))throw new AssertionError("Backup from before Keep Meltan did not keep Meltan with legendaries");
+        // From the split on, the two choices are kept apart and survive a reload.
+        oldProtect.setProperty("transferProtectMeltan","1");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(1|256|1536))throw new AssertionError("Meltan choice did not stay separate from legendaries");
+        Control.setTransferProtect(65536);
+        Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferProtect()!=65536)throw new AssertionError("Keep Meltan alone was not preserved");
+        Control.setTransferProtect(131072);
+        if ((Control.transferProtect() & Control.TRANSFER_KEEP_MELTAN) == 0)
+            throw new AssertionError("Invalid protection mask lost default Meltan protection");
+        Control.setTransferProtect(65536);
+        oldProtect.setProperty("transferProtect","4"); oldProtect.remove("transferProtectMeltan");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(4|256|1536))throw new AssertionError("Old backup without legendaries turned Meltan keeping on");
         // Shiny minimum IV: saved values survive a reload; a corrupt value falls back to keeping every shiny.
         for(String[] shiny:new String[][]{{"80","80"},{"100","100"},{"0","0"},{"101","0"},{"-1","0"},{"abc","0"}}){
             java.util.Properties shinyProps=new java.util.Properties(); shinyProps.setProperty("transferShinyMinIv",shiny[0]);

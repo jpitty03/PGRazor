@@ -265,7 +265,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
-        put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
+        put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts (except Meltan)", "Protects these species except Meltan, which has its own rule.");
+        put(DESCRIPTIONS, "Keep Meltan", "Protect Meltan from auto-transfer independently of other mythical Pokémon.");
         put(DESCRIPTIONS, "Keep shiny Pokémon", "Protect shinies that meet your IV cutoff.");
         put(DESCRIPTIONS, "Shiny minimum IV", "Set 0% to keep every shiny when shiny protection is on.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
@@ -301,6 +302,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Keep level at or above", "level cutoff threshold transfer keep minimum slider");
         put(SYNONYMS, "Keep IV at or above", "iv cutoff threshold percent transfer keep minimum slider");
         put(SYNONYMS, "Shiny minimum IV", "shiny iv cutoff threshold percent transfer keep");
+        put(SYNONYMS, "Keep Meltan", "meltan 808 mythical nut mystery box");
         put(SYNONYMS, "Custom keep list", "keep species list transfer");
         put(SYNONYMS, "Keep Great League PvP IVs", "pvp rank great league");
         put(SYNONYMS, "Keep Ultra League PvP IVs", "pvp rank ultra league");

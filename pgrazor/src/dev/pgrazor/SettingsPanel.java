@@ -887,8 +887,8 @@ final class SettingsPanel {
 
         LinearLayout keepC = group(transfer, "Always keep");
         // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11), research (12), Max Battle (13), hatch (14) and GBL rewards (15) are listed next to event.
-        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokémon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon","Keep hatched Pokémon","Keep GBL rewards"};
-        for (int i : new int[]{0,1,2,7,8,9,10,11,13,12,15,14,3,4,5,6}) {
+        String[] protections={"Keep legendary / mythical / Ultra Beasts (except Meltan)","Keep shiny Pokémon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon","Keep hatched Pokémon","Keep GBL rewards","Keep Meltan"};
+        for (int i : new int[]{0,16,1,2,7,8,9,10,11,13,12,15,14,3,4,5,6}) {
             final int bit = 1 << i;
             CheckBox box = new CheckBox(ui);
             box.setText(protections[i]);
