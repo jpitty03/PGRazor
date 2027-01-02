@@ -37,6 +37,14 @@ public final class BatchEvolutionSettings {
         synchronized(LOCK) {return "2|"+token+"|"+mode+"|"+(removeTag?1:0)+"|"+tag;}
     }
 
+    static boolean running(){
+        synchronized(LOCK){return "scanning".equals(phase)||"running".equals(phase)||"stopping".equals(phase);}
+    }
+
+    static String progress(){
+        synchronized(LOCK){return message+" · "+completed+"/"+total+" completed";}
+    }
+
     public static boolean enabled() {
         synchronized(LOCK) {return mode!=0||"stopping".equals(phase);}
     }

@@ -29,10 +29,12 @@ final class DialogNavigation {
     static final class State {
         final Page page;
         final int scrollY;
+        final boolean runningOnly;
         final SearchDraft text;
         final SpeciesPickerDraft species;
 
-        State(Page page, int scrollY, SearchDraft text, SpeciesPickerDraft species) {
+        State(Page page, int scrollY, SearchDraft text, SpeciesPickerDraft species, boolean runningOnly) {
+            this.runningOnly = runningOnly;
             this.page = page;
             this.scrollY = scrollY;
             this.text = text;
@@ -50,6 +52,11 @@ final class DialogNavigation {
 
     static void bind(Activity owner, AlertDialog dialog, Page page, ScrollView scroll, EditText field,
                      PokemonSpeciesDialog.Session editors, Runnable cleanup) {
+        bind(owner, dialog, page, scroll, field, editors, cleanup, null);
+    }
+
+    static void bind(Activity owner, AlertDialog dialog, Page page, ScrollView scroll, EditText field,
+                     PokemonSpeciesDialog.Session editors, Runnable cleanup, java.util.function.BooleanSupplier runningOnly) {
         Pad pad = Control.panelFor(owner);
         if (pad == null) {
             DialogLifecycle.bind(owner, dialog, cleanup);
@@ -58,7 +65,8 @@ final class DialogNavigation {
         DialogNavigation nav = pad.navigation;
         nav.current = dialog;
         nav.capture = () -> new State(page, scroll == null ? 0 : scroll.getScrollY(),
-                field == null ? null : new SearchDraft(field), editors == null ? null : editors.snapshot());
+                field == null ? null : new SearchDraft(field), editors == null ? null : editors.snapshot(),
+                runningOnly != null && runningOnly.getAsBoolean());
         DialogLifecycle.bind(owner, dialog, () -> {
             if (nav.current == dialog) {
                 nav.current = null;
@@ -87,7 +95,10 @@ final class DialogNavigation {
         if (state == null) return;
         Activity owner = pad.activity;
         switch (state.page) {
-            case AUTOMATION: AutomationPanel.show(owner); break;
+            case AUTOMATION:
+                if (state.runningOnly) AutomationPanel.showActive(owner);
+                else AutomationPanel.show(owner);
+                break;
             case FEEDS: FeedChooser.show(owner); break;
             case RESEARCH: ResearchSettings.show(owner); break;
             case SCANNER: ShinyScanner.show(owner); break;
