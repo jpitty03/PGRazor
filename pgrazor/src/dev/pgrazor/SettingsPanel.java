@@ -91,7 +91,7 @@ final class SettingsPanel {
     private Switch skipTeleportSwitch;
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
         quickSpinSwitch, bulkTransferSwitch, radiusSpinSwitch, showRewardsSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
-        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, batteryWorldSwitch, proximityPocketSwitch;
+        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, batteryWorldSwitch, proximityPocketSwitch, coinBagSwitch;
     private Button autoBallTarget, berryPriority, areaCatch;
     private KeepCutoff keepIv, keepLevel;
     private TextView evolveTransferHint;
@@ -992,6 +992,9 @@ final class SettingsPanel {
         radiusSpinSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.radiusSpin())return; Control.setRadiusSpin(checked); });
         showRewardsSwitch = switchRow(stops, "Show rewards"); showRewardsSwitch.setChecked(Control.showRewards());
         showRewardsSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.showRewards())return; Control.setShowRewards(checked); });
+        coinBagSwitch = switchRow(stops, "Virtual Switch (Coin Bag)"); coinBagSwitch.setChecked(Control.coinBag());
+        coinBagSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.coinBag())return; Control.setCoinBag(checked); });
+        caption(stops, "Send postcards without a console on this phone (rooted build).");
         caption(stops, "After Area spin and catches on the map.");
 
         LinearLayout routesC = group(page, "Routes"); summaryGated.add((View)routesC.getParent());
@@ -1944,7 +1947,7 @@ final class SettingsPanel {
         scatterbugSwitch.setChecked(Control.scatterbugPinap());
         set(berryPriority,"Berry priority: "+BerryPriorityPicker.summary());
         berryPicker.refresh();
-        quickSpinSwitch.setChecked(Control.quickSpinEnabled());radiusSpinSwitch.setChecked(Control.radiusSpin());showRewardsSwitch.setChecked(Control.showRewards());status(quickSpinStatus,Control.quickSpinStatus());
+        quickSpinSwitch.setChecked(Control.quickSpinEnabled());radiusSpinSwitch.setChecked(Control.radiusSpin());showRewardsSwitch.setChecked(Control.showRewards());if(coinBagSwitch!=null)coinBagSwitch.setChecked(Control.coinBag());status(quickSpinStatus,Control.quickSpinStatus());
         luckyEggSwitch.setChecked(Control.autoLuckyEgg());starPieceSwitch.setChecked(Control.autoStarPiece());
         set(quickSummaryLabel,Control.quickSummaryAutoDismiss() ? "Quick catch" : "Faster catch summary");
         quickSummarySwitch.setChecked(Control.quickSummaryEnabled());
