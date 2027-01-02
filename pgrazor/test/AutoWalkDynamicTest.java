@@ -69,5 +69,19 @@ public final class AutoWalkDynamicTest {
         refresh(-1, -1);
         arrive(5);
         check(!AutoWalkDynamic.running() && !engine.walking, "One-way mode picks the nearest and stops");
+
+        engine.position(0, 0);
+        AutoWalkDynamic.start(2, false, false);
+        refresh(-1, -1);
+        refresh(-1, -1);
+        long token = engine.activeRouteToken();
+        engine.holdRoute(token, true);
+        for (int i = 0; i < 12; i++) refresh(-1, -1);
+        check(token != 0 && token == engine.activeRouteToken(), "A held leg never times out");
+        engine.holdRoute(token, false);
+        for (int i = 0; i < 10; i++) refresh(-1, -1);
+        check(AutoWalkDynamic.done() == 1 && engine.activeRouteToken() != token, "Stalled target skipped without arrival credit");
+        arrive(1);
+        check(!AutoWalkDynamic.running() && AutoWalkDynamic.done() == 2, "New target satisfies remaining stop limit");
     }
 }

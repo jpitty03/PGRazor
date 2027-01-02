@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- Dynamic Auto-walk tries another stop after 15 seconds without progress. A skipped stop stays out of the count and becomes eligible again after five minutes. Pausing movement keeps the current target.
 - **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
 - **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
 

@@ -10,6 +10,8 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased** — Dynamic Auto-walk tries another stop after 15 seconds without progress. A skipped stop stays out of the count and becomes eligible again after five minutes. Pausing movement keeps the current target.
+
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
 Find feature guides, support answers and release notes here.
