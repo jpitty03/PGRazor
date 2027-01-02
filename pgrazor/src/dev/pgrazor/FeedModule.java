@@ -18,8 +18,8 @@ interface FeedModule {
     default void reset() {}
     default void start(Context app) {}
     default void stop() {}
+    default long controlsRevision() { return 0; }
     default boolean selected() { return false; }
-    default boolean usesFloor(String source) { return false; }
     default void fetch(SniperSharing run, long now, double lat, double lon, long generation) {}
     default void reveal(ShundoSniper.Target target) {}
     default void status(StringBuilder text) {}

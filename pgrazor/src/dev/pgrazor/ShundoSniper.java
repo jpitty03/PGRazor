@@ -67,6 +67,7 @@ public final class ShundoSniper {
     static final class Target {
         final String key, encounter, name, source, revealCode; final int dex; long expiresAt; final boolean spot; double lat, lon;
         ShundoPacing.Timer timer;
+        int floor = 100; // Fixed when a provider queues a target, including location-only reports.
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
             this(key, encounter, dex, name, source, lat, lon, expiresAt, revealCode, false);
         }
@@ -306,15 +307,18 @@ public final class ShundoSniper {
         Control.event("shundo-sniper", "excluded the family of #" + dex);
         return " · family excluded";
     }
-    // The Min IV picker's save: queued spawns below a raised floor were listed by the feeds without their IV
-    // kept, so the queue is dropped and the feeds read again now with the new floor.
+    // Only shared encounters follow this picker. Keep independent provider queues intact.
     static void setMinIv(int value, Runnable after) {
         synchronized (LOCK) {
             if (minIv == value) { if (after != null) after.run(); return; }
             if (catchAll && value < minIv) offerPassed();
-            minIv = value; candidates.clear();
-            feedNote = "";
-            lastFeed = nextShared = 0; liveGen++; Modules.adapters().reset();
+            minIv = value;
+            candidates.values().removeIf(t -> SharedEncounters.NAME.equals(t.source));
+            if (destination != null && SharedEncounters.NAME.equals(destination.source)) {
+                if (walk != null) walk.cancel(Control.engine);
+                walk = null; destination = null;
+            }
+            nextShared = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
         Control.saveSettings();
@@ -410,7 +414,7 @@ public final class ShundoSniper {
         java.util.TreeSet<Integer> left = filter.remaining();
         if (!catchAll && left.size() == 1 && left.first() == ZORUA) return "Turn on Catch non-shinies for Zorua.";
         String within = maxKm > 0 ? " within " + maxKm + " km" : "";
-        String iv = ivWords();
+        String iv = Modules.feeds().selected() ? "" : ivWords();
         return species.isEmpty() ? "Looking for " + iv + "Pokémon" + within
             : left.size() == 1 ? "Looking for " + iv + cachedName(left.first()) + within
             : "Looking for " + iv + "Pokémon (" + left.size() + " species)" + within;
@@ -477,18 +481,16 @@ public final class ShundoSniper {
             if (selected == null) return "S1|0|0|0|1|-1|0";
             long check = target == null ? 0 : request;
             int send = target != null && go ? 1 : 0;
-            int keep = catchAll ? minIv : -1, bg = backgroundsOnly ? 1 : 0;
+            int floor = SharedEncounters.NAME.equals(selected.source) ? minIv : selected.floor;
+            int keep = catchAll ? floor : -1, bg = backgroundsOnly ? 1 : 0;
             String targetConfig = selected.spot
-                ? String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", check, selected.dex, selected.lat, selected.lon, send, keep, bg, spotFloor(selected))
+                ? String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", check, selected.dex, selected.lat, selected.lon, send, keep, bg, floor)
                 : "S1|" + check + "|" + selected.encounter + "|" + send + "|1|" + keep + "|" + bg;
             if (check == 0) return targetConfig;
             if (!berryOverride.isEmpty()) targetConfig += "|B=" + berryOverride;
             return useTransferRules ? targetConfig + "|T=1" : targetConfig;
         }
     }
-
-    /** The lowest IV percent the Pokémon at a spot can have: some modules use Min IV, the PGRazor feed 100% IV only. */
-    private static int spotFloor(Target t) { return Modules.feeds().usesFloor(t.source) ? minIv : 100; }
 
     static boolean runningOrPending() {
         synchronized (LOCK) { return enabled || resumeAt != 0; }
@@ -613,7 +615,7 @@ public final class ShundoSniper {
                         if (id != null) { attempted.put(id, target.expiresAt > 0 ? target.expiresAt : System.currentTimeMillis() + TRIED_UNKNOWN_MS); candidates.remove(id); saveTried(); }
                         return;
                     }
-                    case "not-hundo": missed++; done(name + " " + ivs(o) + " · not the " + spotFloor(target) + "% IV one"); return;
+                    case "not-hundo": missed++; done(name + " " + ivs(o) + " · below " + target.floor + "% IV"); return;
                     case "looking": targetSince = System.currentTimeMillis(); status = "Checking " + name + " (" + target.source + ")"; return;
                     case "shiny": shinies++; mapWorks(); heldShiny = holding = true; heldBackground = o.optBoolean("background"); go = false; targetSince = System.currentTimeMillis(); status = held() + " Waiting for cooldown"; return;
                     case "keep":
@@ -903,9 +905,13 @@ public final class ShundoSniper {
             // A single-species search can explain why the nest shows sightings but none pass Min IV.
             body = SharedEncounters.request(ids, ids.size() == 1 ? 0 : minIv, startLat, startLon, maxKm);
         }
-        String reply = SniperAccess.readEncounters(app, body);
+        FeedReads.Reply reply = SniperAccess.readEncounters(app, body);
+        synchronized (LOCK) {
+            if (session != run || !useFeed) return 0;
+            if (nextShared != 0) nextShared = Math.max(nextShared, System.currentTimeMillis() + SniperAccess.encounterWaitMs());
+        }
         int added = 0, below = 0;
-        for (SharedEncounters.Sighting s : SharedEncounters.parse(reply, now)) {
+        for (SharedEncounters.Sighting s : SharedEncounters.parse(reply.text, now)) {
             synchronized (LOCK) {
                 if (session != run || !useFeed) return 0;
                 if (!wanted(s.dex) || outOfRange(s.lat, s.lon)) continue;
@@ -929,7 +935,7 @@ public final class ShundoSniper {
     // Reads the feed through SniperAccess (signed-in PGRazor Discord members only); use = false only checks access.
     private static int readFeed(SniperSharing run, long now, boolean use) throws Exception {
         {
-            JSONObject root = new JSONObject(SniperAccess.readFeed(app));
+            JSONObject root = SniperAccess.readFeed(app);
             if (!use) return 0;
             if (root.optInt("v") != 1) throw new java.io.IOException("unknown feed version");
             JSONArray rows = root.optJSONArray("hundos");
@@ -990,6 +996,14 @@ public final class ShundoSniper {
     }
     static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon,
                            long expiresAt, String revealCode, ShundoPacing.Timer timer) {
+        return add(run, id, dex, name, source, lat, lon, expiresAt, revealCode, timer, 100);
+    }
+    static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon,
+                   long expiresAt, String revealCode, int floor) {
+        return add(run, id, dex, name, source, lat, lon, expiresAt, revealCode, ShundoPacing.Timer.fromFeed(null, expiresAt), floor);
+    }
+    private static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon,
+                           long expiresAt, String revealCode, ShundoPacing.Timer timer, int floor) {
         String encounter = ShundoPacing.encounterId(id);
         if (encounter == null) return 0;
         synchronized (LOCK) {
@@ -1010,6 +1024,7 @@ public final class ShundoSniper {
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target added = new Target(id, encounter, dex, name == null || name.isEmpty() ? "Pokémon" : name, source, lat, lon, expiresAt, revealCode);
             added.timer = timer;
+            added.floor = floor;
             if (added.located()) {
                 if (triedHere(added)) return 0;  // checked already as a spot
                 candidates.values().removeIf(t -> t.spot && sameSpawn(t, added));  // the id is the better lead
@@ -1020,6 +1035,9 @@ public final class ShundoSniper {
     }
     /** A spawn a feed lists without an encounter id; skipped when a listed or tried spawn is the same one. */
     static int addSpot(SniperSharing run, String key, int dex, String source, double lat, double lon, long expiresAt) {
+        return addSpot(run, key, dex, source, lat, lon, expiresAt, 100);
+    }
+    static int addSpot(SniperSharing run, String key, int dex, String source, double lat, double lon, long expiresAt, int floor) {
         if (!FeedSpots.isKey(key) || dex <= 0 || !CooldownState.valid(lat, lon) || expiresAt <= System.currentTimeMillis()) return 0;
         String name = speciesName(dex, "#" + dex);
         synchronized (LOCK) {
@@ -1028,6 +1046,7 @@ public final class ShundoSniper {
             if (candidates.containsKey(key)) return 1;
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target spot = new Target(key, key, dex, name, source, lat, lon, expiresAt, null, true);
+            spot.floor = floor;
             if (triedHere(spot)) return 0;
             for (Target t : candidates.values()) if (t.located() && sameSpawn(t, spot)) return 0;
             candidates.put(key, spot);
@@ -1302,6 +1321,7 @@ public final class ShundoSniper {
         final SniperPanel panel;
         final DialogSession session;
         FeedModule module;
+        long revision;
         Runnable update;
 
         Sources(Activity activity, SniperPanel panel, DialogSession session) {
@@ -1325,7 +1345,7 @@ public final class ShundoSniper {
             // The parent survives module changes. Only these source controls need to be rebound.
             if (Modules.available()) {
                 panel.link(panel.sources, "Manage modules", "").setOnClickListener(v ->
-                    session.openChild(activity, SettingsPanel.SniperPage.MODULES, this::syncModule));
+                    session.openChild(activity, SettingsPanel.SniperPage.MODULES, this::bind));
             }
             panel.styleSources();
             refresh();
@@ -1333,12 +1353,14 @@ public final class ShundoSniper {
 
         void syncModule() {
             if (module != Modules.feeds()) bind();
+            else if (revision != module.controlsRevision()) refresh();
         }
 
         void refresh() {
             int limit;
             synchronized (LOCK) { limit = maxKm; }
-            panel.shared.setText("PGRazor · " + ShundoPacing.feedCoverage(limit));
+            revision = module.controlsRevision();
+            panel.shared.setText("PGRazor Live · " + ShundoPacing.feedCoverage(limit));
             update.run();
             panel.updateSources();
         }
@@ -1369,7 +1391,7 @@ public final class ShundoSniper {
 
         int floor = MIN_IVS.length - 1;
         for (int i = 0; i < MIN_IVS.length; i++) if (minIv == MIN_IVS[i]) floor = i;
-        panel.options(targets, "Minimum IV", MIN_IV_LABELS, floor, i -> setMinIv(MIN_IVS[i], sources::refresh));
+        panel.options(targets, "Minimum IV · PGRazor Live", MIN_IV_LABELS, floor, i -> setMinIv(MIN_IVS[i], sources::refresh));
         panel.toggle(targets, "Exclude family after catch", excludeCaught, checked -> {
             synchronized (LOCK) { excludeCaught = checked; }
             Control.saveSettings();
@@ -1446,7 +1468,7 @@ public final class ShundoSniper {
         panel.fold("Session activity", 2).addView(panel.history);
         LinearLayout help = panel.fold("Help & safety", 4);
         help.addView(panel.note("Frequent teleporting and remote catches can lead to account warnings or bans. Avoid using your main account."));
-        help.addView(panel.note("For nests, choose Any IV. Each source has its own coverage. No limit removes only your distance cutoff."));
+        help.addView(panel.note("Minimum IV applies to PGRazor Live. Other feeds look for 100% IV unless you customize them. All sources respect your target species and distance limit."));
         help.addView(panel.note("For Zorua, turn on Catch non-shinies. Backgrounds only limits catches to Pokémon with a location or special background."));
         help.addView(panel.note("Default uses Golden Razz, then Razz. Choose None to skip berries. If your choices run out, Sniper throws without a berry."));
         help.addView(panel.note("Catches wait for cooldown. Walking uses your current speed and skips unreachable targets. Autopilot pauses during teleports. Travel changes apply to the next target."));

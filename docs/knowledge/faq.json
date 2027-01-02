@@ -82,7 +82,7 @@
       "holding a shiny",
       "shiny found"
     ],
-    "answer": "Open **Automation → Shiny Sniper**, select a source and species, then choose **100%** for Minimum IV. Leave **Catch non-shinies** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
+    "answer": "Open **Automation → Shiny Sniper**, choose your species and set **Minimum IV · PGRazor Live** to **100%**. For any other enabled feed, leave **Hundos only** selected or restore it under **Customize**. Leave **Catch non-shinies** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
   },
   {
     "id": "non-shiny",

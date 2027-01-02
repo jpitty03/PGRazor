@@ -64,6 +64,8 @@ final class SniperAccess {
         synchronized (SniperAccess.class) {
             token = value == null ? "" : value;
             identity++;
+            encounters.retire();
+            encounters = new FeedReads();
             SharedPreferences.Editor e = prefs(context).edit().remove(MODULES).remove(RULES);
             if (token.isEmpty()) e.remove(KEY); else e.putString(KEY, token);
             e.apply();
@@ -198,10 +200,14 @@ final class SniperAccess {
     }
 
     /** The sniper feed. Off the main thread. A refused token is forgotten and reported as {@link Denied}. */
-    static String readFeed(Context context) throws IOException {
+    static JSONObject readFeed(Context context) throws IOException, org.json.JSONException {
         String t = context == null ? "" : token(context);
         if (t.isEmpty()) throw new Denied(false);
-        try { return request(SERVER + "/v1/sniper/feed", "GET", null, t); }
+        try {
+            JSONObject reply = new JSONObject(request(SERVER + "/v1/sniper/feed", "GET", null, t));
+            FEED.defer(FeedCooldown.now(), FeedReads.Reply.refreshSeconds(reply) * 1000L);
+            return reply;
+        }
         catch (Status s) {
             if ((s.code == 401 || s.code == 403) && t.equals(token(context))) {
                 store(context, "");
@@ -213,7 +219,34 @@ final class SniperAccess {
     }
 
     /** Recent wild encounters Live map sharers reported (POST /v1/sniper/encounters), for the Shiny Sniper. Off the main thread. */
-    static String readEncounters(Context context, String body) throws IOException { return call(context, "/v1/sniper/encounters", body); }
+    static FeedReads.Reply readEncounters(Context context, String body) throws IOException {
+        FeedReads reads = encounters;
+        if (!signedIn(context)) throw new Denied(false);
+        try {
+            FeedReads.Reply reply = reads.read(body, 30, FeedCooldown::now, () -> {
+                if (reads != encounters) throw new IOException("Account changed");
+                JSONObject json = new JSONObject(call(context, "/v1/sniper/encounters", body));
+                if (json.optInt("v") != 1 || json.optJSONArray("rows") == null)
+                    throw new IOException("Invalid shared sightings");
+                return json;
+            });
+            if (reads != encounters) throw new IOException("Account changed");
+            return reply;
+        } catch (FeedReads.Deferred wait) {
+            throw new Status(429, false, wait.waitMs);
+        } catch (IOException error) {
+            throw error;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Feed request interrupted", interrupted);
+        } catch (Exception error) {
+            throw new IOException("Shared sightings unavailable", error);
+        }
+    }
+
+    private static volatile FeedReads encounters = new FeedReads();
+
+    static long encounterWaitMs() { return encounters.remaining(FeedCooldown.now()); }
 
     /**
      * A POST to the PGRazor Live server with this device's token (the friend code pool, {@link FriendPool}).

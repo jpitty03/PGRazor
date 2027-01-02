@@ -11,7 +11,8 @@
 
 - **Shiny Sniper** groups targets, sources, catching and movement on one screen. You can skip berries with **None** and edit transfer rules or manage modules without leaving the screen.
 - **Pokémon & Transfer** adds a level slider with an off position at zero and puts Minimum IV beside Keep shiny Pokémon.
-- Feed screens share cooldowns and skip unnecessary requests. With encounter sharing enabled, only your own encounters contribute sightings.
+- **Shiny Sniper** defaults to **Hundos only** for third-party feeds. Sign in to a provider and tap **Customize** to set its IV, level and species filters separately.
+- Nearby, feed screens and Shiny Sniper reuse matching searches and respect provider refresh intervals. Only your own encounters contribute shared sightings.
 
 ## v0.3.35
 

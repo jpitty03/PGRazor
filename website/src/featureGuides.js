@@ -429,8 +429,9 @@ export const featureGuides = [
     where: 'Settings > Automation > Shiny Sniper, or Quick Menu > Automation.',
     steps: [
       'Open Automation > Shiny Sniper. Frequent teleporting and remote catches can lead to account warnings or bans.',
-      'Under Targets, choose Pokémon and Minimum IV. For a nest, try Any. Exclude species skips individual Pokémon. Exclude family after catch skips the entire evolution family after a catch.',
+      'Under Targets, choose Pokémon. For a nest, set Minimum IV · PGRazor Live to Any. Exclude species skips individual Pokémon. Exclude family after catch skips the entire evolution family after a catch.',
       'Choose at least one feed under Sources. Check its coverage and any sign-in requirements.',
+      'Other providers default to Hundos only. Sign in under Feeds, then tap Customize under an enabled provider to set IV, level and species. Tap Apply to save or Hundos only to reset.',
       'In Catching, set Berry priority to None to skip berries or Default to use Golden Razz, then Razz.',
       'In Catching, enable Catch non-shinies for Zorua. If you use transfer settings, review your keep rules first. They also apply to shinies.',
       'Under Movement, choose Walk or Teleport. Set Max distance from start and Extra wait after cooldown. Teleport interval appears in Teleport mode.',

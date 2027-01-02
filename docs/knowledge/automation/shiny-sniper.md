@@ -14,9 +14,15 @@ Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one 
 
 ## How do I start a search?
 
-Open **Automation → Shiny Sniper**. Under **Targets**, tap **Pokémon** to pick species. For a nest, set **Minimum IV** to **Any**. Choose at least one feed under **Sources** and check its coverage. Each source has its own search area, even when **Max distance from start** is set to **No limit**.
+Open **Automation → Shiny Sniper**. Under **Targets**, tap **Pokémon** to pick species. For a nest, enable **PGRazor Live** and set **Minimum IV · PGRazor Live** to **Any**. Choose at least one feed under **Sources** and check its coverage. Each source has its own search area, even when **Max distance from start** is set to **No limit**.
 
 Review **Catching** and **Movement**, then tap **Start**. The header shows the current search and counts for checked, shiny and caught Pokémon. Expand **Session activity** for recent results. Closing the screen leaves an active search running. Tap **Stop** to end it.
+
+## Can I search for lower IVs on just one feed?
+
+Yes. Sign in to that provider under **Feeds**, then enable it in **Shiny Sniper → Sources**. Tap **Customize**, choose an IV range, level range or species, and tap **Apply**. Other providers stay on **Hundos only** unless you customize them too. Choose **Hundos only** in the editor to reset that feed. Signing out of the provider also resets its Sniper filters.
+
+Your target species and maximum distance still apply. A provider’s species list can narrow your targets. If the lists have no species in common, Sniper skips that search. Some maps only offer lower IVs within 5 km. The filters in the main **Feeds** screen stay separate.
 
 ## Can I apply my transfer rules to Sniper catches?
 

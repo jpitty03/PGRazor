@@ -43,13 +43,14 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources += [ROOT / 'src/dev/pgrazor' / name for name in
                         ('ModuleCatalog.java', 'SharingPolicy.java', 'ShundoPacing.java')]
             sources.append(ROOT / 'test/ModulesTest.java')
+            sources += [ROOT / 'src/dev/pgrazor/FeedReads.java', ROOT / 'test/FeedReadsTest.java']
             control = work / 'Control.java'  # RocketLineups only logs through it
             control.write_text('package dev.pgrazor;final class Control{static void event(String kind,String detail){}}', encoding='utf-8')
             sources.append(control)
             if (ROOT / 'test/LiveFeedFiltersTest.java').exists(): sources.append(ROOT / 'test/LiveFeedFiltersTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for main in ['dev.pgrazor.ModulesTest','SettingsBackupRulesTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
+            for main in ['dev.pgrazor.ModulesTest','dev.pgrazor.FeedReadsTest','SettingsBackupRulesTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
                 fixture = os.environ.get('PGRAZOR_MODULE_CATALOG_TEST')
                 args = [fixture] if main == 'dev.pgrazor.ModulesTest' and fixture else []
                 if args and os.environ.get('PGRAZOR_PVP_RULES_TEST'):

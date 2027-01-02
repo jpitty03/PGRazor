@@ -209,7 +209,7 @@ final class NearbyFeeds {
             final long wait = retryAfter; final boolean stop = refusal;
             main.post(() -> {
                 f.inFlight = false;
-                f.poll.sent(started, p.refreshMs());
+                f.poll.sent(SystemClock.elapsedRealtime(), p.refreshMs());
                 if (done != null) f.poll.success();
                 else if (failed != null && !"Cancelled".equals(failed) && !stop)
                     f.poll.failed(SystemClock.elapsedRealtime(), wait);
@@ -511,6 +511,7 @@ final class NearbyFeeds {
 
     private final class SharedFeed implements NearbyProvider {
         public String name() { return SharedEncounters.NAME; }
+        public long refreshMs() { return SniperAccess.encounterWaitMs(); }
         public boolean networked() { return true; }
         public NearbyData.Capabilities capabilities() { return SharedEncounters.CAPABILITIES; }
         public boolean ready() { return SniperAccess.signedIn(app) && LiveShare.ready(); }
@@ -522,8 +523,9 @@ final class NearbyFeeds {
                 List<NearbyData.NativeRow> natives, long nowUnixMs, long nowMonotonicMs) throws Exception {
             String body = SharedEncounters.request(java.util.Collections.emptyList(), 0, lat, lon, radiusKm);
             try {
-                String json = SniperAccess.readEncounters(app, body);
-                return SharedEncounters.nearby(json, nowUnixMs, generation, nowMonotonicMs, lat, lon, radiusKm);
+                FeedReads.Reply reply = SniperAccess.readEncounters(app, body);
+                long age = Math.max(0, FeedCooldown.now() - reply.received);
+                return SharedEncounters.nearby(reply.text, nowUnixMs, generation, nowMonotonicMs - age, lat, lon, radiusKm);
             } catch (SniperAccess.Denied e) {
                 throw new Failure("sign in with Discord in Settings", 401, 0);
             } catch (SniperAccess.Status e) {
