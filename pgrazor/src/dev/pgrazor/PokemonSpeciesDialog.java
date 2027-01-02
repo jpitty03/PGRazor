@@ -152,6 +152,7 @@ final class PokemonSpeciesDialog {
         private int category = PokemonCategories.ALL;   // view-only filter; never persisted
         private int lineupMask = -1;                    // tiers for the raid lineup; -1 = no lineup
         private volatile java.util.Map<Integer, RaidLineup.Boss> lineup;   // dex -> boss, in lineup order
+        private java.util.TimeZone lineupZone;
         private String lineupNote = "Loading raid lineup…";
         private Setting setting;
         private Session session;
@@ -295,16 +296,25 @@ final class PokemonSpeciesDialog {
         private void loadLineup() {
             new Thread(() -> {
                 JSONObject table = readNames(activity);
-                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table));
+                String id = null;
+                try {
+                    double lat = Control.currentLatitude(), lon = Control.currentLongitude();
+                    if (NearbyData.validPosition(lat, lon)) id = LocalTimeClock.known(TimeZoneLookup.zoneId(lat, lon));
+                } catch (IllegalArgumentException ignored) {}
+                java.util.TimeZone zone = id == null ? java.util.TimeZone.getDefault() : java.util.TimeZone.getTimeZone(id);
+                String clock = (id == null ? "Device time" : "Map time") + " · " + zone.getID();
+                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table), zone);
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing() || activity.isDestroyed()) return;
                     java.util.LinkedHashMap<Integer, RaidLineup.Boss> map = new java.util.LinkedHashMap<>();
                     if (result != null) for (RaidLineup.Boss b : result.forTiers(lineupMask)) map.put(b.dex, b);
                     lineup = map;
+                    lineupZone = zone;
                     lineupNote = result == null ? "Couldn't load the raid lineup."
                         : map.isEmpty() ? "No bosses for these tiers."
                         : result.live ? "Raids now and in the next 3 days."
                         : "Offline: lineup from " + day(result.fetchedMs) + ".";
+                    if (!map.isEmpty()) lineupNote += " " + clock;
                     if (category == LINEUP) categoryHelp.setText(lineupNote);
                     refreshShown();
                 });
@@ -312,7 +322,9 @@ final class PokemonSpeciesDialog {
         }
 
         private String day(long ms) {
-            return new java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(new java.util.Date(ms));
+            java.text.SimpleDateFormat format = new java.text.SimpleDateFormat("MMM d HH:mm", java.util.Locale.getDefault());
+            format.setTimeZone(lineupZone);
+            return format.format(new java.util.Date(ms));
         }
 
         /** Recomputes the visible rows as the chosen category intersected with the search text. */

@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- The Auto-Raid lineup uses the map location’s time zone for local events and falls back to device time if the location is unavailable. Explicit event offsets take priority.
 - **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
 - **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
 
