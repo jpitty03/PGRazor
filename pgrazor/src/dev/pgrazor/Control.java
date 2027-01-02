@@ -53,7 +53,7 @@ public final class Control {
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
-        engine.stop(); saveState();
+        engine.stop(); updateRouteHistory(true); saveState();
         if(stateWriteFailed)throw new IOException("Location save did not finish");
     }
     static void flushAccountWrites() throws IOException {
@@ -94,6 +94,9 @@ public final class Control {
     private static final GameRoutesController gameRoutes = new GameRoutesController(
         engine, SystemClock::elapsedRealtime, System::currentTimeMillis, Control::mateoEnabled);
     private static volatile boolean gameRoutesPlanning;
+    private static volatile long gameRoutesRunStartedAt;
+    private static volatile boolean gameRoutesWasRunning;
+    private static volatile long gpxLoopStartedAt;
     private static String gameRoutesLastStatus="";
     private static volatile String gameRoutesReadiness="Waiting for Route support";
     public static void setGameRoutesPlanning(boolean open) { gameRoutesPlanning=open; gameRoutes.setPlanning(open); }
@@ -123,6 +126,7 @@ public final class Control {
     public static void startGameRoutes(int count) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.start(count); saveState();
+        updateRouteHistory(false);
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
     static GameRoutesController.IncenseWalk startIncenseRoutes(long deadline, double heading) {
@@ -133,6 +137,40 @@ public final class Control {
         gameRoutes.tick(hostLive()&&canEnable(), automationMapReady(), OneShotAutomation.birdPausesWalk());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
+        updateRouteHistory(false);
+    }
+    private static synchronized void updateRouteHistory(boolean background) {
+        boolean runningNow=!background&&gameRoutes.running();
+        if(gameRoutesWasRunning&&!runningNow){
+            // The run has ended (completed, stopped or halted): keep its measured performance, complete or not.
+            long now=System.currentTimeMillis();
+            boolean complete=gameRoutes.completions()>=gameRoutes.maxCompletions()&&gameRoutes.maxCompletions()>0;
+            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.finishRun(gameRoutesRunStartedAt,now,false):null;
+            RoutePerformanceStore.record(RoutePerformance.make(gameRoutesRunStartedAt,now,complete,gameRoutes.completions(),RoutePerformance.MODE_ROUTE,change));
+            gameRoutesWasRunning=false; gameRoutesRunStartedAt=0;
+        }else if(!gameRoutesWasRunning&&runningNow){
+            gameRoutesRunStartedAt=System.currentTimeMillis(); gameRoutesWasRunning=true;
+            SessionStats.beginRun(gameRoutesRunStartedAt,false);
+        }
+        if(gpxLoopStartedAt>0){
+            if(background||!engine.walkingLoop())finishGpxLoop(System.currentTimeMillis());
+        }
+    }
+    /** Stamps a user/GPX loop so its measured performance is kept when it stops; a new loop first ends the old one. */
+    private static synchronized void stampGpxLoop(boolean loop,double[][] waypoints) {
+        if(!loop||waypoints==null||waypoints.length<=1)return;
+        long now=System.currentTimeMillis();
+        if(gpxLoopStartedAt>0)finishGpxLoop(now);
+        gpxLoopStartedAt=now;
+        SessionStats.beginRun(now,true);
+    }
+    private static void finishGpxLoop(long now) {
+        long startedAt=gpxLoopStartedAt;
+        gpxLoopStartedAt=0;
+        if(startedAt<=0)return;
+        // A user/GPX loop has no game-confirmed completion, so it is kept as incomplete with 0 routes.
+        SessionStatsHistory.Change change=SessionStats.finishRun(startedAt,now,true);
+        RoutePerformanceStore.record(RoutePerformance.make(startedAt,now,false,0,RoutePerformance.MODE_GPX_LOOP,change));
     }
     public static volatile String connection = "PREVIEW - game not connected";
     public static volatile long latitudeReads, longitudeReads;
@@ -1494,6 +1532,7 @@ public final class Control {
     public static void walkRoute(double[][] waypoints, boolean loop) {
         gameRoutes.stop("Another route started");
         engine.walkRoute(waypoints, loop);
+        stampGpxLoop(loop,waypoints);
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
@@ -1510,6 +1549,7 @@ public final class Control {
             engine.walkRoute(waypoints,loop);
             autoWalkToken=engine.activeRouteToken();
         }
+        stampGpxLoop(loop,waypoints);
         saveState();
     }
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
@@ -1530,6 +1570,7 @@ public final class Control {
     public static void suspendForBackground() {
         TrainerTeam.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
+        updateRouteHistory(true);
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
         OneShotAutomation.reset();

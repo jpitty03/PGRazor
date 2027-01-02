@@ -24,6 +24,15 @@ public final class SessionStatsHistory {
     private static final int MAX_SAMPLES = 2200, MAX_STORED_CHARS = 300_000;
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
+    private static final class Run {
+        long start, at;
+        double[] base;
+        void begin(long time) { start=time; base=null; }
+        void accept(long now,double[] value) {
+            if (start>0 && now>=start && base==null) { at=now; base=value; }
+        }
+    }
+    private final Run route=new Run(), loop=new Run();
     private double[] latest;
     // Only live readings can start a session. This baseline never enters the rolling history on disk.
     private double[] sessionBase;
@@ -56,6 +65,8 @@ public final class SessionStatsHistory {
             if (balance < 0) balance = before[BALANCE];
         }
         v[BALANCE] = balance;
+        route.accept(now,v);
+        loop.accept(now,v);
         put(now, v);
         if (sessionBase == null || before == null) {
             startSession();
@@ -88,7 +99,7 @@ public final class SessionStatsHistory {
         boolean ok = now >= latestAt;  // the clock went back otherwise
         // Km is stored rounded, so it may read a hair lower than the saved value.
         for (int i = 0; ok && i < GAME_COUNTERS; i++) if (v[i] < latest[i] - (i == KM ? 0.01 : 0.5)) ok = false;
-        if (!ok) { samples.clear(); latest = null; }
+        if (!ok) { samples.clear(); latest = null; route.base=loop.base=null; }
         return ok;
     }
     private void put(long now, double[] v) {
@@ -136,6 +147,17 @@ public final class SessionStatsHistory {
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
     }
+    synchronized void beginRun(long start,boolean gpx) {
+        (gpx?loop:route).begin(start);
+    }
+    synchronized Change finishRun(long start,long end,boolean gpx) {
+        Run run=gpx?loop:route;
+        if (run.start!=start) return null;
+        Change result=run.base!=null && latestAt>run.at && latestAt<=end ? since(run.base,latestAt-run.at) : null;
+        run.begin(0);
+        return result;
+    }
+
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {
         StringBuilder out = new StringBuilder();
@@ -155,6 +177,7 @@ public final class SessionStatsHistory {
     /** Replaces the history with a stored value; anything malformed is skipped. Entries saved before
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
+        route.begin(0); loop.begin(0);
         samples.clear(); latest = null; latestAt = 0; sessionBase = null;
         if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {

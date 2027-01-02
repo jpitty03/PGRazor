@@ -72,6 +72,12 @@ public final class SessionStats {
         }
     }
     /** The change over the last {@code windowMs} for the signed-in account, or null before the first reading. */
+    static void beginRun(long start,boolean gpx) {
+        synchronized (LOCK) { follow(start); history.beginRun(start,gpx); }
+    }
+    static SessionStatsHistory.Change finishRun(long start,long end,boolean gpx) {
+        synchronized (LOCK) { follow(end); return history.finishRun(start,end,gpx); }
+    }
     static SessionStatsHistory.Change change(long windowMs) {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
     }

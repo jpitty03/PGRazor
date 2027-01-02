@@ -131,7 +131,10 @@ final class AccountProfiles {
     static void setGlobalSettings(boolean on,boolean syncLocation,String mainProfile,Runnable saved){
         if(store==null||!canSwitch())return;
         final boolean restartNeeded=settingsChangeNeedsRestart(on,syncLocation,mainProfile);
-        if(restartNeeded)switching=true;
+        if(restartNeeded){
+            switching=true;
+            try{Control.quiesceAccounts();}catch(IOException error){fail("Could not save outgoing location. Reopen the game.");return;}
+        }
         io.execute(()->{
             try{
                 if(restartNeeded)flush();
@@ -148,7 +151,10 @@ final class AccountProfiles {
     static SharedPreferences preferences(Context context,String scope){
         SharedPreferences prefs=context.getSharedPreferences(store==null?scope
             :store.preferenceName(FAVORITES_SCOPE.equals(scope)?store.settingsOwner(startupId):startupId,scope),Context.MODE_PRIVATE);
-        openPreferences.add(prefs);return prefs;
+        trackPreferences(prefs);return prefs;
+    }
+    static void trackPreferences(SharedPreferences prefs){
+        if(prefs!=null)openPreferences.add(prefs);
     }
     private static void flush() throws IOException {
         Control.flushAccountWrites();
