@@ -144,6 +144,7 @@ add_library(pgrazor_core SHARED
   buddy_emotion.cpp
   profile_scroll.cpp
   menu_visibility.cpp
+  bluetooth_spoof.cpp
   gift_batch.cpp
   onboarding.cpp
   friends.cpp

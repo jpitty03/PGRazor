@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class NativeRuntimeTransportTest {
     // Wire constants mirror runtime_transport.h / NativeRuntimeTransport.
-    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 34;
+    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 35;
     private static final int OFF_BOOLS = 32, OFF_INTS = 80, OFF_DOUBLES = 120, OFF_PULSES = 136, OFF_STRINGS = 160;
     private static final int EVENT_HEADER = 32;
 
@@ -98,12 +98,13 @@ public final class NativeRuntimeTransportTest {
         ByteBuffer snap = ByteBuffer.wrap(fake.lastSnapshot).order(ByteOrder.LITTLE_ENDIAN);
         require(snap.getInt(0) == MAGIC_SNAPSHOT && snap.getInt(4) == VERSION && snap.getInt(8) == fake.lastSnapshot.length);
         require(snap.get(OFF_BOOLS + 3) == 0);         // active default false
-        require(snap.get(OFF_BOOLS + 40) == 0);        // gymRepeatEnabled slot 40 (frame v34, 45 bools)
-        require(snap.get(OFF_BOOLS + 41) == 0);        // raidPremiumCatch slot 41 (frame v34, 45 bools)
-        require(snap.get(OFF_BOOLS + 42) == 0);        // pinapGuaranteedCatches slot 42 (frame v34, 45 bools)
-        require(snap.get(OFF_BOOLS + 43) == 0);        // scatterbugPinap slot 43 (frame v34, 45 bools)
+        require(snap.get(OFF_BOOLS + 40) == 0);        // gymRepeatEnabled slot 40 (frame v35, 46 bools)
+        require(snap.get(OFF_BOOLS + 41) == 0);        // raidPremiumCatch slot 41 (frame v35, 46 bools)
+        require(snap.get(OFF_BOOLS + 42) == 0);        // pinapGuaranteedCatches slot 42 (frame v35, 46 bools)
+        require(snap.get(OFF_BOOLS + 43) == 0);        // scatterbugPinap slot 43 (frame v35, 46 bools)
         require(snap.get(OFF_BOOLS + 44) == 0);        // PvP readiness
-        for (int i = OFF_BOOLS + 45; i < OFF_INTS; i++) require(snap.get(i) == 0);  // 3 zero padding bytes after 45 bools
+        require(snap.get(OFF_BOOLS + 45) == 0);        // Coin Bag active
+        for (int i = OFF_BOOLS + 46; i < OFF_INTS; i++) require(snap.get(i) == 0);  // 2 zero padding bytes after 46 bools
         require(snap.getInt(OFF_INTS) == 0);           // battleOptions default 0
         require(Double.isNaN(snap.getDouble(OFF_DOUBLES)));         // latitude NaN -> null coord
         require(Double.isNaN(snap.getDouble(OFF_DOUBLES + 8)));     // longitude NaN
@@ -182,6 +183,12 @@ public final class NativeRuntimeTransportTest {
         require(fake.lastSnapshot[OFF_BOOLS + 44] == 1);
         require(fake.lastSnapshot[OFF_BOOLS + 42] == 0 && fake.lastSnapshot[OFF_BOOLS + 43] == 0);
         Control.pvpReady = false;
+        Control.coinBag = true;
+        t.tick();
+        require(fake.lastSnapshot[OFF_BOOLS + 45] == 1 && fake.lastSnapshot[OFF_BOOLS + 44] == 0);
+        Control.coinBag = false;
+        t.tick();
+        require(fake.lastSnapshot[OFF_BOOLS + 45] == 0);
         Control.pinapGuaranteed = true;
         t.tick();
         require(fake.lastSnapshot[OFF_BOOLS + 42] == 1);

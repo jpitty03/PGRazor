@@ -52,6 +52,7 @@ def control_shell():
     specs.append(('concealUsernameConfig', '', 'String'))
     specs.append(('bulkTransferConfig', '', 'String'))
     specs.append(('pvpAllowed', '', 'boolean'))
+    specs.append(('coinBagActive', '', 'boolean'))
     specs.append(('pvpConfig', '', 'String'))
     specs.append(('setPvpReady', 'boolean,String', 'void'))
     specs.append(('setPvpStatus', 'String', 'void'))
@@ -72,6 +73,8 @@ def control_shell():
             body = 'reads++;return pinapGuaranteed;'
         elif name == 'pvpAllowed':
             body = 'reads++;return pvpReady;'
+        elif name == 'coinBagActive':
+            body = 'reads++;return coinBag;'
         elif name == 'scatterbugPinap':
             body = 'reads++;return scatterbugPinap;'
         elif name == 'gymAutomationConfig':
@@ -142,12 +145,12 @@ public final class Control {
  public static void connect(){connects++;}
  public static void renewLease(){renewals++;}
  public static void disconnect(){disconnects++;}
- public static int reads,mutations,diagnostics; public static boolean pulse,throwMutation,gymRepeat,raidPremium,pinapGuaranteed,scatterbugPinap,pvpReady;
+ public static int reads,mutations,diagnostics; public static boolean pulse,throwMutation,gymRepeat,raidPremium,pinapGuaranteed,scatterbugPinap,pvpReady,coinBag;
  public static long timestamp;
  public static int screenXY;
  public static String[] snapshot={"command","18446744073709551615"};
  public static Runnable onMutation; public static String lastDiagnostic="",lastDiagnosticDetail=""; public static String badBerry="";
- public static void reset(){reads=mutations=diagnostics=0;pulse=throwMutation=gymRepeat=raidPremium=pinapGuaranteed=scatterbugPinap=pvpReady=false;timestamp=0;onMutation=null;lastDiagnostic="";lastDiagnosticDetail="";badBerry="";snapshot=new String[]{"command","18446744073709551615"};}
+ public static void reset(){reads=mutations=diagnostics=0;pulse=throwMutation=gymRepeat=raidPremium=pinapGuaranteed=scatterbugPinap=pvpReady=coinBag=false;timestamp=0;onMutation=null;lastDiagnostic="";lastDiagnosticDetail="";badBerry="";snapshot=new String[]{"command","18446744073709551615"};}
 ''' + '\n'.join(methods) + '\n}\n'
 
 

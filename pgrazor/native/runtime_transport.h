@@ -42,7 +42,7 @@ enum PgrRuntimeTransportInfo {
   PGR_TRANSPORT_API_VERSION     = 1,
   PGR_TRANSPORT_CONFIG_VERSION  = 1,
   PGR_TRANSPORT_SAMPLE_VERSION  = 1,
-  PGR_TRANSPORT_FRAME_VERSION   = 34,
+  PGR_TRANSPORT_FRAME_VERSION   = 35,
 
   // Version 9 appends one-shot automation commands at string slot 12; version 10 appends the
   // field research config at string slot 13; version 11 appends the storage IV config at slot 14; version 12 the catch chance config at slot 15;
@@ -52,7 +52,8 @@ enum PgrRuntimeTransportInfo {
   // Version 32 adds Pinap feeding for guaranteed catches at boolean slot 42.
   // Version 33 adds Scatterbug Pinap feeding at boolean slot 43.
   // Version 34 adds PvP readiness at boolean slot 44, PvP config at string slot 32, and actions 61..62 (setPvpReady, setPvpStatus).
-  PGR_TRANSPORT_BOOLS           = 45,
+  // Version 35 adds Coin Bag active at boolean slot 45.
+  PGR_TRANSPORT_BOOLS           = 46,
   PGR_TRANSPORT_INTS            = 10,
   PGR_TRANSPORT_DOUBLES         = 2,
   PGR_TRANSPORT_STRINGS         = 33,   // Settings/config string slots 0 through 32
@@ -89,7 +90,7 @@ enum PgrRuntimeTransportLayout {
   PGR_TRANSPORT_OFF_FLAGS      = 12,
   PGR_TRANSPORT_OFF_SEQ        = 16,   // u64
   PGR_TRANSPORT_OFF_WALL_MS    = 24,   // u64 System.currentTimeMillis() (telemetry; native uses its own clock)
-  PGR_TRANSPORT_OFF_BOOLS      = 32,   // u8[45] +3 zero padding (0/1)
+  PGR_TRANSPORT_OFF_BOOLS      = 32,   // u8[46] +2 zero padding (0/1)
   PGR_TRANSPORT_OFF_INTS       = 80,   // i32[10]
   PGR_TRANSPORT_OFF_DOUBLES    = 120,  // f64[2]  (lat, lon; NaN == "null" coord)
   PGR_TRANSPORT_OFF_PULSES     = 136,  // u64[3]  monotonic pulse counts

@@ -147,6 +147,7 @@ constexpr bool kGuardedBool[PGR_TRANSPORT_BOOLS] = {
   false,                                                                // 42 (pinapGuaranteedCatches: user setting, not a guarded readiness flag)
   false,                                                                // 43 (scatterbugPinap: user setting, not a guarded readiness flag)
   true,                                                                 // 44 (pvpAllowed: guarded readiness flag)
+  false,                                                                // 45 (coinBagActive: module state, not a guarded readiness flag)
 };
 
 // --- little-endian frame accessors (the wire is LE; ARM64 is LE, so these are plain loads/stores) ---------

@@ -509,6 +509,11 @@ public final class Control {
     public static void setPvpReady(boolean ready,String status){pvpReady=ready;pvpStatus=status==null?"":status;}
     public static void setPvpStatus(String status){pvpStatus=status==null?"":status;}
     public static boolean pvpAllowed(){return pvpReady&&quickSummaryReady()&&hostLive();}
+    // Coin Bag module on: native bluetooth_spoof.cpp answers the game's Bluetooth checks as on,
+    // so pairing the virtual Switch works without a radio. Boolean slot 45; not a saved setting.
+    private static volatile boolean coinBagActive;
+    public static void setCoinBagActive(boolean active){coinBagActive=active;}
+    public static boolean coinBagActive(){return coinBagActive;}
     public static String pvpConfig(){return "P1|"+pvpOptions;}
     private static volatile boolean itemTransferEnabled,itemTransferReady;
     private static volatile String itemRules="",itemLimits="",itemCatalog="",itemStatus="Waiting for item bag";

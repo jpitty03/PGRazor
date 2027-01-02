@@ -90,6 +90,7 @@ static std::unordered_map<int, std::string> g_rocket_keys;
 #include "catch_chance.h"
 #include "incense_guard.h"
 #include "menu_visibility.h"
+#include "bluetooth_spoof.h"
 #include "vgp_incense.h"
 #include "pvp_keep.h"
 #include "buddy_emotion.h"
@@ -2854,6 +2855,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"profile_scroll_install");
   pgr_menu_visibility_tick(now);
   PGR_LAP(lap,"menu_visibility");
+  pgr_bluetooth_spoof_tick(now);
+  PGR_LAP(lap,"bluetooth_spoof");
   const bool map_block=pgr_map_auto_throw_active();
   const bool raid_only=!map_block&&pgr_auto_raid_tick(os_tid,&g_md);
   const bool raid_block=map_block||raid_only;

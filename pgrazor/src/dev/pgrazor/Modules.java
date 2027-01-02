@@ -41,7 +41,10 @@ final class Modules {
     };
 
     /** Keeps the virtual Switch in step with the Coin Bag grant. UI thread. */
-    private static void syncCoinBag() { SaturdayBridge.activate(hasCoinBag() ? SIGNER : null); }
+    private static void syncCoinBag() {
+        SaturdayBridge.activate(hasCoinBag() ? SIGNER : null);
+        Control.setCoinBagActive(SaturdayBridge.enabled());
+    }
 
     static void trackPvpWindow(Dialog window) {
         if (hasPvp()) pvpWindows.put(window, true);
