@@ -184,7 +184,7 @@ int main(int argc,char **argv) {
   input.protect=1|PGR_TRANSFER_KEEP_MELTAN;if(api->decide(&input)!=30)return 59;
   input.protect=0;if(api->decide(&input)!=0)return 60;
   input.flags=facts|PGR_TF_FLAG_SHINY;input.protect=1|2;if(api->decide(&input)!=11)return 61;
-  input.flags=facts;input.species=809;input.protect=1;if(api->decide(&input)!=10)return 62;
+  input.flags=facts&~PGR_TF_FLAG_MELTAN;input.species=809;input.protect=1;if(api->decide(&input)!=10)return 62;
   input.protect=PGR_TRANSFER_KEEP_MELTAN;if(api->decide(&input)!=0)return 63;}
  std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch, GBL reward, Meltan and Max Battle keep, category masks, unknown data and custom keep priority");
  return 0;
