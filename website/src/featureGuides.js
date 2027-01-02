@@ -819,6 +819,7 @@ export const featureGuides = [
     summary: 'Switch between remembered accounts while keeping their settings and locations separate.',
     where: 'Quick Menu > Switch account, or Settings > Accounts & Backup > Account & data > Accounts.',
     steps: [
+      "Unreleased: In Pick accounts, tap Shared to set a lower limit per trainer for Auto-Raid, Auto Gym, Auto Rocket or Auto Max. The smaller of the shared and personal limits applies.",
       'Open Switch account and sign in normally to each account once to create its saved profile.',
       'Select a saved profile to switch. Movement and automation stop and the game restarts with the selected remembered session.',
       'If a session has expired, complete normal sign-in again. Check the selected account and location before starting automation.',

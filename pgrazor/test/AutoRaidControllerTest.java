@@ -546,6 +546,24 @@ public final class AutoRaidControllerTest {
         }
     }
 
+    private static void testAccountLimits() {
+        java.util.Properties p=new java.util.Properties();
+        p.setProperty("cap.first","2");
+        for(MultiAccount.Kind kind:new MultiAccount.Kind[]{MultiAccount.Kind.GYM,MultiAccount.Kind.ROCKET,MultiAccount.Kind.MAX}){
+            String key=kind==MultiAccount.Kind.GYM?"autoGymMaxGyms":kind==MultiAccount.Kind.MAX?"autoMaxMaxBattles":"autoRocketMaxBattles";
+            p.setProperty(key,"5");
+            require(MultiAccount.limited(kind,p,"second").getProperty(key).equals("5"),"uncapped account uses common limit");
+            require(MultiAccount.limited(kind,p,"first").getProperty(key).equals("2"),"trainer limit "+kind);
+        }
+        p.setProperty("autoRaidMaxRaids","1");
+        require(MultiAccount.limited(MultiAccount.Kind.RAID,p,"first").getProperty("autoRaidMaxRaids").equals("1"),"personal cap never raises the shared limit");
+        p.setProperty("autoRaidMaxRaids","5");
+        require(MultiAccount.limited(MultiAccount.Kind.RAID,new java.util.Properties(p),"first").getProperty("autoRaidMaxRaids").equals("2"),"raid limit");
+        require(p.getProperty("autoRaidMaxRaids").equals("5"),"shared raid count preserved");
+        p.setProperty("cap.first","0");
+        requireThrows(()->MultiAccount.limited(MultiAccount.Kind.GYM,p,"first"),"account limits","invalid limit cannot start");
+    }
+
     private static void testBirdRotation() {
         setup();
         MultiAccount.Kind daily=MultiAccount.Kind.DAILIES;
@@ -622,6 +640,7 @@ public final class AutoRaidControllerTest {
         testInvalidTravelDoesNotConsumeSerial();
         testTrainerTeams();
         testAccountRotation();
+        testAccountLimits();
         testBirdRotation();
         System.out.println("PASS AutoRaid: " + checks + " checks");
     }

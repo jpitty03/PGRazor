@@ -14,7 +14,7 @@ import java.util.Properties;
  * Multi-account runs: one of Auto-Raid, Auto Gym, Auto Rocket, Auto Max or EZ Button Dailies, on each of the
  * saved accounts the user ticked, one after the other. When the automation ends on an account (done, a
  * limit reached, or stopped by a failure) the run switches to the next account ({@link AccountSwitcher},
- * a game restart) and starts it again there with the same settings. After the last account it switches
+ * a game restart) and starts it again there with the same settings and any lower limit chosen for that trainer. After the last account it switches
  * back to the account the run started on and stops. An unresolved raid instead waits on that
  * account until the player finishes manually and explicitly continues, or stops the run.
  *
@@ -136,6 +136,39 @@ public final class MultiAccount {
         SharedPreferences p = prefs();
         if (p != null) p.edit().putString("sel." + k.key, String.join(",", chosen)).commit();
     }
+    static Properties caps(Kind k) {
+        SharedPreferences p = prefs();
+        return p == null ? new Properties() : read(p.getString("caps." + k.key, ""));
+    }
+
+    static boolean saveSelection(Kind k, List<String> chosen, Properties caps) {
+        SharedPreferences p = prefs();
+        return p != null && p.edit().putString("sel." + k.key, String.join(",", chosen))
+            .putString("caps." + k.key, write(caps)).commit();
+    }
+
+    /** Adjust a private copy, keyed by profile rather than queue position. A cap never raises the shared limit. */
+    static Properties limited(Kind k, Properties config, String id) {
+        String value = config.getProperty("cap." + id);
+        if (value == null || k == Kind.DAILIES) return config;
+        String field;
+        switch (k) {
+            case RAID: field = "autoRaidMaxRaids"; break;
+            case GYM: field = "autoGymMaxGyms"; break;
+            case ROCKET: field = "autoRocketMaxBattles"; break;
+            case MAX: field = "autoMaxMaxBattles"; break;
+            default: return config;
+        }
+        try {
+            int cap = Integer.parseInt(value), common = Integer.parseInt(config.getProperty(field));
+            if (common > 0 && cap > 0) {
+                config.setProperty(field, Integer.toString(Math.min(cap, common)));
+                return config;
+            }
+        } catch (NumberFormatException ignored) {}
+        throw new IllegalArgumentException("Check account limits before starting.");
+    }
+
     /** The automation's "Multi-account" switch (off by default). */
     public static boolean switchedOn(Kind k) { SharedPreferences p = prefs(); return p != null && p.getBoolean("on." + k.key, false); }
     public static void setSwitchedOn(Kind k, boolean on) { SharedPreferences p = prefs(); if (p != null) p.edit().putBoolean("on." + k.key, on).commit(); }
@@ -232,6 +265,15 @@ public final class MultiAccount {
             load();
             if (running) throw new IllegalStateException("A multi-account run is already going.");
             Properties frozen = new Properties(); frozen.putAll(prefs);
+            if (k != Kind.DAILIES) {
+                Properties limits = caps(k);
+                for (String id : order) {
+                    String value = limits.getProperty(id);
+                    if (value == null) continue;
+                    frozen.setProperty("cap." + id, value);
+                    limited(k, new Properties(frozen), id);
+                }
+            }
             if (TrainerTeam.required(k)) frozen.setProperty("unassignedTeam", teamMode(k).name());
             kind = k; home = cur; settings = write(frozen); ids.clear(); ids.addAll(order); results.clear();
             if (kind == Kind.RAID) {
@@ -351,8 +393,10 @@ public final class MultiAccount {
                         message = name + ": cooldown " + clock(cooldown);
                         return;
                     }
+                    Properties config;
+                    try { config = limited(kind, read(settings), target); }
+                    catch (IllegalArgumentException bad) { end("Stopped: invalid saved account limits"); return; }
                     if (TrainerTeam.required(kind)) {
-                        Properties config = read(settings);
                         try {
                             validateTeamStart(kind, config);
                             TrainerTeam.begin(kind, TrainerTeam.Mode.read(config.getProperty("unassignedTeam")), null);
@@ -362,7 +406,7 @@ public final class MultiAccount {
                         enter("team", name + ": checking team"); save(); return;
                     }
                     noteRaid("starting");
-                    startKind = kind; startPrefs = read(settings); startWho = name;
+                    startKind = kind; startPrefs = config; startWho = name;
                     break;
                 }
                 case "team": {
@@ -380,7 +424,9 @@ public final class MultiAccount {
                         enter("wait", check.trainer + ": waiting for map"); save(); return;
                     }
                     noteRaid("starting");
-                    startKind = kind; startPrefs = read(settings); startWho = check.trainer;
+                    try { startPrefs = limited(kind, read(settings), cur); }
+                    catch (IllegalArgumentException bad) { end("Stopped: invalid saved account limits"); return; }
+                    startKind = kind; startWho = check.trainer;
                     break;
                 }
                 case "active": {
