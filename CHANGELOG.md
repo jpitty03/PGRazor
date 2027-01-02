@@ -8,6 +8,7 @@
 - **Invert shown** flips the selection for visible species. Autopilot’s **Catch only** list now fits every species.
 - **Keep Meltan** lets you protect Meltan separately from other mythical Pokémon. Existing settings retain their previous protection.
 
+- **Virtual Switch (Coin Bag)** lets you send postcards to receive the Coin Bag on the same phone, with no console needed. Turn it on under **Catch & Collect → PokéStops**, pair once, then send a postcard as usual. Off by default; falls back to a real Switch over Bluetooth when off.
 - **Settings → Modules** lets Discord members enable Live feeds and download the Auto PvP team analyzer preview on supported builds. Selected modules return after the app confirms access.
 - **Discord sign-in** is available at the bottom of Settings. Manage it under **Accounts & Backup**.
 

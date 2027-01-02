@@ -3,6 +3,7 @@
 Use the [FAQ](faq.json) for short answers. These guides describe the code in this checkout. For a published build, select its release tag in GitHub. Older tags may predate these guides.
 
 - [Accounts](accounts.md)
+- [Coin Bag](coin-bag.md)
 - [Auto Gym](automation/auto-gym.md)
 - [Auto Raid](automation/auto-raid.md)
 - [Auto Rocket](automation/auto-rocket.md)
