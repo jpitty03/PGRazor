@@ -510,6 +510,25 @@ static void test_select_nearest() {
         CHECK(dist > 0.0 && dist < 150.0);
     }
 
+    // A conflicting fort is skipped for this scan, regardless of filter or input order.
+    {
+        SessionTracker s;
+        Command filtered = cmd;
+        filtered.boss_ids = {100};
+        const auto a = cands[0];
+        auto replacement = a;
+        ++replacement.raid_seed;
+        replacement.boss_pokemon_id = 150;
+        CHECK(select_nearest_raid({a, replacement, cands[1]}, filtered, s, plat, plon, now) == 2);
+        CHECK(select_nearest_raid({replacement, a, a}, filtered, s, plat, plon, now) == -1);
+        CHECK(select_nearest_raid({a, a}, filtered, s, plat, plon, now) == 0);
+        CHECK(select_nearest_raid({replacement}, cmd, s, plat, plon, now) == 0);
+        replacement.end_ms = now;
+        CHECK(select_nearest_raid({replacement, a}, filtered, s, plat, plon, now) == 1);
+        replacement = a;
+        replacement.is_complete = true;
+        CHECK(select_nearest_raid({a, replacement}, filtered, s, plat, plon, now) == -1);
+    }
     // Exclude the nearest via completed_keys -> middle candidate wins.
     {
         SessionTracker s;

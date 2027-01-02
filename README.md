@@ -10,6 +10,8 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased** — Auto-Raid skips a gym when live reports disagree about its raid. Other gyms stay eligible and the next consistent scan can use that gym again.
+
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
 Find feature guides, support answers and release notes here.

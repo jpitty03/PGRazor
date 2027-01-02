@@ -1072,6 +1072,19 @@ int main() {
     test_clock_override_ms+=kApproachTimeoutMs;
     assert(!tick() && !session.active && world.map_ready_calls==2);
     assert(t_events.back().find("map readiness")!=std::string::npos && test_roots.empty());
+    // A replacement raid must stand alone before we travel. No quarantine survives a conflicting scan.
+    reset_fixture();g_test_adapter=&g_fake_adapter;
+    {
+        auto old=make_active_raid("gym-a",1,37.7790,-122.4194);
+        auto next=old;next.raid_seed=2;
+        world.gyms={old,next};
+        t_command="R1|1102|1|0|3|1|45|0|1|0|0||0";
+        assert(tick() && session.stage==RaidStage::Scan && tracker.travel_seq==0);
+        test_clock_override_ms+=kDiscoveryScanMs;
+        world.gyms={next};
+        assert(tick() && session.stage==RaidStage::Travel && session.target.raid_seed==2);
+    }
+    pgr_auto_raid_stop(tid);
     // Raids that end before the cooldown does are waited out where the player is, not walked to.
     reset_fixture();g_test_adapter=&g_fake_adapter;
     {
