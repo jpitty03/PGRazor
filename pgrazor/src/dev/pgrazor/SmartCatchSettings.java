@@ -26,9 +26,8 @@ public final class SmartCatchSettings {
     private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)","Ludicrous"};
     private static final int[] SPEED_VALUES={4,3,0,1,2,5};
     private static int speedIndex(int speed){for(int i=0;i<SPEED_VALUES.length;i++)if(SPEED_VALUES[i]==speed)return i;return 2;}
-    private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry",
-        new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
-        preferences::berries,BerryPriority::validVgpId,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
+    private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry","Off",
+        preferences::berries,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
     public static void init(Context context) {}
     public static void read(Properties p){preferences.read(p);triggers.read(p);}
     public static void write(Properties p){preferences.write(p);triggers.write(p);}
@@ -174,7 +173,7 @@ public final class SmartCatchSettings {
         CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gyms");gymSpin.setChecked(preferences.spinGyms());options.addView(gymSpin);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
         TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
-        editors.bind(SpeciesPickerDraft.Setting.CANDY, candy, activity, "Candy species (Pinap)", 200,
+        editors.bind(SpeciesPickerDraft.Setting.CANDY, candy, activity, "Candy species (Pinap)", SmartCatchPreferences.MAX_CANDY_SPECIES,
             SmartCatchSettings::candySpecies, SmartCatchSettings::setCandySpecies,
             ()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None")), "None (no candy species selected)");
         CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
@@ -182,7 +181,7 @@ public final class SmartCatchSettings {
         CheckBox backgroundOnly=new CheckBox(ui);backgroundOnly.setText("Catch only backgrounds");backgroundOnly.setChecked(preferences.backgroundOnly());options.addView(backgroundOnly);
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
-        editors.bind(SpeciesPickerDraft.Setting.CATCH_ONLY, only, activity, "Catch only these species", 200,
+        editors.bind(SpeciesPickerDraft.Setting.CATCH_ONLY, only, activity, "Catch only these species", SmartCatchPreferences.MAX_CATCH_SPECIES,
             SmartCatchSettings::catchSpecies, SmartCatchSettings::setCatchSpecies,
             ()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species")), "All species (no selection)");
         CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);

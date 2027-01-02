@@ -199,7 +199,7 @@ public final class WorldMapDialog {
                 dialog.dismiss(); return true;
             });
             return false; // Keep details visible if the cooldown confirmation is cancelled.
-        });
+        }, routes == null ? null : routes::addStop);
         if(session!=null && routes!=null){
             session.dialog=dialog;
             session.favorites=()->openPlaces.accept(null, false);
@@ -254,7 +254,7 @@ public final class WorldMapDialog {
     /** The route draft. In route mode the card shows its tools in place of Walk here and Teleport. */
     private static final class RouteUi {
         /** Manual builder cap; imported GPX routes may be larger, up to {@link #MAX}. */
-        static final int LIMIT=50;
+        static final int LIMIT=500;
         static final int MAX=GpxCodec.MAX_POINTS;
         final Activity activity;
         final Context ui;
@@ -282,7 +282,7 @@ public final class WorldMapDialog {
         RouteUi(Activity activity,Context ui,MapView map,MapChrome chrome,RouteListener listener) {
             this.activity=activity;this.ui=ui;this.map=map;this.chrome=chrome;this.loop=chrome.loop;this.listener=listener;
             chrome.route.setOnClickListener(v -> {editing=!editing;if(editing)maybeLoadPending();refresh();});
-            chrome.addStop.setOnClickListener(v -> addStop());
+            chrome.addStop.setOnClickListener(v -> addStop(map.latitude, map.longitude));
             chrome.undo.setOnClickListener(v -> undo());
             chrome.stops.setOnClickListener(v -> showStops());
             chrome.gpx.setOnClickListener(v -> showGpx());
@@ -327,13 +327,20 @@ public final class WorldMapDialog {
             return doneShown+" of "+total+" stops done"+next+" · "
                 +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left";
         }
-        void addStop() {
-            if(draft.size()>=LIMIT)return;
-            double lat=map.latitude,lon=map.longitude;
+        boolean addStop(double lat, double lon) {
+            if (closed) return false;
             if(!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
-                Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return;
+                Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return false;
             }
-            draft.add(new double[]{lat,lon});refresh();
+            if (!editing) maybeLoadPending();
+            if (draft.size() >= LIMIT) {
+                Toast.makeText(activity, "Route already has " + draft.size() + " stops. You can add stops up to " + LIMIT + ".", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            editing = true;
+            draft.add(new double[]{lat,lon});
+            refresh();
+            return true;
         }
         void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
         void clearDraft() {draft.clear();imported=false;routeName="Route";WorldMapDialog.pendingRoute=null;refresh();}
@@ -515,6 +522,7 @@ public final class WorldMapDialog {
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
+        private boolean routeLooping;
         private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
@@ -650,13 +658,13 @@ public final class WorldMapDialog {
         void setRoute(List<double[]> points) {
             List<double[]> copy=new ArrayList<>(points.size());
             for(double[] point:points)copy.add(new double[]{point[0],point[1]});
-            route=copy;routeVisited=-1;routeLabels=null;invalidate();
+            route=copy;routeVisited=-1;routeLooping=false;routeLabels=null;invalidate();
         }
         /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */
         void setWalkedRoute(MotionEngine.RouteSnapshot walked) {
             List<double[]> copy=new ArrayList<>(walked.points.length);int[] labels=new int[walked.points.length];
             for(int i=0;i<walked.points.length;i++){copy.add(walked.points[i]);labels[i]=shownStop(walked,i);}
-            route=copy;routeVisited=walked.visited;routeLabels=labels;invalidate();
+            route=copy;routeVisited=walked.visited;routeLooping=walked.looping;routeLabels=labels;invalidate();
         }
         protected void onSizeChanged(int w, int h, int oldw, int oldh) { viewportChanged(); }
 
@@ -762,8 +770,11 @@ public final class WorldMapDialog {
             int saved=canvas.save();
             if(zoom==0)canvas.clipRect((float)((getWidth()-pixels)/2),(float)((getHeight()-pixels)/2),(float)((getWidth()+pixels)/2),(float)((getHeight()+pixels)/2));
             paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(Math.max(2,tileSize/90f));
-            for(int i=0;i<route.size();i++) {
-                double[] point=route.get(i);
+            // Draw the return leg once. The first stop still gets just one marker and number.
+            int count=route.size();
+            int endIndex=!markers && routeLooping && count>2 ? count+1 : count;
+            for(int i=0;i<endIndex;i++) {
+                double[] point=route.get(i==count?0:i);
                 double pointX=MapProjection.x(point[1]);
                 double x=getWidth()/2.0+MapProjection.deltaX(pointX,centerX)*pixels;
                 double y=getHeight()/2.0+(MapProjection.y(point[0])-centerY)*pixels;

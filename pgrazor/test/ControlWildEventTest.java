@@ -50,6 +50,9 @@ public final class ControlWildEventTest {
         check(Control.quickMenuRows()==20);
         Control.setQuickMenuRows(10);
         check(Control.transferKeepIvConfig().equals("K1|90"));
+        Control.setTransferKeepLevel(1);check(Control.transferKeepIvConfig().equals("K2|90|1"));
+        Control.setTransferKeepLevel(50);check(Control.transferKeepIvConfig().equals("K2|90|50"));
+        Control.setTransferKeepLevel(-1);check(Control.transferKeepLevel()==50);
         Control.setTransferKeepLevel(30);check(Control.transferKeepIvConfig().equals("K2|90|30"));
         Control.setTransferKeepLevel(51);check(Control.transferKeepLevel()==30);
         Control.setTransferShinyMinIv(80);check(Control.transferKeepIvConfig().equals("K3|90|30|80"));

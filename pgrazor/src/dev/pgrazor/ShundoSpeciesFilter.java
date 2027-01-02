@@ -23,6 +23,12 @@ final class ShundoSpeciesFilter {
     /** Species are chosen, but every one of them is excluded. This must never widen to all species. */
     boolean nothingLeft() { return !chosen.isEmpty() && excluded.containsAll(chosen); }
 
+    boolean hasTarget(boolean catchAll, int disguisedSpecies) {
+        if (chosen.isEmpty()) return true;
+        for (int dex : chosen) if ((catchAll || dex != disguisedSpecies) && !excluded.contains(dex)) return true;
+        return false;
+    }
+
     /** The chosen species still wanted; empty for all species, and also when {@link #nothingLeft}. */
     TreeSet<Integer> remaining() {
         TreeSet<Integer> ids = new TreeSet<>(chosen); ids.removeAll(excluded);

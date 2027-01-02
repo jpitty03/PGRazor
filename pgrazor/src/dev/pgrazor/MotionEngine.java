@@ -133,6 +133,14 @@ public final class MotionEngine {
             throw new IllegalArgumentException("Speed must be 0 (paused) or between 0.5 and " + MAX_SPEED_KMH + " km/h.");
         speedKmh = value;if(value==0)resetIdle();
     }
+    /** A destination on the great circle from the current position along an initial bearing. */
+    synchronized double[] headingTarget(double heading, double meters) {
+        double lat = Math.toRadians(latitude), lon = Math.toRadians(longitude);
+        double b = Math.toRadians(heading), d = meters / EARTH_RADIUS_METERS;
+        double target = Math.asin(Math.sin(lat)*Math.cos(d) + Math.cos(lat)*Math.sin(d)*Math.cos(b));
+        double dest = lon + Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat), Math.cos(d)-Math.sin(lat)*Math.sin(target));
+        return new double[]{Math.toDegrees(target), (Math.toDegrees(dest)+540)%360-180};
+    }
     /** Explicitly start a shortest-path walk; callers must check adapter readiness. */
     public synchronized void walkTo(double lat, double lon) {
         walkRoute(new double[][]{{lat,lon}});plannedRoute=false;

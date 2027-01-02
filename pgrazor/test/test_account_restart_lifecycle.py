@@ -35,7 +35,8 @@ static void event(String k,String d){events.add(k+":"+d);}
 static void retargetSettings(java.io.File f){}
 static void retargetState(java.io.File f){}
 static void flushAccountWrites() throws java.io.IOException{}
-static void quiesceAccounts() throws java.io.IOException{}}''',
+static Runnable endLoop;
+static void quiesceAccounts() throws java.io.IOException{if(endLoop!=null)endLoop.run();}}''',
     'dev/pgrazor/AccountProfileStore.java': '''package dev.pgrazor; class AccountProfileStore {
 static class Profile {String id="default",label="Default";}
 AccountProfileStore(java.io.File f){} Profile selected(){return new Profile();}
@@ -86,6 +87,7 @@ static void checkHistory()throws Exception{
     routes.fail=true;
     try{flush.invoke(null);throw new AssertionError("restart after failed history write");}
     catch(InvocationTargetException e){require(e.getCause() instanceof java.io.IOException);}
+    routes.fail=false;
 }
 public static void main(String[] args)throws Exception{
 checkHistory();
@@ -114,6 +116,14 @@ field("switching",true);require(!AccountProfiles.allowed());field("switching",fa
 field("restarting",true);require(!AccountProfiles.allowed());field("restarting",false);
 support.invoke(null,true);require(!AccountProfiles.allowed()); // supported: wait for the verified identity as before
 field("verified",true);require(AccountProfiles.allowed());
+Field store=AccountProfiles.class.getDeclaredField("store");store.setAccessible(true);store.set(null,new AccountProfileStore(null));
+Prefs loop=new Prefs();AccountProfiles.trackPreferences(loop);
+Control.endLoop=()->loop.putString("default","interrupted").apply();
+AccountProfiles.setGlobalSettings(false,true,"main",()->{});
+Field executor=AccountProfiles.class.getDeclaredField("io");executor.setAccessible(true);
+java.util.concurrent.ExecutorService io=(java.util.concurrent.ExecutorService)executor.get(null);
+io.shutdown();require(io.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));
+require("interrupted".equals(loop.disk));
 System.out.println("PASS account restart lifecycle: resume gap, duplicate request, timeout, destroyed activity, unavailable helper, immediate handoff");
 }}
 ''',

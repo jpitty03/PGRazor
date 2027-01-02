@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 // Feature 43 (API 1). Native ROUTES MANAGED STATE/ACTIONS: the C++ port of the authoritative
-// current-route read and the discover/start/complete/pause managed submissions in
+// current-route read and the discover/start/complete/pause/resume managed submissions in
 // runtime/features/routes.js (readCurrent / doDiscover / doStart / doComplete / doPause). It owns
 // ONLY those five synchronous operations. Java keeps the walking orchestration; JS keeps discovery
 // snapshotting, service capture, the reward/rating UI observers and all event emission. This module
@@ -36,12 +36,12 @@ static_assert(sizeof(void *) == 8, "RoutesActions native ABI requires LP64");
 enum PgrRoutesActionsInfo {
   PGR_RA_FEATURE_ID      = 43,
   PGR_RA_API_VERSION     = 1,
-  PGR_RA_CONFIG_VERSION  = 1,
+  PGR_RA_CONFIG_VERSION  = 2,
   PGR_RA_REQUEST_VERSION = 1,
   PGR_RA_OUTPUT_VERSION  = 1,
   PGR_RA_MAX_LEASE_MS    = 2500,  // residual foreground lease ceiling (JS quick-close lease window)
   PGR_RA_ID_MAX          = 128,   // UTF16 route-id length ceiling (JS id length 1..128)
-  PGR_RA_PTR_COUNT       = 43     // config pointer slots 0..42, all mandatory (non-null)
+  PGR_RA_REQUIRED_PTR_COUNT = 43  // slots 0..42 are mandatory, slot 43 is optional
 };
 
 // execute() action selector (request.action).
@@ -50,7 +50,8 @@ enum PgrRoutesActionsAction {
   PGR_RA_ACT_DISCOVER = 1,  // RequestNearbyRoutes() on the routes service
   PGR_RA_ACT_START    = 2,  // build RoutesConsumptionStartData + StartRoute()
   PGR_RA_ACT_COMPLETE = 3,  // confirm completion (bizv) on the authoritative current route
-  PGR_RA_ACT_PAUSE    = 4   // PauseRoute(true)
+  PGR_RA_ACT_PAUSE    = 4,  // PauseRoute(true)
+  PGR_RA_ACT_RESUME   = 5   // ResumeRoute() for the requested paused Route only
 };
 
 // execute() return == out.status: 1 SUCCESS (CURRENT published / mutation submitted), 0 REFUSE (a
@@ -108,9 +109,8 @@ enum PgrRoutesActionsFlags {
   PGR_RA_FLAG_REVERSED        = 256
 };
 
-// Fixed LP64 config (352 bytes): 8-byte header + 43 pointers in the EXACT slot order below. Every
-// pointer is an already-validated il2cpp export / Il2CppClass* / MethodInfo* / FieldInfo* packed by
-// the host from routes.js metadata. All are MANDATORY (non-null). Reordering is forbidden. install()
+// LP64 config v2 appends the optional ResumeRoute method to the 43 required pointers.
+// The host validates each available method before installation. install()
 // publishes the config immutably: an identical config is idempotent (0); a different one is rejected.
 struct PgrRoutesActionsConfig {
   uint32_t version;  // == PGR_RA_CONFIG_VERSION
@@ -168,9 +168,11 @@ struct PgrRoutesActionsConfig {
   // il2cpp string exports (slots 41-42).
   void *string_length;         // 41 int32_t   (void* string)
   void *string_chars;          // 42 uint16_t* (void* string) -> interior chars (not NUL terminated)
+  void *m_resume;              // 43 ResumeRoute() -> IPromise, nullable
 };
 
-static_assert(sizeof(PgrRoutesActionsConfig) == 352, "PgrRoutesActionsConfig must remain 352 bytes on LP64");
+static_assert(sizeof(PgrRoutesActionsConfig) == 360, "Routes action config v2 on LP64");
+static_assert(offsetof(PgrRoutesActionsConfig, m_resume) == 352, "slot 43");
 static_assert(offsetof(PgrRoutesActionsConfig, runtime_invoke) == 8, "config body start (slot 0)");
 static_assert(offsetof(PgrRoutesActionsConfig, class_consumption) == 96, "slot 11");   // 8 + 11*8
 static_assert(offsetof(PgrRoutesActionsConfig, class_play) == 112, "slot 13");         // 8 + 13*8

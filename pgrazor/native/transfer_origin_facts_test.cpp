@@ -22,7 +22,7 @@ extern "C" int pgr_form_is_costume(void *, int32_t, int32_t) { return 0; }
 
 namespace {
 // PokemonCreateDetail oneof values; the core reads them from the game by name.
-constexpr int32_t kNone = 0, kWild = 1, kRaid = 3, kQuest = 4, kStation = 10, kMaxBattle = 13;
+constexpr int32_t kNone = 0, kWild = 1, kRaid = 3, kQuest = 4, kVsSeeker = 5, kStation = 10, kMaxBattle = 13;
 struct FakeOrigin { void *klass; int32_t which; };
 int f_origin, f_case, cls_origin;
 FakeOrigin *g_origin = nullptr;
@@ -57,31 +57,35 @@ int main() {
   cfg.field_get_value = reinterpret_cast<void *>(&field_get);
   assert(facts->install(&cfg) == PGR_TF_OK);
 
-  constexpr uint32_t raid = 2048, research = 4096, max_battle = 8192;
+  constexpr uint32_t raid = 2048, research = 4096, max_battle = 8192, gbl = 32768;
   FakeOrigin origin{&cls_origin, kMaxBattle};
   // Before the game metadata is resolved the origin is unknown: keep.
-  for (uint32_t protect : {raid, research, max_battle}) assert(decision(facts, protect, &origin) == 6);
+  for (uint32_t protect : {raid, research, max_battle, gbl}) assert(decision(facts, protect, &origin) == 6);
   assert(decision(facts, 0, &origin) == 0);
 
   pgr_transfer_facts_set_raid(&f_origin, &f_case, kRaid);
   pgr_transfer_facts_set_research(&f_origin, &f_case, kQuest);
-  // A game without a BreadBattleDetail case: only the Max Battle rule stays unknown.
+  // A game without BreadBattleDetail or VsSeekerDetail: only those rules stay unknown.
   assert(decision(facts, max_battle, &origin) == 6);
+  assert(decision(facts, gbl, &origin) == 6);
   assert(decision(facts, raid | research, &origin) == 0);
 
   pgr_transfer_facts_set_max_battle(&f_origin, &f_case, kMaxBattle);
-  for (int32_t which : {kWild, kRaid, kQuest, kStation, kMaxBattle}) {
+  pgr_transfer_facts_set_gbl(&f_origin, &f_case, kVsSeeker);
+  for (int32_t which : {kWild, kRaid, kQuest, kVsSeeker, kStation, kMaxBattle}) {
     origin.which = which;
     assert(decision(facts, 0, &origin) == 0);
     assert(decision(facts, raid, &origin) == (which == kRaid ? 24 : 0));
     assert(decision(facts, research, &origin) == (which == kQuest ? 25 : 0));
     assert(decision(facts, max_battle, &origin) == (which == kMaxBattle ? 27 : 0));
+    assert(decision(facts, gbl, &origin) == (which == kVsSeeker ? 29 : 0));
   }
   // The game sent no origin for this Pokemon, or one without a case: not a confirmed ordinary catch, so keep.
   origin.which = kNone;
   for (FakeOrigin *missing : {static_cast<FakeOrigin *>(nullptr), &origin}) {
     assert(decision(facts, max_battle, missing) == 6);
+    assert(decision(facts, gbl, missing) == 6);
     assert(decision(facts, 0, missing) == 0);
   }
-  std::puts("PASS transfer origin facts: raid, research and Max Battle catches are told apart; an unresolved or missing origin keeps");
+  std::puts("PASS transfer origin facts: raid, research, Max Battle and GBL reward catches are told apart; an unresolved or missing origin keeps");
 }

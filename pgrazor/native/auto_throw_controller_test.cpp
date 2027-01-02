@@ -26,7 +26,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-bool premium_setting=false, expect_excellent=false, berries_allowed=true;
+bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false, pinap_setting=false, scatterbug_setting=false;
 int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
@@ -43,7 +43,7 @@ int64_t clock_ms(){return now;}
 unsigned sample_count=0;
 int sample(PgrRuntimeTransportSample* out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=coherent?1:++sample_count;return 0;}
 int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
-int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41);*out=slot==41?premium_setting:slot==7?berries_allowed:foreground;return 0;}
+int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41||slot==42||slot==43);*out=slot==41?premium_setting:slot==42?pinap_setting:slot==43?scatterbug_setting:slot==7?berries_allowed:foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
@@ -52,7 +52,8 @@ void* obj_klass(void* o){return o;}
 std::string pokemon_class="WildMapPokemon";
 std::string obj_class_name(void* o);
 bool unity_obj_alive(void*){return ownership;}
-Root find_live_unity_object(void*){return Root(&gui);}
+int unity_lookups=0;
+Root find_live_unity_object(void*){++unity_lookups;return Root(&gui);}
 Root resolve_di_service(const char*,const char*){return Root(&bag);}
 std::string real_read_account_id(){return account;}
 int read_enum_literal(void*,const char* n){return std::string(n)=="CapturedPokemon"?1:3;}
@@ -75,6 +76,7 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_IsInPhotoMode"){boxed.b=photo;return &boxed.b;}
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
  if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5||selected==6;return &boxed.b;}
+ if(n=="get_IsEncounteredPokemonShiny"){boxed.b=is_shiny;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
  if(n=="GetItemCount"){int id=args&&args[0]?*static_cast<int*>(args[0]):-1;assert(id>0);boxed.i=id==706?golden:id==701?razz:id<=3&&id>best?0:stock;return &boxed.i;}
  if(n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
@@ -115,7 +117,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;species=150;
+ premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=false;scatterbug_setting=false;species=150;is_shiny=false;unity_lookups=0;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -230,12 +232,77 @@ int main(){
  assert(!premium_for_hand_throw(nullptr,nullptr,&gui,5));
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,4));
  fresh=false;assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));fresh=true;
+ // Pinap targets: any rare research reward, shiny rare raid bosses, and Scatterbug.
+ // (Both toggles are off by default, so the positive cases enable them explicitly.)
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ assert(unity_lookups); // the enabled path still does its one live-object lookup
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=150;is_shiny=false;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+
+ // Scatterbug (#664): a Pinap target when its toggle is on, with or without a captured
+ // pokemon yet. Spewpa (#665) must not qualify — the old #665 constant fed it instead.
+ reset();scatterbug_setting=true;species=664;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=true;species=664;
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=true;species=665;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=true;species=25;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ // Default off: a qualifying encounter does not qualify until its toggle is enabled.
+ reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ assert(!unity_lookups); // both toggles off: no ~10 ms live-object lookup at all
+ // Pinap toggle off: the same qualifying encounters no longer qualify.
+ reset();pinap_setting=false;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();pinap_setting=false;pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ // Scatterbug toggle off: Scatterbug no longer qualifies, but Pinap still does.
+ reset();scatterbug_setting=false;species=664;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=false;pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ // Pinap toggle off: Scatterbug still qualifies on its own toggle.
+ reset();pinap_setting=false;scatterbug_setting=true;species=664;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+
+ // Neither Pinap override may use stale permissions or look up a scene while feeding is suspended.
+ for (int dex : {150, 664}) {
+    reset();
+    species = dex;
+    pokemon_class = "QuestMapPokemon";
+    pinap_setting = dex == 150;
+    scatterbug_setting = dex == 664;
+    manual_throw.pokemon = Root(&pokemon);
+    coherent = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    coherent = true;
+    foreground = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    foreground = true;
+    berries_allowed = false;
+    assert(!pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+    assert(unity_lookups == 0);
+    berries_allowed = true;
+    assert(pinap_target_for_hand_throw(&interaction, &ball, nullptr, 1));
+ }
+
  // Exit and open a wild encounter without an intervening controller tick.
  ++manual_throw_generation;manual_throw=ManualThrowSession{};
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
  manual_throw.interaction=Root(&interaction);pokemon_class="WildMapPokemon";
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
- selected=1;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ selected=1;expect_excellent=false;settings="C3|1|1|75|705|0|1|0";tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
  manual_throw=ManualThrowSession{};assert(roots.empty());
  puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots, raid premium five Golden Razz then five Razz and unassisted throw, stock/permission/setting fallbacks, berry-effect and normal-encounter pass-through");
 }

@@ -69,7 +69,9 @@ int resolve(const PgrRoutesMetadataConfig *input,PgrRoutesMetadataOutput *out){
     for(uint32_t i=0;i<kMethodCount;i++){
         if(!attached(c))return -30;
         const auto &s=kMethods[i];if(s.owner>=kClassCount||s.param_count>1)return -32;
-        if((rc=method(md,result.classes[s.owner],s.name,s.return_type,s.param_count?s.param0:nullptr,false,&result.methods[i])))return rc;
+        rc=method(md,result.classes[s.owner],s.name,s.return_type,s.param_count?s.param0:nullptr,false,&result.methods[i]);
+        // Keep ordinary Route walking available when this version lacks the optional resume action.
+        if(rc && std::strcmp(s.key,"resume"))return rc;
     }
     const int nearby=class_index("nearby"),shared=class_index("shared"),waypoint=class_index("waypoint"),start=class_index("startData");
     if(nearby<0||shared<0||waypoint<0||start<0)return -32;

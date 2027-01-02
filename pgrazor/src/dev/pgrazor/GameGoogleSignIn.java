@@ -13,9 +13,11 @@ import org.json.JSONObject;
  * {@code installGoogleBrowserLogin}/{@code finishGoogleSignIn}).
  *
  * <p>This class owns the whole pending-consumer / poll-timer / result-parsing state machine that the
- * Frida script used to carry in JavaScript. It never installs any hook: the Frida layer keeps the one
- * {@code SignInManager$Companion.signIn(Activity, GoogleSignInClient, Function1)} hook and drives this
- * object through {@link #signIn(Activity, Object)} and {@link #shutdown()}. The existing
+ * Frida script used to carry in JavaScript. It never installs any hook: the build-time DEX rewrite
+ * ({@code tools/dex_bridge}) routes the game's
+ * {@code SignInManager$Companion.signIn(Activity, GoogleSignInClient, Function1)} and
+ * {@code silentSignIn} through {@link GameBridgeDispatch}, which drives this object through
+ * {@link #signIn(Activity, Object)}, {@link #silentSignIn} and {@link #shutdown()}. The existing
  * {@link GoogleBrowserAuth} (PKCE, networking, in-memory result storage) is used unchanged through its
  * public {@code begin}/{@code takeResult}/{@code cancel} contract; none of that moves here.
  *
@@ -107,7 +109,7 @@ public final class GameGoogleSignIn {
         log("Browser sign-in adapter installed");
     }
 
-    // --- Public lifecycle (driven by the single Frida sign-in hook) -------------------------------
+    // --- Public lifecycle (driven by GameBridgeDispatch) -------------------------------------------
 
     /**
      * Begins a browser sign-in for {@code consumer}, replacing any request already pending. Safe to

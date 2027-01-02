@@ -5,6 +5,8 @@ import java.util.TreeSet;
 
 /** Pure Java account configuration and native wire serialization. */
 public final class SmartCatchPreferences {
+    /** List caps, mirrored by smart_catch.h. The catch-only list holds every species, so "all but a few" fits. */
+    static final int MAX_CANDY_SPECIES=200, MAX_CATCH_SPECIES=2000;
     private boolean enabled=true, premium=true, premiumIv=true, premiumRare=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
     private int ball=1, maxBall=3, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
     private String berries="",candySpecies="",catchSpecies="";
@@ -16,15 +18,12 @@ public final class SmartCatchPreferences {
     private static boolean flag(Properties p,String key,boolean fallback){
         String s=p.getProperty("smartCatch"+key);return "true".equals(s)?true:"false".equals(s)?false:fallback;
     }
-    /** A stored berry list, or off when it is invalid. "0" is the stored off of the single-berry setting. */
-    private static String berryList(String value){
-        try{BerryPriority.parse(value,BerryPriority::validVgpId);return value;}catch(IllegalArgumentException e){return "";}
-    }
-    public static String normalizeSpecies(String value){
-        if(value==null||value.length()>10000)throw new IllegalArgumentException("Enter at most 200 species IDs.");
+    public static String normalizeSpecies(String value){return normalizeSpecies(value,MAX_CANDY_SPECIES);}
+    static String normalizeSpecies(String value,int max){
+        if(value==null||value.length()>10000)throw new IllegalArgumentException("Enter at most "+max+" species IDs.");
         if(value.trim().isEmpty())return "";
         String[] parts=value.split(",",-1);
-        if(parts.length>200)throw new IllegalArgumentException("Enter at most 200 species IDs.");
+        if(parts.length>max)throw new IllegalArgumentException("Enter at most "+max+" species IDs.");
         TreeSet<Integer> ids=new TreeSet<>();
         for(String part:parts){
             int id;
@@ -39,7 +38,7 @@ public final class SmartCatchPreferences {
     public synchronized void read(Properties p){
         // Autopilot (formerly VGP+) is the only mode: plain VGP is gone, so a stored false is ignored.
         enabled=true;ball=number(p,"Ball",1,1,3);maxBall=number(p,"MaxBall",3,1,3);
-        berries=berryList(p.getProperty("smartCatchBerry",""));
+        berries=BerryPriority.standardOrEmpty(p.getProperty("smartCatchBerry",""));
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
         premiumIv=flag(p,"PremiumIv",premium);premiumRare=flag(p,"PremiumRare",true);
@@ -49,7 +48,7 @@ public final class SmartCatchPreferences {
         if(spin==null)spin=p.getProperty("gymAutomationSpin");
         spinGyms="true".equals(spin);
         try{candySpecies=normalizeSpecies(p.getProperty("smartCatchCandySpecies",""));}catch(IllegalArgumentException e){candySpecies="";}
-        try{catchSpecies=normalizeSpecies(p.getProperty("smartCatchCatchSpecies",""));}catch(IllegalArgumentException e){catchSpecies="";}
+        try{catchSpecies=normalizeSpecies(p.getProperty("smartCatchCatchSpecies",""),MAX_CATCH_SPECIES);}catch(IllegalArgumentException e){catchSpecies="";}
     }
     public synchronized void write(Properties p){
         p.setProperty("smartCatchEnabled",String.valueOf(enabled));p.setProperty("smartCatchBall",String.valueOf(ball));p.setProperty("smartCatchMaxBall",String.valueOf(maxBall));
@@ -111,7 +110,7 @@ public final class SmartCatchPreferences {
         boolean species="CandySpecies".equals(suffix)||"CatchSpecies".equals(suffix);
         if(!value.equals(normalized.getProperty("smartCatch"+suffix)) && !species)
             throw new IllegalArgumentException("Invalid smart catch "+suffix);
-        if(species)p.setProperty("smartCatch"+suffix,normalizeSpecies(value));
+        if(species)p.setProperty("smartCatch"+suffix,normalizeSpecies(value,"CatchSpecies".equals(suffix)?MAX_CATCH_SPECIES:MAX_CANDY_SPECIES));
         read(p);
     }
 }

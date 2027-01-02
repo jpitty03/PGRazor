@@ -96,7 +96,7 @@ int scenario(const char *name){
  mode=name;void *classes[NOBJECTS]={&serviceClass,&serviceClass,&playClass,&sharedClass,&stringClass,&boolClass,&dataClass,&dataClass};
  for(int i=0;i<NOBJECTS;i++)obj(i)->klass=classes[i];obj(PLAY)->reference=obj(SHARED);obj(SHARED)->reference=obj(ID);
  obj(ID)->length=7;for(int i=0;i<7;i++)obj(ID)->text[i]="route-a"[i];
- PgrRoutesActionsConfig c{};c.version=1;c.size=sizeof(c);
+ PgrRoutesActionsConfig c{};c.version=PGR_RA_CONFIG_VERSION;c.size=sizeof(c);
  c.runtime_invoke=reinterpret_cast<void*>(&invoke);c.object_get_class=reinterpret_cast<void*>(&objectClass);c.field_get_value=reinterpret_cast<void*>(&getField);c.object_unbox=reinterpret_cast<void*>(&unbox);
  c.gchandle_new=reinterpret_cast<void*>(&gcNew);c.gchandle_get_target=reinterpret_cast<void*>(&gcGet);c.gchandle_free=reinterpret_cast<void*>(&gcFree);c.thread_current=reinterpret_cast<void*>(&threadCurrent);
  c.object_new=reinterpret_cast<void*>(&newObject);c.field_set_value_object=reinterpret_cast<void*>(&setRef);c.field_set_value=reinterpret_cast<void*>(&setValue);

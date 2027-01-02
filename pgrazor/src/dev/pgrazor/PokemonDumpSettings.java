@@ -129,6 +129,7 @@ public final class PokemonDumpSettings {
             String stamp = destination == null ? "" : new SimpleDateFormat("-yyyyMMdd-HHmmss", Locale.US).format(new Date());
             save(app, destination, "pokemon-dump" + stamp + ".json", "application/json", PokemonDump.json(finished));
             save(app, destination, "pokemon-pvpoke" + stamp + ".csv", "text/csv", PokemonDump.csv(finished));
+            save(app, destination, "pokemon-candy" + stamp + ".csv", "text/csv", PokemonDump.candyCsv(finished));
             if (tags != null) save(app, destination, "pokemon-tags" + stamp + ".json", "application/json", PokemonDump.tagsJson(tags));
             String location = destination == null ? "Downloads/PGRazor" : "the selected folder";
             int withoutLevel = 0;

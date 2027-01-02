@@ -86,6 +86,7 @@ add_library(pgrazor_core SHARED
   battles.cpp
   rocket_actions.cpp
   rocket_combat.cpp
+  pvp_combat.cpp
   outgoing_gifts.cpp
   transfer_execution.cpp
   transfer_facts.cpp

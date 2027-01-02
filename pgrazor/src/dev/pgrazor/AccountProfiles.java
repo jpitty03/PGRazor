@@ -131,7 +131,10 @@ final class AccountProfiles {
     static void setGlobalSettings(boolean on,boolean syncLocation,String mainProfile,Runnable saved){
         if(store==null||!canSwitch())return;
         final boolean restartNeeded=settingsChangeNeedsRestart(on,syncLocation,mainProfile);
-        if(restartNeeded)switching=true;
+        if(restartNeeded){
+            switching=true;
+            try{Control.quiesceAccounts();}catch(IOException error){fail("Could not save outgoing location. Reopen the game.");return;}
+        }
         io.execute(()->{
             try{
                 if(restartNeeded)flush();

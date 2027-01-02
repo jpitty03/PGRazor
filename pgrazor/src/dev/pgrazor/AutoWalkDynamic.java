@@ -10,11 +10,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Auto-walk that chooses one stop at a time instead of following a fixed route: on each arrival it
- * reads the loaded stops again and walks to the nearest one that is not on spin cooldown, so stops
- * Autopilot already spun from range are not visited. The stop being walked to is kept even if it
- * is spun on the way. It owns only the one-stop route it started; any other movement ends it.
- * With a stop limit and looping, the stops it reached become a fixed circuit that is then looped.
+ * Rechecks spin cooldowns on each arrival. One-way walks pick the nearest eligible stop and loops
+ * follow a planned circuit while the next stop remains eligible. The current leg is kept even if
+ * its target is spun on the way. Any other movement ends the walk. After the first lap, loops
+ * repeat the stops actually reached.
  */
 final class AutoWalkDynamic {
     private AutoWalkDynamic() {}
@@ -54,7 +53,8 @@ final class AutoWalkDynamic {
     }
 
     private static final Object LOCK = new Object();
-    private static boolean running, lureFirst, waiting, loop;
+    private static boolean running, lureFirst, waiting;
+    private static AutoWalkPlanner.LiveLoop loop;
     private static int limit, done;
     private static long route, generation, arrivedAt, pickedAt;
     private static double targetLat, targetLon;
@@ -70,7 +70,8 @@ final class AutoWalkDynamic {
     static void start(int stopLimit, boolean luredFirst, boolean looping) {
         if (!Control.canEnable()) throw new IllegalArgumentException("Location adapter is not ready");
         synchronized (LOCK) {
-            running = true; lureFirst = luredFirst; waiting = false; loop = looping && stopLimit > 0;
+            running = true; lureFirst = luredFirst; waiting = false;
+            loop = looping && stopLimit > 0 ? new AutoWalkPlanner.LiveLoop() : null;
             limit = Math.max(0, stopLimit); done = 0;
             route = 0; arrivedAt = 0; pickedAt = 0;
             generation = Control.engine.routeGeneration();
@@ -93,20 +94,22 @@ final class AutoWalkDynamic {
     }
 
     private static void end(String reason) {
-        running = false; waiting = false; route = 0; visited.clear(); lap.clear();
+        running = false; waiting = false; route = 0; loop = null; visited.clear(); lap.clear();
         Control.event("autowalk-dynamic", reason + " after " + done + " stops");
     }
 
     private static void reached(long now) {
         visited.add(new double[]{targetLat, targetLon, now});
-        lap.add(new double[]{targetLat, targetLon});
+        if (loop != null) lap.add(new double[]{targetLat, targetLon});
         done++; route = 0; arrivedAt = now;
     }
 
     /** The stop limit is reached: end this run, handing the stops over as a looping circuit if asked. */
     private static void finish() {
-        if (loop) {
-            double[][] circuit = AutoWalkPlanner.circuit(lap.toArray(new double[lap.size()][]), targetLat, targetLon);
+        if (loop != null) {
+            double[][] circuit = lap.toArray(new double[lap.size()][]);
+            // A live lure can change priority mid-lap. Preserve that visit order when repeating it.
+            if (!lureFirst) circuit = AutoWalkPlanner.circuit(circuit, targetLat, targetLon);
             if (circuit.length >= 2) {
                 try {
                     Control.startAutoWalkLeg(circuit, true);
@@ -138,14 +141,16 @@ final class AutoWalkDynamic {
             if (stops == null || stops.points.length == 0) { waiting = true; return; }
             for (Iterator<double[]> it = visited.iterator(); it.hasNext();) if (now - (long) it.next()[2] > VISITED_MS) it.remove();
             // A lap being built for looping takes each stop once, however long it runs.
-            double[][] seen = loop ? lap.toArray(new double[lap.size()][]) : visited.toArray(new double[visited.size()][]);
+            double[][] seen = loop != null ? lap.toArray(new double[lap.size()][]) : visited.toArray(new double[visited.size()][]);
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
-            int index = AutoWalkPlanner.next(lat, lon, stops.points, stops.spun, stops.lured, seen, true, lureFirst);
+            int index = loop != null
+                ? loop.next(lat, lon, stops.points, stops.spun, lureFirst ? stops.lured : null, seen, limit - done)
+                : AutoWalkPlanner.next(lat, lon, stops.points, stops.spun, stops.lured, seen, true, lureFirst);
             boolean fallback = index < 0;
             // Nothing unspun is loaded: head for the nearest stop not visited lately, which loads more of the map.
             if (fallback) index = AutoWalkPlanner.next(lat, lon, stops.points, stops.spun, stops.lured, seen, false, false);
             if (index < 0) {
-                if (loop && lap.size() >= 2) { finish(); return; } // every loaded stop is in the lap: loop what there is
+                if (loop != null && lap.size() >= 2) { finish(); return; } // every loaded stop is in the lap: loop what there is
                 waiting = true; return;
             }
             waiting = false;

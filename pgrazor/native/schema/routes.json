@@ -420,6 +420,13 @@
       "name": "RequestNearbyRoutes",
       "return": null,
       "params": []
+    },
+    {
+      "key": "resume",
+      "owner": "consumption",
+      "name": "ResumeRoute",
+      "return": "Niantic.Promises.IPromise",
+      "params": []
     }
   ]
 }

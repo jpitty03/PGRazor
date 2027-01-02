@@ -76,6 +76,7 @@ inline constexpr MethodSpec kMethods[] = {
   {"completionResponse",1u,"bmgz","System.Void",1u,"Holoholo.Rpc.ProgressRouteOutProto"}, // 15
   {"pause",1u,"PauseRoute","Niantic.Promises.IPromise",1u,"System.Boolean"}, // 16
   {"requestNearby",2u,"RequestNearbyRoutes",nullptr,0u,nullptr}, // 17
+  {"resume",1u,"ResumeRoute","Niantic.Promises.IPromise",0u,nullptr}, // 18
 };
 inline constexpr size_t kMethodCount=sizeof(kMethods)/sizeof(kMethods[0]);
 } // namespace pgr_routes_schema
