@@ -107,7 +107,9 @@ final class ModulePanel extends LinearLayout {
         if (showCoinBag) {
             LinearLayout card = card("Items");
             module(card, Id.COINBAG, "Coin Bag", MenuIcon.BAG, coinBag, "Postcards without a Switch");
-            if (coinBag) steps(card, "In Pokémon GO:\n1. Settings → Connected devices → Nintendo Switch. Pair once.\n2. Items → Postcard Book. Send a postcard.");
+            if (coinBag) steps(card, "How to use",
+                "In Pokémon GO, open Settings → Connected devices → Nintendo Switch and pair. You only do this once.",
+                "Open Items → Postcard Book, choose a postcard and send it. The Coin Bag arrives in your bag.");
         }
     }
 
@@ -148,13 +150,28 @@ final class ModulePanel extends LinearLayout {
         card.addView(line);
     }
 
-    private void steps(LinearLayout card, String text) {
+    private void steps(LinearLayout card, String heading, String... steps) {
         LayoutParams rule = new LayoutParams(-1, dp(1));
         rule.setMargins(dp(16), 0, dp(16), 0);
         card.addView(SettingsUi.divider(ui), rule);
-        TextView steps = SettingsUi.caption(ui, text);
-        steps.setPadding(dp(16), dp(10), dp(16), dp(12));
-        card.addView(steps);
+        TextView title = SettingsUi.text(ui, heading, 15, Theme.ink());
+        title.setTypeface(Theme.medium());
+        title.setPadding(dp(16), dp(12), dp(16), dp(4));
+        card.addView(title);
+        for (int i = 0; i < steps.length; i++) {
+            LinearLayout line = new LinearLayout(ui);
+            line.setPadding(dp(16), dp(6), dp(16), i == steps.length - 1 ? dp(14) : dp(6));
+            TextView number = SettingsUi.text(ui, String.valueOf(i + 1), 13, Theme.accent());
+            number.setTypeface(Theme.medium());
+            number.setGravity(Gravity.CENTER);
+            number.setBackground(SettingsUi.rounded(ui, Theme.accentSoft(), 12));
+            line.addView(number, dp(24), dp(24));
+            TextView text = SettingsUi.text(ui, steps[i], 15, Theme.ink());
+            text.setPadding(dp(12), dp(2), 0, 0);
+            text.setLineSpacing(dp(2), 1f);
+            line.addView(text, new LayoutParams(0, -2, 1));
+            card.addView(line);
+        }
     }
 
     private void shortcut(LinearLayout card, String label, Runnable open) {
