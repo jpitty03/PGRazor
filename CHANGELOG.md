@@ -24,6 +24,14 @@
 - **Shiny Sniper** defaults to **Hundos only** for third-party feeds. Sign in to a provider and tap **Customize** to set its IV, level and species filters separately.
 - Nearby, feed screens and Shiny Sniper reuse matching searches and respect provider refresh intervals. Only your own encounters contribute shared sightings.
 
+### Contributors
+
+- Thanks to [@7sarus](https://github.com/7sarus) for **Auto quick attack** ([#164](https://github.com/jpitty03/PGRazor/pull/164)).
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for **Invert shown** in the species picker ([#138](https://github.com/jpitty03/PGRazor/pull/138)).
+- Thanks to [@ParthProLegend](https://github.com/ParthProLegend) for Meltan transfer protection ([#170](https://github.com/jpitty03/PGRazor/pull/170)) and the original Coin Bag implementation ([#175](https://github.com/jpitty03/PGRazor/pull/175)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for handling conflicting Auto-Raid reports ([#173](https://github.com/jpitty03/PGRazor/pull/173)) and matching Nearby stops and gyms by place ID ([#171](https://github.com/jpitty03/PGRazor/pull/171)).
+- Thanks to [@lostarmadilo](https://github.com/lostarmadilo) for fixing the Scatterbug Pinap preference issue that he caused ([#169](https://github.com/jpitty03/PGRazor/pull/169)).
+
 ## v0.3.35
 
 [Full release notes](docs/releases/v0.3.35.md)
