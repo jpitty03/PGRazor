@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- Auto-Raid skips a gym when live reports disagree about its raid. Other gyms stay eligible and the next consistent scan can use that gym again.
 - **Scatterbug** gets the Pinap Berry preference previously applied to Spewpa.
 - **Field research** uses Autopilot’s ball, throw rating and curveball settings even with a long catch list.
 

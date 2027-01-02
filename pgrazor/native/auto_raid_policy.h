@@ -864,6 +864,22 @@ inline int select_nearest_raid(
     const int64_t retry_now = quarantine_now_ms < 0 ? now_ms : quarantine_now_ms;
     session.prune_quarantine(retry_now);
 
+    // A map refresh can expose two gym objects for the same fort. A stale row must
+    // not win simply because the replacement fails a boss filter or is complete.
+    // A null value blocks only this scan, so a clean replacement is usable immediately.
+    std::map<std::string, const RaidCandidate*> live;
+    for (const auto& c : candidates) {
+        if (c.fort_id.empty() || !c.raid_seed || c.end_ms <= now_ms || c.spawn_ms > now_ms) continue;
+        auto entry = live.emplace(c.fort_id, &c);
+        if (entry.second || !entry.first->second) continue;
+        const RaidCandidate& a = *entry.first->second;
+        if (a.raid_seed != c.raid_seed || a.battle_ms != c.battle_ms || a.end_ms != c.end_ms ||
+            a.boss_pokemon_id != c.boss_pokemon_id || a.raid_level != c.raid_level ||
+            a.is_complete != c.is_complete || a.is_raid_hidden != c.is_raid_hidden || a.is_free != c.is_free ||
+            a.is_mega != c.is_mega || a.is_legendary_mega != c.is_legendary_mega ||
+            a.is_primal != c.is_primal || a.is_shadow != c.is_shadow ||
+            a.latitude != c.latitude || a.longitude != c.longitude) entry.first->second = nullptr;
+    }
     int best_idx = -1;
     double best_dist = std::numeric_limits<double>::infinity();
     std::string best_key;
@@ -871,6 +887,8 @@ inline int select_nearest_raid(
     for (size_t i = 0; i < candidates.size(); ++i) {
         const RaidCandidate& c = candidates[i];
         if (!is_raid_candidate_eligible(c, cmd, now_ms, min_remaining_ms)) continue;
+        const auto observation = live.find(c.fort_id);
+        if (observation == live.end() || !observation->second) continue;
         if (session.boss_done(cmd, c.boss_pokemon_id)) continue;
         const std::string key = make_raid_key(c.fort_id, c.raid_seed);
         if (session.is_raid_excluded(key, retry_now)) continue;

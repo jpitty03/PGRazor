@@ -571,6 +571,7 @@ export const featureGuides = [
       'Find a matching raid nearby, travel to it, wait for enough players, battle, and attempt the bonus catch.',
     where: 'Settings > Automation > One-shot tasks > Auto-Raid, Settings > Battles > Raids > Auto-Raid, or Quick Menu > Automation > Auto-Raid.',
     steps: [
+      "Unreleased: Auto-Raid skips a gym when live reports disagree about its raid. Other gyms stay eligible and the next consistent scan can use that gym again.",
       "Unreleased: Auto-Raid reuses the cached ScrapedDuck lineup when the server reports no changes.",
       'Open Automation and choose Auto-Raid.',
       'Set Raid tiers and Raid bosses to join. Leave both empty to accept any tier and any boss.',
