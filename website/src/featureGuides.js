@@ -715,6 +715,7 @@ export const featureGuides = [
       'Browse remote sightings from optional feed providers.',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Choose Nests for recent PoGO Nest community reports. Tap a park to preview its location on the map. Reports cover only the first page and can change between migrations.",
       "Unreleased: A missing despawn time stays unknown. Starting another search drops sightings with no known expiry.",
       "Unreleased: Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.",
       "Unreleased: The sniper stops waiting if a submitted catch never returns a result.",

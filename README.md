@@ -10,6 +10,8 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased** — Open **Feeds → Nests** to check the first page of [PoGO Nest](https://pogonest.com/nests/) community reports. Tap a row to open the map. Distances use the current location on device. The site receives a public page request and can see the network address. No trainer or coordinates are sent. Reports are cached in memory for 15 minutes between checks and expire at migration. Reports can be wrong or incomplete.
+
 In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
 Find feature guides, support answers and release notes here.
