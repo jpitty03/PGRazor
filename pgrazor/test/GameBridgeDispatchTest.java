@@ -176,6 +176,49 @@ public final class GameBridgeDispatchTest {
         int begins=GoogleBrowserAuth.beginCount;Consumer late=new Consumer();GameBridgeDispatch.signIn(new Activity(),late);Handler.drain(3);
         check(GoogleBrowserAuth.beginCount==begins&&late.values.size()==1&&late.values.get(0).status.equals("Cancelled"));
     }
+    private static void saturday() throws Exception {
+        // Inactive module: every dispatch is the sentinel (wrapper runs original).
+        Object service=new Object();
+        SaturdayBridge.setExecutor(Runnable::run);
+        SaturdayBridge.activate(null);
+        check(!GameBridgeDispatch.satShare(service,new byte[]{1}));
+        check(!GameBridgeDispatch.satShareComplete(service,new byte[]{1}));
+        check(GameBridgeDispatch.satAck(service)==null);
+        check(!GameBridgeDispatch.satComplete(service));
+        check(GameBridgeDispatch.satAppId(service)==null&&GameBridgeDispatch.satNonce(service)==null);
+        // Active: connect arms a session; share is signed by the module's signer; finalize flips complete.
+        long[] signed={-1};String[] signedNonce={null};byte[] signature=new byte[256];signature[0]=42;
+        SaturdayBridge.activate((txn,n)->{signed[0]=txn;signedNonce[0]=n;return signature;});
+        GameBridgeDispatch.satConnect(service,"FixtureTrainer",1);
+        String appId=GameBridgeDispatch.satAppId(service),nonce=GameBridgeDispatch.satNonce(service);
+        check(appId!=null&&appId.endsWith("+titan")&&nonce!=null&&!nonce.isEmpty());
+        check(!GameBridgeDispatch.satComplete(service)&&GameBridgeDispatch.satAck(service)==null);
+        byte[] prep=SaturdayProto.concat(SaturdayProto.varintField(1,3),SaturdayProto.varintField(2,424242L),
+            SaturdayProto.stringField(3,appId),SaturdayProto.stringField(4,nonce));
+        byte[] send=SaturdayProto.concat(SaturdayProto.bytesField(1,prep),SaturdayProto.bytesField(2,new byte[256]));
+        check(GameBridgeDispatch.satShare(service,send));
+        check(signed[0]==424242L&&nonce.equals(signedNonce[0]));
+        byte[] ack=GameBridgeDispatch.satAck(service);
+        check(ack!=null&&ack.length>256&&java.util.Arrays.equals(SaturdayProto.requireBytes(SaturdayProto.parseFields(ack),2),signature));
+        check(!GameBridgeDispatch.satComplete(service));
+        byte[] finInner=SaturdayProto.concat(SaturdayProto.stringField(1,nonce),SaturdayProto.stringField(2,appId));
+        byte[] fin=SaturdayProto.concat(SaturdayProto.bytesField(1,finInner),SaturdayProto.bytesField(2,new byte[256]));
+        check(GameBridgeDispatch.satShareComplete(service,fin));
+        check(GameBridgeDispatch.satComplete(service));
+        // A wrong nonce is not ours: the original BLE path runs, nothing is signed.
+        signed[0]=-1;
+        byte[] stranger=SaturdayProto.concat(SaturdayProto.bytesField(1,SaturdayProto.concat(SaturdayProto.varintField(2,1),
+            SaturdayProto.stringField(3,appId),SaturdayProto.stringField(4,"ffff"))),SaturdayProto.bytesField(2,new byte[256]));
+        check(!GameBridgeDispatch.satShare(service,stranger)&&signed[0]==-1);
+        // A failed signature leaves no ack, so the game never sees a half exchange.
+        SaturdayBridge.activate((txn,n)->{throw new java.io.IOException("HTTP 429");});
+        check(GameBridgeDispatch.satShare(service,send)&&GameBridgeDispatch.satAck(service)==null);
+        GameBridgeDispatch.satDisconnect(service);
+        check(GameBridgeDispatch.satAck(service)==null&&!GameBridgeDispatch.satComplete(service));
+        SaturdayBridge.activate(null);
+        check(GameBridgeDispatch.satAppId(service)==null);
+        GameBridgeDispatch.shutdown();
+    }
     public static void main(String[] args) throws Exception {
         check(args.length==1);
         switch(args[0]){
@@ -183,7 +226,7 @@ public final class GameBridgeDispatchTest {
             case "shutdown-during-create":shutdownDuringCreate();break;case "queue-failure":queueFailure();break;
             case "inert-shutdown":inertShutdown();break;case "concurrent-create":concurrentCreate();break;
             case "reentrant-create":reentrantCreate();break;case "shutdown-callback":shutdownCallback();break;
-            case "prepared-service-thread":preparedServiceThread();break;case "browser-option":browserOption();break;default:throw new AssertionError("unknown fixture");
+            case "prepared-service-thread":preparedServiceThread();break;case "browser-option":browserOption();break;case "saturday":saturday();break;default:throw new AssertionError("unknown fixture");
         }
         noSensitiveLog();System.out.println("PASS GameBridgeDispatch "+args[0]);
     }

@@ -171,7 +171,7 @@ final class SniperAccess {
         int account = identity();
         if (!signedIn(activity)) return;
         String effect = "This signs you out of Discord features on this device.";
-        if (Modules.available()) effect += " Your module selections will be cleared.";
+        effect += " Your module selections will be cleared.";
         if (ShundoSniper.runningOrPending()) effect += " Shiny Sniper will stop.";
         AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Sign out of Discord?")
             .setMessage(effect).setNegativeButton("Cancel", null)

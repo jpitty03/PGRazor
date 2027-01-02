@@ -14,7 +14,7 @@ final class ModulePanel extends LinearLayout {
     private final Context ui;
     private final ModuleCatalog.Session<?> session;
     private int account, generation, selected;
-    private boolean rendered, loading, downloading, feeds, pvp;
+    private boolean rendered, loading, downloading, feeds, pvp, coinBag;
     private DiscordState discord;
 
     ModulePanel(Activity activity, Context ui, ModuleCatalog.Session<?> session) {
@@ -40,13 +40,14 @@ final class ModulePanel extends LinearLayout {
         DiscordState state = SniperAccess.discordState(activity);
         if (rendered && discord == state && generation == session.generation() && selected == session.selected()
                 && loading == session.loading() && downloading == session.downloading()
-                && feeds == Modules.hasFeeds() && pvp == Modules.hasPvp()) return;
+                && feeds == Modules.hasFeeds() && pvp == Modules.hasPvp() && coinBag == Modules.hasCoinBag()) return;
         generation = session.generation();
         selected = session.selected();
         loading = session.loading();
         downloading = session.downloading();
         feeds = Modules.hasFeeds();
         pvp = Modules.hasPvp();
+        coinBag = Modules.hasCoinBag();
         rendered = true;
         removeAllViews();
         discord = state;
@@ -65,7 +66,7 @@ final class ModulePanel extends LinearLayout {
         boolean busy = loading || downloading;
         LinearLayout bar = row(48);
         String status = loading ? "Checking access…" : downloading ? "Downloading Auto PvP…"
-            : feeds || pvp ? Modules.summary() : selected != 0 ? "Waiting for access" : "Available modules";
+            : feeds || pvp || coinBag ? Modules.summary() : selected != 0 ? "Waiting for access" : "Available modules";
         TextView summary = SettingsUi.text(ui, status, 15, Theme.muted());
         summary.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         bar.addView(summary, new LayoutParams(0, -2, 1));
@@ -85,8 +86,9 @@ final class ModulePanel extends LinearLayout {
 
         boolean showFeeds = Modules.offered(Id.FEEDS) || session.wants(Id.FEEDS);
         boolean showPvp = Modules.offered(Id.PVP) || session.wants(Id.PVP);
+        boolean showCoinBag = Modules.offered(Id.COINBAG) || session.wants(Id.COINBAG);
         if (Modules.catalogProblem() != null) note(Modules.catalogProblem());
-        else if (!busy && !showFeeds && !showPvp) note("No modules are available for this account and app version.");
+        else if (!busy && !showFeeds && !showPvp && !showCoinBag) note("No modules are available for this account and app version.");
         if (showFeeds) {
             LinearLayout card = card("Feeds");
             module(card, Id.FEEDS, "Live feeds", MenuIcon.FEEDS, feeds, "Pokémon, raids and places");
@@ -102,6 +104,10 @@ final class ModulePanel extends LinearLayout {
             LinearLayout card = card("Automation");
             module(card, Id.PVP, "Auto PvP", MenuIcon.BATTLE, pvp, "Team analyzer preview");
         }
+        if (showCoinBag) {
+            LinearLayout card = card("Items");
+            module(card, Id.COINBAG, "Coin Bag", MenuIcon.BAG, coinBag, "Postcards without a Switch");
+        }
     }
 
     private void module(LinearLayout card, Id id, String name, int glyph, boolean installed, String description) {
@@ -114,7 +120,7 @@ final class ModulePanel extends LinearLayout {
         line.addView(icon, dp(40), dp(40));
 
         boolean saved = session.wants(id);
-        String detail = installed && id == Id.FEEDS ? "Installed" : description;
+        String detail = installed && id != Id.PVP ? "Installed" : description;
         if (saved && !installed) {
             if (id == Id.FEEDS && session.loaded() && ShundoSniper.runningOrPending()) detail = "Paused during Shiny Sniper";
             else if (id == Id.PVP && downloading) detail = "Restoring team analyzer…";
@@ -125,7 +131,7 @@ final class ModulePanel extends LinearLayout {
         if (installed && id == Id.PVP) {
             line.addView(action("Open", () -> Modules.openPvp(activity)), new LayoutParams(-2, -2));
         } else if (!saved && !loading && !downloading) {
-            line.addView(action(id == Id.FEEDS ? "Enable" : "Download", () -> Modules.install(activity, id)),
+            line.addView(action(id == Id.PVP ? "Download" : "Enable", () -> Modules.install(activity, id)),
                 new LayoutParams(-2, -2));
         }
         if (saved) {

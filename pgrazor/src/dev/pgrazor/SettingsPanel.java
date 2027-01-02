@@ -469,7 +469,7 @@ final class SettingsPanel {
         homeTarget=homeGroup("App");
         buildDisplayPage();
         buildAccountsPage();
-        if (Modules.available()) buildModulesPage();
+        buildModulesPage();
         homeTarget=null;
         markNew();
         results = new LinearLayout(ui); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);

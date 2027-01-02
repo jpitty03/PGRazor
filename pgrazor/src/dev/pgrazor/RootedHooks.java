@@ -19,6 +19,10 @@ import java.util.List;
  * <p>Google browser sign-in is not hooked: the official app's own Google sign-in works. Location
  * callers that ART may have compiled with Location getters inlined are deoptimized so the getter
  * hooks (NativeLocationGetters) see them, standing in for the patched build's call-site rewrites.
+ *
+ * <p>The Saturday (postcard/Coin Bag) hooks are a separate, optional family: they answer Unity's
+ * polls directly (see {@link SaturdayBridge}) and must never gate the location/game bridges, so a
+ * game update that reshapes SaturdayBleService only loses the virtual Switch, not PGRazor.
  */
 final class RootedHooks {
     private RootedHooks() {}
@@ -41,6 +45,23 @@ final class RootedHooks {
         {"renderLoop", "com.unity3d.player.X", "handleMessage", "android.os.Message"},
         {"webAuth", "com.nianticlabs.webauthrunner.WebAuthRunner", "startFlow", "I", "java.lang.String", "java.lang.String", "android.app.Activity"},
     };
+
+    // Optional family (never gates install): the game's SaturdayBleService, answered in-process
+    // by SaturdayBridge while the Coin Bag module is active. Parameter mini-language: J/I primitives,
+    // "[B" for byte[], otherwise a binary class name resolved through the game loader.
+    private static final String SATURDAY_CLASS =
+            "com.nianticproject.holoholo.libholoholo.saturday.SaturdayBleService";
+    private static final String[][] SATURDAY_SPECS = {
+        {"satConnect", SATURDAY_CLASS, "connectToSwitch", "java.lang.String", "I"},
+        {"satShare", SATURDAY_CLASS, "shareData", "[B"},
+        {"satShareComplete", SATURDAY_CLASS, "shareCompletionData", "[B"},
+        {"satAck", SATURDAY_CLASS, "getShareAck"},
+        {"satComplete", SATURDAY_CLASS, "getShareComplete"},
+        {"satAppId", SATURDAY_CLASS, "getApplicationId"},
+        {"satNonce", SATURDAY_CLASS, "getNonce"},
+        {"satDisconnect", SATURDAY_CLASS, "disconnectFromSwitch"},
+    };
+    private static volatile boolean saturdayActive;
 
     /** Installs every bridge hook; false if any could not be installed (PGRazor then stays off). */
     static boolean install(Context context, ClassLoader game) {
@@ -72,7 +93,45 @@ final class RootedHooks {
         if (installed + optionalMissing != SPECS.length) return false;
         deoptimizeLocationCallers(context, game);
         active = true;
+        try {
+            SaturdayBridge.setLog(d -> { Log.i(RootedRuntime.TAG, "coin-bag " + d); Control.event("coin-bag", d); });
+            SaturdayBridge.init(context.getFilesDir());
+        }
+        catch (Throwable failure) { Log.w(RootedRuntime.TAG, "saturday bridge init failed: " + failure); }
+        installSaturday(game, callback);
         return true;
+    }
+
+    private static Class<?> paramType(String spec, ClassLoader game) throws ClassNotFoundException {
+        if (spec.equals("J")) return long.class;
+        if (spec.equals("I")) return int.class;
+        if (spec.equals("[B")) return byte[].class;
+        return Class.forName(spec, false, game);
+    }
+
+    /** Best-effort Saturday family; any failure leaves the original BLE path untouched. */
+    private static void installSaturday(ClassLoader game, Method callback) {
+        int done = 0;
+        for (String[] spec : SATURDAY_SPECS) {
+            try {
+                Class<?> owner = Class.forName(spec[1], false, game);
+                Class<?>[] parameters = new Class<?>[spec.length - 3];
+                for (int i = 3; i < spec.length; i++) parameters[i - 3] = paramType(spec[i], game);
+                Method target = owner.getDeclaredMethod(spec[2], parameters);
+                Hook hook = new Hook(spec[0], Modifier.isStatic(target.getModifiers()));
+                synchronized (hook) {
+                    hook.backup = NativeJavaHooks.hook(target, hook, callback);
+                    if (hook.backup == null) throw new IllegalStateException("hook refused");
+                    hook.backup.setAccessible(true);
+                }
+                done++;
+            } catch (Throwable failure) {
+                Log.w(RootedRuntime.TAG, "saturday hook skipped: " + spec[2] + ": " + failure);
+            }
+        }
+        saturdayActive = done == SATURDAY_SPECS.length;
+        Log.i(RootedRuntime.TAG, "saturday hooks " + done + "/" + SATURDAY_SPECS.length
+                + (saturdayActive ? "" : " (virtual Switch unavailable)"));
     }
 
     /** One hooked game method; dispatches exactly like the patched build's rewritten body. */
@@ -120,6 +179,51 @@ final class RootedHooks {
                         NativeRuntimeBootstrap.onRendered();
                     }
                     return result;
+                }
+                case "satConnect": {
+                    Object result = call(original, self, params);
+                    if (saturdayActive) { try { SaturdayBridge.onConnect(self, (String) params[0], (Integer) params[1]); } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satConnect bridge failed: " + failure); } }
+                    return result;
+                }
+                case "satDisconnect": {
+                    if (saturdayActive) { try { SaturdayBridge.onDisconnect(self); } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satDisconnect bridge failed: " + failure); } }
+                    return call(original, self, params);
+                }
+                case "satShare": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { if (SaturdayBridge.onShareData(self, (byte[]) params[0])) return null; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satShare bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
+                }
+                case "satShareComplete": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { if (SaturdayBridge.onShareCompletionData(self, (byte[]) params[0])) return null; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satShareComplete bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
+                }
+                case "satAck": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { byte[] ack = SaturdayBridge.shareAck(self); if (ack != null) return ack; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satAck bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
+                }
+                case "satComplete": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { if (SaturdayBridge.shareComplete(self)) return Boolean.TRUE; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satComplete bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
+                }
+                case "satAppId": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { String v = SaturdayBridge.applicationId(self); if (v != null) return v; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satAppId bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
+                }
+                case "satNonce": {
+                    if (saturdayActive && SaturdayBridge.enabled()) {
+                        try { String v = SaturdayBridge.nonce(self); if (v != null) return v; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satNonce bridge failed: " + failure); }
+                    }
+                    return call(original, self, params);
                 }
                 default: throw new IllegalStateException("Unknown bridge " + kind);
             }

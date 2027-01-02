@@ -21,6 +21,8 @@ Find feature guides, support answers and release notes here.
 - **[Support guides and FAQ](docs/knowledge/README.md)** cover setup, automation and troubleshooting for this checkout.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
+**Unreleased:** **Coin Bag module** — Discord members can send postcards for the Coin Bag without a Nintendo Switch. See the [support guide](docs/knowledge/coin-bag.md).
+
 **Unreleased:** Build World Map routes with up to 500 stops. Turn on the PokéStops layer, tap a stop, and choose **Add to route**.
 
 **Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.

@@ -59,6 +59,8 @@ public final class BootstrapProvider extends ContentProvider {
                 GameBridgeDispatch.configureBrowserSignIn(startupMode.optBoolean("googleBrowserLogin",false));
                 try { GameBridgeDispatch.prepareDelivery(); }
                 catch(Throwable failure) { Control.event("location-delivery-error","Compiled bridge preparation failed: "+failure.getClass().getSimpleName()); }
+                try { GameBridgeDispatch.prepareSaturdayBridge(context.getFilesDir()); }
+                catch(Throwable failure) { Control.event("saturday-bridge-error","Saturday bridge preparation failed: "+failure.getClass().getSimpleName()); }
                 Control.event("compiled-java-bridges-ready","DEX authentication, permissions and service lifecycle dispatch enabled");
             }
         } catch(Exception failure) {

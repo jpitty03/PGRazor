@@ -26,6 +26,12 @@ import android.app.Activity;
  * original; nonnull needs a game-owned check-cast at the verified DEX call site.
  * Dialog calls run after original onCreate and remain optional/isolated.
  *
+ * <p>Saturday (postcard/Coin Bag) dispatch mirrors the rooted ART hooks: the DEX
+ * wrappers consult here first and execute the preserved original whenever the
+ * answer is the sentinel (false/null), so an inactive Coin Bag module or a reshaped
+ * game message degrades to the real BLE path. All Saturday entry points are
+ * fail-open and never throw into the game.
+ *
  * <p>shutdown is terminal for this process, not a pause/stop operation: browser
  * sign-in must survive backgrounding. Already initialized sign-in still accepts
  * late calls through its closed helper so consumers receive Cancelled on main.
@@ -168,6 +174,58 @@ public final class GameBridgeDispatch {
     public static void beforePause(Object owner){
         try{GameLocationDelivery helper=existingDelivery();if(helper!=null)helper.pause(owner);}
         catch(Throwable failure){once(8,"Location delivery helper unavailable");}
+    }
+    // ---- Saturday (virtual Switch) dispatch; see SaturdayBridge ----
+    /** One-time startup init from BootstrapProvider's compiled-bridges block. */
+    public static void prepareSaturdayBridge(java.io.File filesDir){
+        try{
+            SaturdayBridge.setLog(d -> { try { Control.event("coin-bag", d); } catch (Throwable ignored) {} });
+            SaturdayBridge.init(filesDir);
+        }catch(Throwable failure){once(128,"Saturday bridge preparation failed");}
+    }
+    private static boolean saturdayOn(){return SaturdayBridge.enabled();}
+    /** connectToSwitch: the DEX wrapper runs the original first, then this (as the rooted hook). */
+    public static void satConnect(Object service,String trainerName,int isShare){
+        try{SaturdayBridge.onConnect(service,trainerName,isShare);}
+        catch(Throwable failure){once(256,"Saturday connect dispatch failed");}
+    }
+    public static void satDisconnect(Object service){
+        try{SaturdayBridge.onDisconnect(service);}
+        catch(Throwable failure){once(512,"Saturday disconnect dispatch failed");}
+    }
+    /** shareData: true handled virtually (skip original), false run original BLE send. */
+    public static boolean satShare(Object service,byte[] data){
+        if(!saturdayOn())return false;
+        try{return SaturdayBridge.onShareData(service,data);}
+        catch(Throwable failure){once(1024,"Saturday share dispatch failed");return false;}
+    }
+    /** shareCompletionData: true handled, false run original. */
+    public static boolean satShareComplete(Object service,byte[] data){
+        if(!saturdayOn())return false;
+        try{return SaturdayBridge.onShareCompletionData(service,data);}
+        catch(Throwable failure){once(2048,"Saturday finalize dispatch failed");return false;}
+    }
+    /** getShareAck: nonnull wins, null runs original. */
+    public static byte[] satAck(Object service){
+        if(!saturdayOn())return null;
+        try{return SaturdayBridge.shareAck(service);}
+        catch(Throwable failure){once(4096,"Saturday ack dispatch failed");return null;}
+    }
+    /** getShareComplete: true wins, false runs original. */
+    public static boolean satComplete(Object service){
+        if(!saturdayOn())return false;
+        try{return SaturdayBridge.shareComplete(service);}
+        catch(Throwable failure){once(8192,"Saturday complete dispatch failed");return false;}
+    }
+    public static String satAppId(Object service){
+        if(!saturdayOn())return null;
+        try{return SaturdayBridge.applicationId(service);}
+        catch(Throwable failure){once(16384,"Saturday appId dispatch failed");return null;}
+    }
+    public static String satNonce(Object service){
+        if(!saturdayOn())return null;
+        try{return SaturdayBridge.nonce(service);}
+        catch(Throwable failure){once(32768,"Saturday nonce dispatch failed");return null;}
     }
     public static void shutdown(){
         final GameGoogleSignIn google;final GameLocationDelivery delivery;final GameLocationPermissions permissions;

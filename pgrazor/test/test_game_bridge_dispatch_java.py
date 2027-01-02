@@ -78,7 +78,8 @@ class GameBridgeDispatchJavaTests(unittest.TestCase):
                 sources.append(source)
             sources += [ROOT / 'src/dev/pgrazor' / name for name in (
                 'GameBridgeDispatch.java', 'GameGoogleSignIn.java',
-                'GameLocationDelivery.java', 'GameLocationPermissions.java')]
+                'GameLocationDelivery.java', 'GameLocationPermissions.java',
+                'SaturdayBridge.java', 'SaturdayProto.java')]
             sources.append(ROOT / 'test/GameBridgeDispatchTest.java')
             classes = work / 'classes'
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(classes), *map(str, sources)],
@@ -86,7 +87,7 @@ class GameBridgeDispatchJavaTests(unittest.TestCase):
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
             for scenario in ('basic', 'isolation', 'shutdown-during-create', 'queue-failure',
                              'inert-shutdown', 'concurrent-create', 'reentrant-create', 'shutdown-callback',
-                             'prepared-service-thread', 'browser-option'):
+                             'prepared-service-thread', 'browser-option', 'saturday'):
                 with self.subTest(scenario=scenario):
                     tested = subprocess.run([str(runtime), '-ea', '-cp', str(classes),
                                              'dev.pgrazor.GameBridgeDispatchTest', scenario],

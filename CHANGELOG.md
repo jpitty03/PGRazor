@@ -8,6 +8,7 @@
 - **Invert shown** flips the selection for visible species. Autopilot’s **Catch only** list now fits every species.
 - **Keep Meltan** lets you protect Meltan separately from other mythical Pokémon. Existing settings retain their previous protection.
 
+- **Coin Bag module** lets Discord members send postcards for the Coin Bag without a Nintendo Switch. Enable it under **Settings → Modules**, pair once in Pokémon GO, then send a postcard as usual.
 - **Settings → Modules** lets Discord members enable Live feeds and download the Auto PvP team analyzer preview on supported builds. Selected modules return after the app confirms access.
 - **Discord sign-in** is available at the bottom of Settings. Manage it under **Accounts & Backup**.
 

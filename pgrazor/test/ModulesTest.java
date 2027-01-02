@@ -90,6 +90,25 @@ public final class ModulesTest {
         check(session.selected() == 0 && session.due(Long.MAX_VALUE) == ModuleCatalog.Action.NONE);
     }
 
+    // Coin Bag is a server grant with no download: it survives restarts as a choice and
+    // is dropped when a fresh catalog stops offering it.
+    private static void coinBag() throws Exception {
+        JSONObject coin = new JSONObject().put("id", "coinbag").put("api", 1)
+            .put("version", "1.0.0").put("min_app", "0.3.35");
+        ModuleCatalog offered = ModuleCatalog.parse(new JSONObject().put("api", 1)
+            .put("modules", new JSONArray().put(coin)).toString(), "v0.3.35");
+        check("1.0.0".equals(offered.versions.get(ModuleCatalog.Id.COINBAG)) && offered.pvp == null);
+        ModuleCatalog none = ModuleCatalog.parse(new JSONObject().put("api", 1)
+            .put("modules", new JSONArray()).toString(), "v0.3.35");
+        ModuleCatalog.Session<String> session = new ModuleCatalog.Session<>();
+        session.restore(ModuleCatalog.Id.COINBAG.bit | 128);
+        check(session.selected() == ModuleCatalog.Id.COINBAG.bit);
+        check(session.due(0) == ModuleCatalog.Action.CHECK_ACCESS);
+        check(session.finish(session.begin(), offered, 1) && session.wants(ModuleCatalog.Id.COINBAG));
+        check(session.due(2) == ModuleCatalog.Action.NONE);
+        check(session.finish(session.begin(), none, 3) && !session.wants(ModuleCatalog.Id.COINBAG));
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length >= 1) {
             String reply = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0])), "UTF-8");
@@ -183,6 +202,7 @@ public final class ModulesTest {
             ModuleCatalog.parse(root.toString(), "v0.3.35");
             throw new AssertionError("Duplicate ID accepted");
         } catch (IllegalArgumentException expected) {}
+        coinBag();
         check(SharingPolicy.accepts(false, "encounter", "wild", "18446744073709551615"));
         for (String id : new String[]{"0", "", "pokemon:4", "18446744073709551616", "foo"})
             check(!SharingPolicy.accepts(false, "encounter", "wild", id));

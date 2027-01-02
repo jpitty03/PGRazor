@@ -10,7 +10,7 @@ import org.json.JSONObject;
 final class ModuleCatalog {
     static final int API = 1;
     enum Id {
-        FEEDS(1), PVP(2);
+        FEEDS(1), PVP(2), COINBAG(4);
         final int bit;
         Id(int bit) { this.bit = bit; }
     }
@@ -69,7 +69,7 @@ final class ModuleCatalog {
         static final long RENEW_EARLY_MS = 5 * 60_000L;
         int selected() { return selected; }
         boolean wants(Id id) { return (selected & id.bit) != 0; }
-        void restore(int mask) { selected = mask & (Id.FEEDS.bit | Id.PVP.bit); }
+        void restore(int mask) { selected = mask & (Id.FEEDS.bit | Id.PVP.bit | Id.COINBAG.bit); }
         void choose(Id id, boolean enabled) {
             if (enabled) selected |= id.bit;
             else selected &= ~id.bit;
@@ -134,6 +134,7 @@ final class ModuleCatalog {
                 catalog = result;
                 if (!result.versions.containsKey(Id.FEEDS)) choose(Id.FEEDS, false);
                 if (result.pvp == null) choose(Id.PVP, false);
+                if (!result.versions.containsKey(Id.COINBAG)) choose(Id.COINBAG, false);
                 retryAt = backoff = 0;
                 expiresAt = elapsed + LIFETIME_MS;
             }
@@ -165,7 +166,8 @@ final class ModuleCatalog {
             JSONObject item = items.getJSONObject(i);
             if (item.getInt("api") != API || older(appVersion, item.getString("min_app"))) continue;
             String key = item.getString("id");
-            Id id = "feeds".equals(key) ? Id.FEEDS : "pvp".equals(key) ? Id.PVP : null;
+            Id id = "feeds".equals(key) ? Id.FEEDS : "pvp".equals(key) ? Id.PVP
+                  : "coinbag".equals(key) ? Id.COINBAG : null;
             if (id == null) continue;
             String version = item.getString("version");
             if (!version.matches("[0-9]{1,6}(\\.[0-9]{1,6}){2}") || result.versions.put(id, version) != null)

@@ -35,8 +35,13 @@ def dependencies(download=False):
     return jars
 
 
+CORE_TARGETS = 14
+SATURDAY_TARGETS = 8  # optional Coin Bag family: all present or none (BridgeRewriter.OPTIONAL)
+
+
 def rewrite(source, work, *, download=False):
-    """Return replacement DEX paths only after all fourteen exact targets validate.
+    """Return replacement DEX paths only after all fourteen core targets (plus, when the game still
+    has them, the eight optional Coin Bag targets) validate.
 
     Caller owns packaging, bootstrap selection and final ART verification. Never
     modifies the input APK. Missing or changed descriptors are a packaging error.
@@ -55,7 +60,7 @@ def rewrite(source, work, *, download=False):
     output = work / 'rewritten'
     subprocess.run(['java', '-cp', classpath + os.pathsep + str(classes), 'BridgeRewriter', str(source), str(output)], check=True, timeout=180)
     targets = (output / 'bridges.tsv').read_text(encoding='utf-8').splitlines()
-    if len(targets) != 14 or len(set(targets)) != 14:
+    if len(targets) not in (CORE_TARGETS, CORE_TARGETS + SATURDAY_TARGETS) or len(set(targets)) != len(targets):
         raise RuntimeError('Incomplete DEX rewrite receipt')
     locations = (output / 'locations.tsv').read_text(encoding='utf-8').splitlines()
     location_counts = {}

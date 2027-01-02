@@ -26,8 +26,22 @@ final class Modules {
     private static int owner = -1;
     private enum Request { BROWSE, FEEDS, AUTOMATIC }
 
+    /** Feeds or Auto PvP is compiled in. Coin Bag is in every build, so the Modules page always exists. */
     static boolean available() { return LOCAL != null || PVP != null; }
     static boolean hasPvp() { return session.installed() != null; }
+    static boolean hasCoinBag() { return session.wants(Id.COINBAG) && session.version(Id.COINBAG) != null; }
+
+    // The Switch key stays on the Live server; each postcard exchange is signed there.
+    private static final SaturdayBridge.Signer SIGNER = (transactionId, nonce) -> {
+        String body = new org.json.JSONObject().put("transaction_id", transactionId).put("nonce", nonce).toString();
+        String hex = new org.json.JSONObject(SniperAccess.call(Control.application(), "/v1/modules/coinbag/sign", body))
+            .getString("signature");
+        if (!hex.matches("[0-9a-f]{512}")) throw new java.io.IOException("Bad signature");
+        return SaturdayProto.hexToBytes(hex);
+    };
+
+    /** Keeps the virtual Switch in step with the Coin Bag grant. UI thread. */
+    private static void syncCoinBag() { SaturdayBridge.activate(hasCoinBag() ? SIGNER : null); }
 
     static void trackPvpWindow(Dialog window) {
         if (hasPvp()) pvpWindows.put(window, true);
@@ -78,7 +92,7 @@ final class Modules {
 
     // Pad stops ticking on pause. No background polling and no refresh for an empty selection.
     static void foreground(Activity activity) {
-        if (!available() || activity.isDestroyed() || activity.isFinishing()) return;
+        if (activity.isDestroyed() || activity.isFinishing()) return;
         readChoices(activity);
         checkExpiry();
         if (session.selected() == 0 || !SniperAccess.signedIn(activity)) return;
@@ -102,6 +116,7 @@ final class Modules {
 
     private static void closeModules() {
         MAIN.removeCallbacks(expire);
+        syncCoinBag();
         disableFeeds();
         dismiss(pvpWindows);
         dismiss(moduleWindows);
@@ -123,8 +138,8 @@ final class Modules {
     }
 
     static String summary() {
-        if (hasFeeds() && hasPvp()) return "2 installed";
-        if (hasFeeds() || hasPvp()) return "1 installed";
+        int installed = (hasFeeds() ? 1 : 0) + (hasPvp() ? 1 : 0) + (hasCoinBag() ? 1 : 0);
+        if (installed > 0) return installed + " installed";
         if (session.loading() || session.downloading()) return "Checking access…";
         return session.selected() == 0 ? "Browse modules" : "Waiting for access";
     }
@@ -132,6 +147,7 @@ final class Modules {
     private static String catalogProblem;
     static String catalogProblem() { return catalogProblem; }
     static boolean offered(Id id) {
+        if (id == Id.COINBAG) return session.version(id) != null;
         return id == Id.FEEDS ? LOCAL != null && session.version(id) != null
                               : PVP != null && session.offer() != null;
     }
@@ -168,6 +184,7 @@ final class Modules {
         checkExpiry();
         if (owner != SniperAccess.identity() || !offered(id) || session.loading() || session.downloading()) return;
         if (id == Id.FEEDS) enableFeeds(activity, false);
+        else if (id == Id.COINBAG) enableCoinBag(activity);
         else downloadPvp(activity, false);
     }
 
@@ -176,6 +193,7 @@ final class Modules {
         if (!session.wants(id) || account != SniperAccess.identity()) return;
         String effect = id == Id.FEEDS
             ? "This removes all feed sources. Nearby and Hot raids will stay available."
+            : id == Id.COINBAG ? "Postcards will need a real Nintendo Switch again."
             : "This removes the team analyzer and its downloaded rules.";
         if (id == Id.FEEDS && ShundoSniper.runningOrPending()) effect += " Shiny Sniper will stop.";
         AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("Remove " + name + "?")
@@ -184,6 +202,7 @@ final class Modules {
                 if (account != SniperAccess.identity() || !session.wants(id)) return;
                 session.choose(id, false);
                 if (id == Id.FEEDS) disableFeeds();
+                else if (id == Id.COINBAG) syncCoinBag();
                 else {
                     session.removePvp();
                     dismiss(pvpWindows);
@@ -266,6 +285,14 @@ final class Modules {
         }
     }
 
+    private static void enableCoinBag(Activity activity) {
+        if (!SniperAccess.signedIn(activity)) return;
+        session.choose(Id.COINBAG, true);
+        save(activity, null);
+        syncCoinBag();
+        Toast.makeText(activity, "Coin Bag on. Pair the Switch in Pokémon GO.", Toast.LENGTH_LONG).show();
+    }
+
     private static void enableFeeds(Activity activity, boolean open) {
         if (active != EMPTY || !SniperAccess.signedIn(activity)) return;
         if (ShundoSniper.runningOrPending()) {
@@ -294,10 +321,6 @@ final class Modules {
 
     private static void load(Activity activity, Request request) {
         if (session.loading() || session.downloading()) return;
-        if (LOCAL == null && PVP == null) {
-            Toast.makeText(activity, "This build has no optional modules.", Toast.LENGTH_LONG).show();
-            return;
-        }
         int ticket = session.begin();
         catalogProblem = null;
         if (request == Request.FEEDS) Toast.makeText(activity, "Checking access…", Toast.LENGTH_SHORT).show();
@@ -312,6 +335,7 @@ final class Modules {
                     if (previous != session.selected()) save(activity, null);
                     MAIN.removeCallbacks(expire);
                     MAIN.postDelayed(expire, ModuleCatalog.Session.LIFETIME_MS);
+                    syncCoinBag();
                     if (!next.versions.containsKey(Id.FEEDS)) disableFeeds();
                     if (!hasPvp()) dismiss(pvpWindows);
                     if (request != Request.FEEDS || activity.isDestroyed() || activity.isFinishing()) return;

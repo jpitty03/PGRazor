@@ -16,11 +16,13 @@ import org.jf.dexlib2.writer.pool.DexPool;
  * transactional output; no ART hooks and no runtime code generation. */
 public final class BridgeRewriter {
     static final String DISPATCH="Ldev/pgrazor/GameBridgeDispatch;";
-    static final String OBJECT="Ljava/lang/Object;", STRING="Ljava/lang/String;";
+    static final String OBJECT="Ljava/lang/Object;", STRING="Ljava/lang/String;", BYTES_REF="[B";
     static final String ACTIVITY="Landroid/app/Activity;";
     static final String PERMISSION="Lcom/nianticlabs/platform/niaadvsynccore/permission/PermissionStatus;";
     static final String PREFIX="$pgrazor$original$";
     static final Map<String,Spec> SPECS=new LinkedHashMap<>();
+    /** Optional all-or-none family: if any member is missing or reshaped, none is patched. */
+    static final Set<String> OPTIONAL=new LinkedHashSet<>();
     static final class Spec {
         final String owner,name,ret,kind; final List<String> args; final boolean statik;
         Spec(String owner,String name,String ret,boolean statik,String kind,String...args){
@@ -40,6 +42,20 @@ public final class BridgeRewriter {
             new Spec("Lcom/nianticlabs/background/configuration/"+x+";","onCreate","V",false,x.equals("FinalDialog")?"dialogClose":"dialogCancel","Landroid/os/Bundle;");
         new Spec("Lcom/unity3d/player/X;","handleMessage","Z",false,"renderLoop","Landroid/os/Message;");
         new Spec("Lcom/nianticlabs/webauthrunner/WebAuthRunner;","startFlow","V",false,"webAuth","I",STRING,STRING,ACTIVITY);
+        // Saturday (postcard/Coin Bag): answered in-process by SaturdayBridge when the module is
+        // active; these mirror the rooted ART hook family and are optional (see OPTIONAL). connectToSwitch declares throws Exception
+        // in the game, which the wrapper preserves automatically (exceptions are not encoded
+        // in the spec; the preserved body keeps its own try/catch).
+        String SAT="Lcom/nianticproject/holoholo/libholoholo/saturday/SaturdayBleService;", BYTES="[B";
+        new Spec(SAT,"connectToSwitch","V",false,"satConnect",STRING,"I");
+        new Spec(SAT,"shareData","V",false,"satShare",BYTES);
+        new Spec(SAT,"shareCompletionData","V",false,"satShareComplete",BYTES);
+        new Spec(SAT,"getShareAck",BYTES,false,"satAck");
+        new Spec(SAT,"getShareComplete","Z",false,"satComplete");
+        new Spec(SAT,"getApplicationId",STRING,false,"satAppId");
+        new Spec(SAT,"getNonce",STRING,false,"satNonce");
+        new Spec(SAT,"disconnectFromSwitch","V",false,"satDisconnect");
+        for(String key:SPECS.keySet())if(key.startsWith(SAT+"->"))OPTIONAL.add(key);
     }
     static void require(boolean b,String why){if(!b)throw new IllegalArgumentException(why);}
     static void invoke(MethodImplementationBuilder b,Opcode op,String owner,String name,List<? extends CharSequence> args,String ret,int...regs){
@@ -107,6 +123,52 @@ public final class BridgeRewriter {
             original(b,m,words);
             b.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING,0,new ImmutableStringReference(s.kind.equals("dialogClose")?"onClickClose":"onClickCancel")));
             helper(b,"dismissDialog","V",Arrays.asList(OBJECT,STRING),2,0);
+        }else if(s.kind.equals("satConnect")){
+            // Original first (advertising setup + throws), then arm the virtual side.
+            original(b,m,words);
+            helper(b,"satConnect","V",Arrays.asList(OBJECT,STRING,"I"),2,3,4);
+        }else if(s.kind.equals("satDisconnect")){
+            // Bridge first, then original teardown (matches rooted hook order).
+            helper(b,"satDisconnect","V",Arrays.asList(OBJECT),2);
+            original(b,m,words);
+        }else if(s.kind.equals("satShare")||s.kind.equals("satShareComplete")){
+            // Bridge true = handled virtually, skip the BLE send; false = original.
+            helper(b,s.kind,"Z",Arrays.asList(OBJECT,BYTES_REF),2,3);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
+        }else if(s.kind.equals("satAck")){
+            // Nonnull ack wins; null means run the original getter.
+            helper(b,"satAck",BYTES_REF,Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            return b.getMethodImplementation();
+        }else if(s.kind.equals("satComplete")){
+            // True wins (constant 1); false means run the original getter.
+            helper(b,"satComplete","Z",Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11n(Opcode.CONST_4,0,1));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN,0));
+            return b.getMethodImplementation();
+        }else if(s.kind.equals("satAppId")||s.kind.equals("satNonce")){
+            // Nonnull string wins; null means run the original getter.
+            helper(b,s.kind,STRING,Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT,0));
+            b.addInstruction(new BuilderInstruction11x(Opcode.RETURN_OBJECT,0));
+            return b.getMethodImplementation();
         }else{
             if(s.kind.startsWith("before"))helper(b,s.kind,"V",Arrays.asList(OBJECT),2);
             original(b,m,words);
@@ -197,10 +259,27 @@ public final class BridgeRewriter {
         for(Instruction instruction:m.getImplementation().getInstructions())if(instruction instanceof ReferenceInstruction&&((ReferenceInstruction)instruction).getReference() instanceof MethodReference)
             require(!exactLocation((MethodReference)((ReferenceInstruction)instruction).getReference()),"Remaining exact Location getter: "+descriptor(m));
     }}
+    static boolean matches(Method m,Spec s){
+        return m.getParameterTypes().equals(s.args)&&m.getReturnType().equals(s.ret)&&((m.getAccessFlags()&8)!=0)==s.statik
+            &&m.getImplementation()!=null&&(m.getAccessFlags()&(0x100|0x400|0x10000))==0;
+    }
+    /** Drops the optional family unless every member is present exactly once with its exact shape. */
+    static void selectOptional(MultiDexContainer<? extends DexFile> container)throws Exception{
+        Map<String,Integer> found=new HashMap<>();
+        for(String entry:container.getDexEntryNames())for(ClassDef cls:container.getEntry(entry).getDexFile().getClasses())for(Method m:cls.getMethods()){
+            String key=cls.getType()+"->"+m.getName();
+            if(OPTIONAL.contains(key))found.merge(key,matches(m,SPECS.get(key))?1:2,Integer::sum);
+        }
+        for(String key:OPTIONAL)if(!Integer.valueOf(1).equals(found.get(key))){
+            System.out.println("Optional Coin Bag bridges skipped: "+key+" missing or changed");
+            SPECS.keySet().removeAll(OPTIONAL);return;
+        }
+    }
     public static void main(String[] args)throws Exception{
         require(args.length==2,"usage: BridgeRewriter input.apk output-directory");
         Path out=Paths.get(args[1]);require(!Files.exists(out),"output must not exist");
         MultiDexContainer<? extends DexFile> container=DexFileFactory.loadDexContainer(new File(args[0]),Opcodes.getDefault());
+        selectOptional(container);
         Map<String,DexFile> changed=new LinkedHashMap<>();Set<String> seen=new HashSet<>();List<String> receipt=new ArrayList<>(),locations=new ArrayList<>();int[] locationCounts=new int[3];
         for(String entry:container.getDexEntryNames()){
             DexFile dex=container.getEntry(entry).getDexFile();List<ClassDef> classes=new ArrayList<>();boolean dirty=false;
