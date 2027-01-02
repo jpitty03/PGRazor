@@ -60,9 +60,9 @@ final class MapChrome extends ViewGroup {
 
     private final AcrylicPanel rail, menu, card;
     final RailButton close, search, favorites, hotspots, route, layers, locate;
-    /** Layer switches in the order of the {@link MapPoiLayer} bits. */
+    /** Nearby layers followed by the optional S2 grids. */
     final Switch[] layerSwitches = new Switch[LAYERS.length];
-    static final String[] LAYERS = {"Stops", "Gyms", "Raids"};
+    static final String[] LAYERS = {"Stops", "Gyms", "Raids", "S2 L14", "S2 L17"};
     final TextView coverage, worldView, copyMine;
     /** Card: what the card is about, the pin's coordinates, and the actions of the current mode. */
     final TextView caption, coordinates;

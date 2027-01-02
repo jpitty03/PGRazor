@@ -23,6 +23,8 @@ Find feature guides, support answers and release notes here.
 
 **Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
 
+**Unreleased:** **S2 grid layers** — Switch level 14 and level 17 grid lines on or off independently on the World Map.
+
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.
