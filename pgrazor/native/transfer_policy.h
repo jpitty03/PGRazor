@@ -5,7 +5,15 @@
 // Same order as the Always keep checkboxes in SettingsPanel.
 constexpr int32_t PGR_TRANSFER_KEEP_HATCHED = 1 << 14;
 constexpr int32_t PGR_TRANSFER_KEEP_GBL = 1 << 15;
-constexpr int32_t PGR_TRANSFER_PROTECT_MASK = (PGR_TRANSFER_KEEP_GBL << 1) - 1;
+constexpr int32_t PGR_TRANSFER_KEEP_MELTAN = 1 << 16;
+// Nothing was removed: the mask is still "all protect bits up to the highest one" and simply grew
+// when the Meltan bit was added. (PGR_TRANSFER_KEEP_MELTAN << 1) - 1 = 131071 covers bits 0..16,
+// whereas the old (PGR_TRANSFER_KEEP_GBL << 1) - 1 = 65535 covered bits 0..15 and would now wrongly
+// mask the new Meltan bit out everywhere the mask is applied/validated.
+constexpr int32_t PGR_TRANSFER_PROTECT_MASK = (PGR_TRANSFER_KEEP_MELTAN << 1) - 1;
+// Meltan (dex 808) is a mythical the game reports as rare, but Keep legendary / mythical /
+// Ultra Beasts no longer covers it: only this protect bit keeps it. Melmetal (809) is unaffected.
+constexpr int32_t PGR_TRANSFER_MELTAN_SPECIES = 808;
 
 struct PgrTransferInput {
     uint32_t version, size;

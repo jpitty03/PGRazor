@@ -76,7 +76,8 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_MAX_BATTLE_KNOWN = 1u << 20, // this Pokemon names an origin case
   PGR_TF_FLAG_HATCHED    = 1u << 21, // set by the hatch tracker, retained through evolution
   PGR_TF_FLAG_GBL        = 1u << 22, // caught as a GBL reward (origin detail VsSeekerDetail)
-  PGR_TF_FLAG_GBL_KNOWN  = 1u << 23  // this Pokemon names an origin case and VsSeekerDetail was resolved
+  PGR_TF_FLAG_GBL_KNOWN  = 1u << 23, // this Pokemon names an origin case and VsSeekerDetail was resolved
+  PGR_TF_FLAG_MELTAN     = 1u << 24, // species 808 (Meltan); the rare flag stays set, the policy tells them apart
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or

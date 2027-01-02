@@ -430,6 +430,9 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       flags |= PGR_TF_FLAG_GBL_KNOWN;
       if (gbl_origin_case == g_gbl_value.load(std::memory_order_relaxed)) flags |= PGR_TF_FLAG_GBL;
     }
+    // Species only, read above with the other scalars: no managed call. The policy keeps the rare
+    // flag as the game reports it and strips that rule for Meltan itself.
+    if (species == 808) flags |= PGR_TF_FLAG_MELTAN;
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

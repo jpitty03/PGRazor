@@ -175,6 +175,17 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch, GBL reward and Max Battle keep, category masks, unknown data and custom keep priority");
+ // Keep Meltan (protect 65536, reason 30): the legendary rule (bit 0) no longer covers Meltan,
+ // only its own sub-option does; Melmetal still comes under the legendary rule.
+ {auto input=v;input.known=255;input.keep_iv=0;input.attack=input.defense=input.stamina=1;input.keep_count=0;input.keep_ids=nullptr;
+  const unsigned facts=PGR_TF_FLAG_RARE|PGR_TF_FLAG_MELTAN|1024|8192|32768|131072|(1u<<20);
+  input.species=808;input.flags=facts;input.protect=1;if(api->decide(&input)!=0)return 57;
+  input.protect=PGR_TRANSFER_KEEP_MELTAN;if(api->decide(&input)!=30)return 58;
+  input.protect=1|PGR_TRANSFER_KEEP_MELTAN;if(api->decide(&input)!=30)return 59;
+  input.protect=0;if(api->decide(&input)!=0)return 60;
+  input.flags=facts|PGR_TF_FLAG_SHINY;input.protect=1|2;if(api->decide(&input)!=11)return 61;
+  input.flags=facts;input.species=809;input.protect=1;if(api->decide(&input)!=10)return 62;
+  input.protect=PGR_TRANSFER_KEEP_MELTAN;if(api->decide(&input)!=0)return 63;}
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch, GBL reward, Meltan and Max Battle keep, category masks, unknown data and custom keep priority");
  return 0;
 }
