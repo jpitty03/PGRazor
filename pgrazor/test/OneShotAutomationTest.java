@@ -87,6 +87,26 @@ public final class OneShotAutomationTest {
         incenseWalk(true,-1,Double.NaN,0);
     }
     public static void main(String[] args){
+        clean();
+        Control.engine.position(40.71,-74.0);
+        int box=EzDailies.Step.BOX.bit();
+        int both=box|EzDailies.Step.STAMP.bit();
+        rejects(IllegalArgumentException.class,()->EzDailies.startOrdered(both,new EzDailies.Step[]{EzDailies.Step.BOX}));
+        rejects(IllegalArgumentException.class,()->EzDailies.startOrdered(box,new EzDailies.Step[]{EzDailies.Step.BOX,EzDailies.Step.BOX}));
+        rejects(IllegalArgumentException.class,()->EzDailies.startOrdered(box|EzDailies.Step.INCENSE.bit(),new EzDailies.Step[]{EzDailies.Step.INCENSE,EzDailies.Step.BOX}));
+        EzDailies.Step[] order={EzDailies.Step.STAMP,EzDailies.Step.BOX};
+        EzDailies.startOrdered(both,order);
+        order[0]=EzDailies.Step.BOX;
+        EzDailies.tick(false);
+        String[] command=EzDailies.config().split("\\|");
+        require(command[2].equals("5")&&EzDailies.overlayStatus().contains("Next: Free Shop box"),"run frozen order");
+        EzDailies.publish("{token:'"+command[1]+"',step:'5',phase:'done',message:'Done'}");
+        EzDailies.tick(false);
+        command=EzDailies.config().split("\\|");
+        require(command[2].equals("1")&&EzDailies.overlayStatus().contains("2/2"),"automatic second daily");
+        EzDailies.publish("{token:'"+command[1]+"',step:'1',phase:'done',message:'Done'}");
+        EzDailies.tick(false);
+        EzDailies.resetProgress();
         compass();
         incenseHeadings();
         clean();

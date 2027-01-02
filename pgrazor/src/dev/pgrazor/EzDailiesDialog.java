@@ -135,6 +135,8 @@ public final class EzDailiesDialog {
 
         TextView status = new TextView(ui); status.setPadding(0, Theme.dp(ui, 8), 0, 0); body.addView(status);
         final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.DAILIES);
+        Button reorder = new Button(ui); reorder.setAllCaps(false); reorder.setText("Reorder & start"); body.addView(reorder);
+        reorder.setOnClickListener(v -> order(activity, boxes));
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
         // Clears only PGRazor's local record of today's dailies; distinct from Stop, and never the game.
@@ -163,6 +165,8 @@ public final class EzDailiesDialog {
             SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());
             boolean standalone = EzDailies.standaloneIncenseRunning();
+            reorder.setVisibility(MultiAccount.switchedOn(MultiAccount.Kind.DAILIES) ? android.view.View.GONE : android.view.View.VISIBLE);
+            reorder.setEnabled(!busy);
             start.setEnabled(!busy); stop.setEnabled(busy && !standalone);
             reset.setEnabled(!busy && EzDailies.canResetProgress());
             status.setText(standalone ? "Daily Incense Session is running." : multi.status(EzDailies.status()));
@@ -259,5 +263,46 @@ public final class EzDailiesDialog {
 
     private static void toast(Activity activity, String message) {
         Toast.makeText(activity, message == null || message.isEmpty() ? "Could not start." : message, Toast.LENGTH_SHORT).show();
+    }
+
+    private static void order(Activity activity, CheckBox[] boxes) {
+        Context ui = Theme.wrap(activity);
+        java.util.ArrayList<EzDailies.Step> tasks = new java.util.ArrayList<>();
+        int selected = 0;
+        for (EzDailies.Step step : EzDailies.ORDER) if (boxes[step.ordinal()].isChecked()) {
+            tasks.add(step); selected |= step.bit();
+        }
+        if (tasks.isEmpty()) { toast(activity, "Choose at least one daily."); return; }
+        final int mask = selected;
+        LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
+        int pad = Theme.dp(ui, 12); body.setPadding(pad, pad, pad, pad);
+        TextView note = new TextView(ui); note.setText("Tap a task to move it up one place. Incense stays last. This order applies once.");
+        body.addView(note);
+        Button[] rows = new Button[tasks.size()];
+        Runnable update = () -> {
+            for (int i = 0; i < rows.length; i++) {
+                EzDailies.Step step = tasks.get(i);
+                boolean up = i > 0 && step != EzDailies.Step.INCENSE;
+                rows[i].setEnabled(up);
+                rows[i].setText((i + 1) + ". " + step.label + (up ? "  ↑" : ""));
+            }
+        };
+        for (int i = 0; i < rows.length; i++) {
+            final int index = i;
+            rows[i] = new Button(ui); rows[i].setAllCaps(false);
+            rows[i].setOnClickListener(v -> { java.util.Collections.swap(tasks, index, index - 1); update.run(); });
+            body.addView(rows[i]);
+        }
+        update.run();
+        ScrollView scroll = new ScrollView(ui); scroll.addView(body);
+        AlertDialog d = Theme.builder(ui).setTitle("Run order").setView(scroll)
+            .setPositiveButton("Start", (dialog, which) -> {
+                if (MultiAccount.switchedOn(MultiAccount.Kind.DAILIES)) { toast(activity, "Custom order is for a single account."); return; }
+                try { EzDailies.startOrdered(mask, tasks.toArray(new EzDailies.Step[0])); }
+                catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
+            }).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(activity, d, null);
+        d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d); Theme.card(d); });
+        d.show();
     }
 }
