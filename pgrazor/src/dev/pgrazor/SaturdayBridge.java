@@ -67,6 +67,7 @@ final class SaturdayBridge {
 
     private static final class State {
         int generation;                // bumped on every connect/disconnect/new exchange
+        boolean virtualLink;           // this connect skipped the game's BLE setup
         String trainerName;
         String applicationId;
         String nonce;
@@ -124,9 +125,10 @@ final class SaturdayBridge {
         try { log.accept(detail); } catch (Throwable ignored) {}
     }
 
-    /** connectToSwitch(name, isShare): the original still runs (it advertises harmlessly with
-     *  no listener); while active we arm the virtual side. */
-    static void onConnect(Object service, String trainerName, int isShare) {
+    /** connectToSwitch(name, isShare): while active, arms the virtual side and returns true so
+     *  the caller skips the game's GATT server and advertiser (they need a working radio, and
+     *  nothing would ever connect to them). Otherwise resets and returns false. */
+    static boolean onConnect(Object service, String trainerName, int isShare) {
         State s = state(service);
         boolean on = enabled();
         String appId = on ? applicationIdFor(trainerName) : null;
@@ -137,14 +139,20 @@ final class SaturdayBridge {
             s.nonce = on ? SaturdayProto.randomNonce() : null;
             s.shareAck = null;
             s.shareComplete = false;
+            s.virtualLink = on;
         }
         if (on) event("connect mode=" + isShare);
+        return on;
     }
 
-    static void onDisconnect(Object service) {
+    /** disconnectFromSwitch: true when the connect was virtual, so there is no BLE state to
+     *  tear down and the caller skips the original. */
+    static boolean onDisconnect(Object service) {
         State s = state(service);
-        synchronized (s) { s.generation++; s.shareAck = null; s.shareComplete = false; }
-        if (enabled()) event("disconnect");
+        boolean virtual;
+        synchronized (s) { s.generation++; s.shareAck = null; s.shareComplete = false; virtual = s.virtualLink; s.virtualLink = false; }
+        if (virtual) event("disconnect");
+        return virtual;
     }
 
     /** shareData(bytes): Unity -> Switch (server proto). True when handled virtually (the

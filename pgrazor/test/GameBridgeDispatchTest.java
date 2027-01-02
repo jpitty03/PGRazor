@@ -189,7 +189,7 @@ public final class GameBridgeDispatchTest {
         // Active: connect arms a session; share is signed by the module's signer; finalize flips complete.
         long[] signed={-1};String[] signedNonce={null};byte[] signature=new byte[256];signature[0]=42;
         SaturdayBridge.activate((txn,n)->{signed[0]=txn;signedNonce[0]=n;return signature;});
-        GameBridgeDispatch.satConnect(service,"FixtureTrainer",1);
+        check(GameBridgeDispatch.satConnect(service,"FixtureTrainer",1)); // virtual: game BLE setup skipped
         String appId=GameBridgeDispatch.satAppId(service),nonce=GameBridgeDispatch.satNonce(service);
         check(appId!=null&&appId.endsWith("+titan")&&nonce!=null&&!nonce.isEmpty());
         check(!GameBridgeDispatch.satComplete(service)&&GameBridgeDispatch.satAck(service)==null);
@@ -213,9 +213,11 @@ public final class GameBridgeDispatchTest {
         // A failed signature leaves no ack, so the game never sees a half exchange.
         SaturdayBridge.activate((txn,n)->{throw new java.io.IOException("HTTP 429");});
         check(GameBridgeDispatch.satShare(service,send)&&GameBridgeDispatch.satAck(service)==null);
-        GameBridgeDispatch.satDisconnect(service);
+        check(GameBridgeDispatch.satDisconnect(service));
         check(GameBridgeDispatch.satAck(service)==null&&!GameBridgeDispatch.satComplete(service));
+        check(!GameBridgeDispatch.satDisconnect(service)); // nothing virtual left to tear down
         SaturdayBridge.activate(null);
+        check(!GameBridgeDispatch.satConnect(service,"FixtureTrainer",0)); // inactive: the real BLE path runs
         check(GameBridgeDispatch.satAppId(service)==null);
         GameBridgeDispatch.shutdown();
     }

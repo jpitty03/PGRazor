@@ -61,6 +61,13 @@ final class RootedHooks {
         {"satNonce", SATURDAY_CLASS, "getNonce"},
         {"satDisconnect", SATURDAY_CLASS, "disconnectFromSwitch"},
     };
+    // Rooted builds may run where the radio can't be turned on (emulators): while the Coin Bag
+    // module is active the game's Bluetooth checks (made from Unity through JNI) read "on".
+    private static final String[][] BLUETOOTH_SPECS = {
+        {"btEnabled", "android.bluetooth.BluetoothAdapter", "isEnabled"},
+        {"btState", "android.bluetooth.BluetoothAdapter", "getState"},
+        {"btAdvertising", "android.bluetooth.BluetoothAdapter", "isMultipleAdvertisementSupported"},
+    };
     private static volatile boolean saturdayActive;
 
     /** Installs every bridge hook; false if any could not be installed (PGRazor then stays off). */
@@ -111,8 +118,17 @@ final class RootedHooks {
 
     /** Best-effort Saturday family; any failure leaves the original BLE path untouched. */
     private static void installSaturday(ClassLoader game, Method callback) {
+        int done = installOptional(SATURDAY_SPECS, game, callback);
+        saturdayActive = done == SATURDAY_SPECS.length;
+        Log.i(RootedRuntime.TAG, "saturday hooks " + done + "/" + SATURDAY_SPECS.length
+                + (saturdayActive ? "" : " (virtual Switch unavailable)"));
+        if (saturdayActive) Log.i(RootedRuntime.TAG, "bluetooth hooks "
+                + installOptional(BLUETOOTH_SPECS, game, callback) + "/" + BLUETOOTH_SPECS.length);
+    }
+
+    private static int installOptional(String[][] specs, ClassLoader game, Method callback) {
         int done = 0;
-        for (String[] spec : SATURDAY_SPECS) {
+        for (String[] spec : specs) {
             try {
                 Class<?> owner = Class.forName(spec[1], false, game);
                 Class<?>[] parameters = new Class<?>[spec.length - 3];
@@ -126,12 +142,10 @@ final class RootedHooks {
                 }
                 done++;
             } catch (Throwable failure) {
-                Log.w(RootedRuntime.TAG, "saturday hook skipped: " + spec[2] + ": " + failure);
+                Log.w(RootedRuntime.TAG, "optional hook skipped: " + spec[2] + ": " + failure);
             }
         }
-        saturdayActive = done == SATURDAY_SPECS.length;
-        Log.i(RootedRuntime.TAG, "saturday hooks " + done + "/" + SATURDAY_SPECS.length
-                + (saturdayActive ? "" : " (virtual Switch unavailable)"));
+        return done;
     }
 
     /** One hooked game method; dispatches exactly like the patched build's rewritten body. */
@@ -181,12 +195,19 @@ final class RootedHooks {
                     return result;
                 }
                 case "satConnect": {
-                    Object result = call(original, self, params);
-                    if (saturdayActive) { try { SaturdayBridge.onConnect(self, (String) params[0], (Integer) params[1]); } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satConnect bridge failed: " + failure); } }
-                    return result;
+                    if (saturdayActive) { try { if (SaturdayBridge.onConnect(self, (String) params[0], (Integer) params[1])) return null; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satConnect bridge failed: " + failure); } }
+                    return call(original, self, params);
                 }
                 case "satDisconnect": {
-                    if (saturdayActive) { try { SaturdayBridge.onDisconnect(self); } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satDisconnect bridge failed: " + failure); } }
+                    if (saturdayActive) { try { if (SaturdayBridge.onDisconnect(self)) return null; } catch (Throwable failure) { Log.w(RootedRuntime.TAG, "satDisconnect bridge failed: " + failure); } }
+                    return call(original, self, params);
+                }
+                case "btEnabled": case "btAdvertising": {
+                    if (saturdayActive && SaturdayBridge.enabled()) return Boolean.TRUE;
+                    return call(original, self, params);
+                }
+                case "btState": {
+                    if (saturdayActive && SaturdayBridge.enabled()) return 12;  // BluetoothAdapter.STATE_ON
                     return call(original, self, params);
                 }
                 case "satShare": {

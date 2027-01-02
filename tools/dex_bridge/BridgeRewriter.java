@@ -123,14 +123,14 @@ public final class BridgeRewriter {
             original(b,m,words);
             b.addInstruction(new BuilderInstruction21c(Opcode.CONST_STRING,0,new ImmutableStringReference(s.kind.equals("dialogClose")?"onClickClose":"onClickCancel")));
             helper(b,"dismissDialog","V",Arrays.asList(OBJECT,STRING),2,0);
-        }else if(s.kind.equals("satConnect")){
-            // Original first (advertising setup + throws), then arm the virtual side.
-            original(b,m,words);
-            helper(b,"satConnect","V",Arrays.asList(OBJECT,STRING,"I"),2,3,4);
-        }else if(s.kind.equals("satDisconnect")){
-            // Bridge first, then original teardown (matches rooted hook order).
-            helper(b,"satDisconnect","V",Arrays.asList(OBJECT),2);
-            original(b,m,words);
+        }else if(s.kind.equals("satConnect")||s.kind.equals("satDisconnect")){
+            // Bridge true = virtual link, skip the game's BLE setup/teardown; false = original.
+            if(s.kind.equals("satConnect"))helper(b,"satConnect","Z",Arrays.asList(OBJECT,STRING,"I"),2,3,4);
+            else helper(b,"satDisconnect","Z",Arrays.asList(OBJECT),2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
         }else if(s.kind.equals("satShare")||s.kind.equals("satShareComplete")){
             // Bridge true = handled virtually, skip the BLE send; false = original.
             helper(b,s.kind,"Z",Arrays.asList(OBJECT,BYTES_REF),2,3);

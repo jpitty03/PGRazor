@@ -184,14 +184,15 @@ public final class GameBridgeDispatch {
         }catch(Throwable failure){once(128,"Saturday bridge preparation failed");}
     }
     private static boolean saturdayOn(){return SaturdayBridge.enabled();}
-    /** connectToSwitch: the DEX wrapper runs the original first, then this (as the rooted hook). */
-    public static void satConnect(Object service,String trainerName,int isShare){
-        try{SaturdayBridge.onConnect(service,trainerName,isShare);}
-        catch(Throwable failure){once(256,"Saturday connect dispatch failed");}
+    /** connectToSwitch: true armed the virtual Switch (skip the game's BLE setup), false runs it. */
+    public static boolean satConnect(Object service,String trainerName,int isShare){
+        try{return SaturdayBridge.onConnect(service,trainerName,isShare);}
+        catch(Throwable failure){once(256,"Saturday connect dispatch failed");return false;}
     }
-    public static void satDisconnect(Object service){
-        try{SaturdayBridge.onDisconnect(service);}
-        catch(Throwable failure){once(512,"Saturday disconnect dispatch failed");}
+    /** disconnectFromSwitch: true when the link was virtual (nothing to tear down). */
+    public static boolean satDisconnect(Object service){
+        try{return SaturdayBridge.onDisconnect(service);}
+        catch(Throwable failure){once(512,"Saturday disconnect dispatch failed");return false;}
     }
     /** shareData: true handled virtually (skip original), false run original BLE send. */
     public static boolean satShare(Object service,byte[] data){
