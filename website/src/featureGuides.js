@@ -81,6 +81,7 @@ export const featureGuides = [
       'Build a looping route through nearby stops and gyms, or import and save GPX paths to walk automatically.',
     where: 'Quick Menu > Autowalk and the World Map route builder.',
     steps: [
+      "Unreleased: Choose Record a walk in Auto-walk. Mark stops, finish, then preview, save or export GPX. Reverse the path or use just the marks. A teleport or leaving the app ends recording. After saving or exporting from the map, choose Preview on map → Resume edits to return to the draft, even if you canceled the file picker. Save before switching accounts or closing the app.",
       "Unreleased: Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.",
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',

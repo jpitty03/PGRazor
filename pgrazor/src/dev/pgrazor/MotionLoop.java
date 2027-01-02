@@ -65,9 +65,14 @@ final class MotionLoop implements Runnable {
             // need to match the generation approved by their controller.
             boolean currentInput = uiAge <= INPUT_TTL_MS && (!engine.walking || uiGeneration == engine.routeGeneration());
             before = engine.walking ? engine.routeProgress() : null;
-            if (Control.motionAllowed() && !OneShotAutomation.birdPausesWalk() && (currentInput || Control.ownsAutoWalk())) {
+            boolean allowed = Control.motionAllowed();
+            boolean recording = Control.recorder.active();
+            if (recording && !allowed) Control.recorder.finish("Recording ended when location controls became unavailable.");
+            if (allowed && !OneShotAutomation.birdPausesWalk() && (currentInput || Control.ownsAutoWalk())) {
                 // MotionEngine limits any single step to 250 ms, including after device sleep.
+                double fromLat = engine.latitude, fromLon = engine.longitude;
                 engine.step(elapsed / 1000.0);
+                if (recording) Control.recorder.sample(fromLat, fromLon, engine.latitude, engine.longitude);
             }
             after = before == null ? null : engine.routeProgress();
             lat = engine.latitude;

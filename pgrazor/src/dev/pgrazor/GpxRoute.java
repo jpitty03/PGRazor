@@ -1,5 +1,8 @@
 package dev.pgrazor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * An immutable, validated walking route: an ordered list of [latitude, longitude] points.
  *
@@ -17,8 +20,12 @@ public final class GpxRoute {
 
     // Each row is a fresh {lat, lon} pair owned solely by this instance.
     private final double[][] points;
+    private final String[] labels;
+    static final int POINT_NAME_LIMIT = 180;
 
-    public GpxRoute(String name, double[][] points) {
+    public GpxRoute(String name, double[][] points) { this(name,points,null); }
+
+    GpxRoute(String name, double[][] points, String[] labels) {
         if (name == null) throw new IllegalArgumentException("A route needs a name.");
         name = name.trim();
         if (name.isEmpty()) throw new IllegalArgumentException("Enter a name for this route.");
@@ -37,8 +44,57 @@ public final class GpxRoute {
                 throw new IllegalArgumentException("Point " + (i + 1) + " is outside the valid coordinate range.");
             copy[i] = new double[]{lat, lon};
         }
+        if (labels != null && labels.length != points.length) throw new IllegalArgumentException("Invalid stop names.");
+        this.labels = new String[points.length];
+        for (int i = 0; i < points.length; i++) this.labels[i] = cleanLabel(labels == null ? null : labels[i]);
         this.name = name;
         this.points = copy;
+    }
+
+    static String cleanLabel(String text) {
+        if (text == null || text.isEmpty()) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); ) {
+            int c = text.codePointAt(i);
+            if (out.length() + Character.charCount(c) > POINT_NAME_LIMIT) break;
+            if (!Character.isISOControl(c) && Character.getType(c) != Character.FORMAT
+                && Character.getType(c) != Character.SURROGATE && c != 0xfffe && c != 0xffff) out.appendCodePoint(c);
+            else out.append(' ');
+            i += Character.charCount(c);
+        }
+        return out.toString().trim();
+    }
+
+    boolean hasPointNames() {
+        for(String label:labels)if(!label.isEmpty())return true;
+        return false;
+    }
+    String[] pointNames() { return labels.clone(); }
+    public String pointName(int i) { return labels[i]; }
+    GpxRoute renamed(String value) { return new GpxRoute(value,points,labels); }
+
+    /** Keep a mark attached to its visit even when the same coordinates occur more than once. */
+    static final class Stop {
+        final double lat,lon;
+        final String label;
+        Stop(double lat,double lon,String label){this.lat=lat;this.lon=lon;this.label=label;}
+    }
+
+    List<Stop> stops() {
+        List<Stop> result=new ArrayList<>(size());
+        for(int i=0;i<size();i++)result.add(new Stop(points[i][0],points[i][1],labels[i]));
+        return result;
+    }
+
+    static GpxRoute fromStops(String name,List<Stop> stops) {
+        double[][] points=new double[stops.size()][];
+        String[] labels=new String[stops.size()];
+        for(int i=0;i<points.length;i++){
+            Stop stop=stops.get(i);
+            points[i]=new double[]{stop.lat,stop.lon};
+            labels[i]=stop.label;
+        }
+        return new GpxRoute(name,points,labels);
     }
 
     /** Number of points in the route. */

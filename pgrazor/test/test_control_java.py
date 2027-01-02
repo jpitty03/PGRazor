@@ -328,6 +328,7 @@ class ControlJavaTests(unittest.TestCase):
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
                 'Control.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
                 'MapCatchStatus.java', 'MotionEngine.java', 'MotionLoop.java', 'LocationState.java', 'GameRoutesController.java',
+                'WalkRecorder.java', 'GpxRoute.java', 'GpxCodec.java', 'RouteStart.java',
                 'AutoWalkDynamic.java', 'AutoWalkPlanner.java', 'WalkingSpeed.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',

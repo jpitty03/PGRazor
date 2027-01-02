@@ -348,7 +348,7 @@ public final class GpxRouteDialog {
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final GpxRoute toSave;
-            try { toSave = new GpxRoute(name.getText().toString(), current.points()); }
+            try { toSave = current.renamed(name.getText().toString()); }
             catch (IllegalArgumentException e) { name.setError(message(e, "Enter a route name.")); return; }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             run(() -> {

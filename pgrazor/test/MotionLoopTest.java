@@ -72,6 +72,37 @@ public final class MotionLoopTest {
         walk();pulse(loop);
         check(engine.longitude==0,"old panel cannot advance new walk");
 
+        MotionLoop recording=new MotionLoop();
+        walk();
+        engine.speed(MotionEngine.MAX_SPEED_KMH);
+        Control.recorder.start(engine.latitude,engine.longitude);
+        recording.uiUpdated();
+        recording.step(SystemClock.now);
+        check(Control.recorder.active() && Control.recorder.distance()>6 && Control.recorder.distance()<7,
+            "a delayed motion tick at maximum speed must not end recording or step twice");
+        pulse(recording);
+        check(Control.recorder.distance()>9 && Control.recorder.distance()<10,"one sample per tick");
+        double recorded=Control.recorder.distance();
+        Control.teleport(1,2);
+        check(!Control.recorder.active() && Control.recorder.distance()==recorded,"exclude teleport destination");
+        Control.recorder.clear();
+        walk();
+        Control.recorder.start(engine.latitude,engine.longitude);
+        pulse(recording);
+        Control.suspendForBackground();
+        check(!Control.recorder.active() && Control.recorder.size()==2,"retain endpoint on background");
+        Control.recorder.clear();
+        ControlIdleWalkingTest.flag("foreground",true);
+        walk();
+        Control.recorder.start(engine.latitude,engine.longitude);
+        SystemClock.now+=9000;
+        recording.run();
+        check(!Control.recorder.active() && Control.recorder.size()==1,"lease loss stops the recorder");
+        Control.recorder.clear();
+        recording.close();
+        Control.renewLease();
+        walk();
+
         // Start the actual scheduled worker. No UI message loop is running.
         MotionLoop live=new MotionLoop();
         live.uiUpdated();live.start();
