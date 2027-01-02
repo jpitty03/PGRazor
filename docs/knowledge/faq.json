@@ -82,7 +82,7 @@
       "holding a shiny",
       "shiny found"
     ],
-    "answer": "Open **Automation → Shiny Sniper**, select a source and species, then choose **100%** for Min IV. Leave **Catch non-shiny too** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
+    "answer": "Open **Automation → Shiny Sniper**, choose your species and set **Minimum IV · PGRazor Live** to **100%**. For any other enabled feed, leave **Hundos only** selected or restore it under **Customize**. Leave **Catch non-shinies** off for shiny-only catches. The game rolls shininess per account. While waiting for cooldown, Sniper holds the encounter in the background. Stopping it releases the target."
   },
   {
     "id": "non-shiny",
@@ -94,7 +94,7 @@
       "catch nonshinies",
       "catch regular pokemon with sniper"
     ],
-    "answer": "Open **Automation → Shiny Sniper** and enable **Catch non-shiny too**. Your species, minimum IV and background filters still apply. Turn it off again to catch only shinies."
+    "answer": "Open **Automation → Shiny Sniper** and enable **Catch non-shinies**. Your species, minimum IV and background filters still apply. Turn it off again to catch only shinies."
   },
   {
     "id": "edition",
@@ -133,7 +133,7 @@
       "only spawns with an encounter id",
       "sniper not finding"
     ],
-    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Only spawns with an encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
+    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Advanced settings → Require encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
   },
   {
     "id": "limits",
@@ -161,11 +161,7 @@
       "paid feed",
       "feeds free",
       "feed subscription",
-      "livepokemap",
-      "pogo coordinates",
-      "pogocoordinates",
-      "live poke map",
-      "lpm",
+      "feed modules",
       "vip feed"
     ],
     "answer": "PGRazor’s own feed and third-party feeds have separate access rules. Open **Feeds**, choose your provider and check its sign-in status. A provider may require its own subscription. Paying for access doesn’t guarantee a specific spawn."
@@ -228,7 +224,7 @@
       "autopilot wont catch",
       "autopilot isnt catching"
     ],
-    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. Shiny Sniper pauses Autopilot while it searches.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
+    "answer": "Check the status under the **Autopilot** button on the map. If it says **Spinning only** or **Paused**, check the reason shown and your catch and encounter limits.\nIn **R → Settings → Autopilot**, check **Nearby Pokémon** and make sure Autopilot is running. Check your balls, **Catch only shinies** and species filters. If Shiny Sniper is running, select **Movement → Walk**. Teleport mode pauses Autopilot.\nIf it still skips wild Pokémon, share the status and export diagnostics before restarting."
   },
   {
     "id": "signin",
@@ -318,7 +314,7 @@
       "discord access",
       "join the server"
     ],
-    "answer": "Check that the Discord account selected in the authorization browser has joined the PGRazor server. Return to the app and sign in again with that account. If the prompt comes from a feed provider, name that provider. Never post a sign-in link or code."
+    "answer": "Check that the Discord account selected in the authorization browser has joined the PGRazor server. Return to **Settings → Accounts & Backup → Discord** and sign in again with that account. If the prompt comes from a feed provider, name that provider. Never post a sign-in link or code."
   },
   {
     "id": "scanner",
@@ -376,6 +372,8 @@
     "question": "How do I change walking speed? Why is distance missing?",
     "keywords": [
       "walking speed",
+      "custom speed",
+      "speed slider",
       "walk speed",
       "speed setting",
       "egg distance",
@@ -384,7 +382,7 @@
       "km h",
       "kmh"
     ],
-    "answer": "Open **Coordinates & speed** to change your movement speed. Movement on the map and distance credited by the game can differ. For missing distance, include the selected speed, credited distance and whether you were following a route."
+    "answer": "Open **Settings → Location & Map → Walking speed**. Drag the slider or type 0.5–100 km/h and tap **Apply**. Zero pauses travel and keeps your route. Movement on the map and distance credited by the game can differ. For missing distance, include the selected speed, credited distance and whether you were following a route."
   },
   {
     "id": "raid-error",
@@ -433,7 +431,7 @@
       "discord required for sniper",
       "sniper discord sign in"
     ],
-    "answer": "Yes. Join the **PGRazor Discord server**, then open **Automation → Shiny Sniper → Sign in**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
+    "answer": "Yes. Join the **PGRazor Discord server**, then tap **Sign in with Discord** at the bottom of Settings or use **Automation → Shiny Sniper → Sign in with Discord**. Authorize the same Discord account that joined the server. This is required even if you only use a third-party feed. A feed provider may also require its own sign-in or subscription."
   },
   {
     "id": "sniper-sharing",
@@ -445,7 +443,7 @@
       "sniper map sharing",
       "turn off live map sharing"
     ],
-    "answer": "Shiny Sniper requires **Live map sharing** while it runs. **Share & Start** enables sharing and starts the search. Choose **Cancel** if you want to leave sharing off. Discord sign-in is a separate requirement."
+    "answer": "Shiny Sniper requires **wild encounter sharing** while it runs. Full map sharing is optional. **Share & Start** enables sharing and starts the search. Choose **Cancel** if you want to leave sharing off. Discord sign-in is a separate requirement."
   },
   {
     "id": "sniper-gender",
@@ -469,7 +467,7 @@
       "walk to each pokemon",
       "walk to each spawn"
     ],
-    "answer": "In **Automation → Shiny Sniper**, check **Walk to each Pokémon**. Set a speed above zero in **Coordinates & speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
+    "answer": "In **Automation → Shiny Sniper**, select **Movement → Walk**. Set a speed above zero in **Settings → Location & Map → Walking speed**. Walking can skip targets that would disappear before you arrive. **Max distance from start** limits how far the search can take you from where you started."
   },
   {
     "id": "sniper-wait",
@@ -482,7 +480,7 @@
       "sniper catch screen",
       "autopilot pauses during shiny sniper"
     ],
-    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop Shiny Sniper** releases that encounter. Autopilot pauses during the search."
+    "answer": "Check the Sniper status and **Extra wait after cooldown**. Shiny Sniper can hold an encounter in the background while it waits, so you may still see the map. **Stop** releases that encounter. With **Movement → Walk** on, Autopilot can catch other Pokémon and spin stops during the wait. Teleport mode pauses Autopilot."
   },
   {
     "id": "quick-catch",
@@ -679,7 +677,7 @@
       "galarian bird autopilot",
       "catch the galarian bird"
     ],
-    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself: the walk pauses and resumes afterwards. The bird can still flee."
+    "answer": "Turn on **Auto-catch Galarian birds** in the Daily Incense walk settings (in **EZ Dailies** it’s called **Auto-catch Galarian birds with Auto Throw**). Auto Throw then uses your best standard ball, an Excellent curveball and a Golden Razz or Razz if you have one. Leave it off to catch the bird yourself. The bird can still flee. If the encounter pauses your Route, PGRazor requests a resume after you return to the map. If the Route stays paused, tap **Resume** in Pokémon GO within one minute."
   },
   {
     "id": "open-settings",
@@ -745,6 +743,8 @@
     "question": "Can I choose the direction of the Daily Incense walk?",
     "keywords": [
       "incense direction",
+      "daily incense routes",
+      "fallback heading",
       "incense walk direction",
       "incense heading",
       "incense compass",
@@ -752,6 +752,6 @@
       "galarian walk direction",
       "incense settings direction"
     ],
-    "answer": "Yes. Open **Automation → Daily Incense Session** and tap **Heading**. In **EZ Button Dailies**, check **Daily Incense walk** to enable the same picker. Drag the arrow, tap a compass direction, or enter 0–359°. Use **+** and **−** to zoom around your in-game position without changing the heading. **Auto** uses your direction when the walk starts. Tap **Save** to keep the choice for both modes."
+    "answer": "Yes. **Daily Incense Session** and **EZ Button Dailies → Daily Incense walk** use nearby Routes by default. Tap **Fallback heading** to pick a direction on the compass or enter 0–359°. **Auto** uses your direction when the walk starts. The session follows that heading while it looks for a Route. Turn off **Walk nearby Routes** to use the heading for the whole walk. If the incense ends during a Route, the daily waits for the game to confirm the finish."
   }
 ]

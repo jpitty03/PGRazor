@@ -323,7 +323,7 @@ inventory or account controllers have already been migrated or device-tested.
 
 The source review found game session snapshots encrypted with Android Keystore
 
-AES-GCM and stored in the no-backup directory. LivePokeMap tokens also use
+AES-GCM and stored in the no-backup directory. Feed session tokens also use
 
 Keystore encryption; its login remains app-global because it is a separate
 

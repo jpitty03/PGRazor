@@ -5,7 +5,6 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
-import android.text.InputType;
 import android.view.*;
 import android.widget.*;
 import java.util.Locale;
@@ -154,7 +153,6 @@ public final class Pad {
             public void releaseJoystick(boolean preserveWalk){ stick.release(preserveWalk); }
             public void setJoystickVisible(boolean visible){ stick.release(true); Control.setJoystickVisible(visible); refreshJoystickVisibility(); }
             public void openMap(){ openWorldMap(); }
-            public void editLocation(){ edit(); }
             public void onSettingsVisibilityChanged(boolean visible){
                 if(launcher!=null)launcher.setVisibility(visible?View.INVISIBLE:View.VISIBLE);
                 if(visible){if(!settingsWindow.isShowing())settingsWindow.show();Theme.configureAcrylicWindow(settingsWindow.getWindow(),activity,true);}
@@ -574,7 +572,9 @@ public final class Pad {
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
+        if (!closed) Modules.foreground(activity);
         if(settings.isVisible())settings.refresh();
+        settings.refreshSniperChild();
     }
     // The toggles' drawn state; they are redrawn only when it changes, not on every 100 ms tick.
     private int vgpToggleLook=-1,transferToggleLook=-1;
@@ -606,34 +606,6 @@ public final class Pad {
             handler.postDelayed(this, 100);
         }
     };
-    private EditText input(String value, String hint) {
-        EditText e = new EditText(dialogContext()); e.setSingleLine(true); e.setHint(hint); e.setText(value);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED); return e;
-    }
-    private void edit() {
-        if (Control.engine.walking) Control.event("walk-cancelled", "Coordinates editor opened");
-        stick.release(); refresh();
-        LinearLayout form = new LinearLayout(activity); form.setOrientation(LinearLayout.VERTICAL); form.setPadding(dp(24),dp(8),dp(24),dp(8));
-        EditText lat = input(Double.toString(Control.engine.latitude), "Latitude (-90 to 90)");
-        EditText lon = input(Double.toString(Control.engine.longitude), "Longitude (-180 to 180)");
-        EditText speed = input(Double.toString(Control.engine.speedKmh), "Speed (0 or 0.5–" + MotionEngine.MAX_SPEED_KMH + " km/h)");
-        for (EditText field : new EditText[]{lat, lon, speed}) form.addView(field);
-        AlertDialog dialog = Theme.builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
-        final AlertDialog[] confirmation = {null};
-        DialogLifecycle.bind(activity,dialog,()->{if(confirmation[0]!=null)confirmation[0].dismiss();});
-        dialog.setOnShowListener(d -> {Theme.chrome(dialog);dialog.getButton(-1).setOnClickListener(v -> {
-            try {
-                // Validate all fields before committing any state.
-                MotionEngine check = new MotionEngine(); check.position(Double.parseDouble(lat.getText().toString().trim()), Double.parseDouble(lon.getText().toString().trim())); check.speed(Double.parseDouble(speed.getText().toString().trim()));
-                confirmation[0]=TeleportDialog.confirm(activity,check.latitude,check.longitude,(latitude,longitude)->{
-                    if(!quickTeleport(latitude,longitude))return false;
-                    Control.engine.speed(check.speedKmh); Control.saveState();
-                    Control.event("coordinates-set", latitude + "," + longitude + " speed=" + check.speedKmh);
-                    refresh(); dialog.dismiss(); return true;
-                });
-            } catch (IllegalArgumentException error) { speed.setError("Enter valid coordinates and a speed of 0 or 0.5–" + MotionEngine.MAX_SPEED_KMH + " km/h."); }
-        });}); dialog.show();styleTree(form);
-    }
     /** "Hide overlay": confirm first, naming the three-finger tap that shows the overlays again. */
     void confirmHideOverlays() {
         if(closed||layer.hidden()||activity.isFinishing()||activity.isDestroyed()||hideOverlaysDialog!=null)return;
@@ -795,7 +767,13 @@ public final class Pad {
             } catch (IllegalArgumentException error) { Toast.makeText(activity,error.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
         });
     }
-    /** Opens the existing settings panel full screen; the game runtime is left untouched. */
+    AlertDialog showSniperChild(SettingsPanel.SniperPage page, Runnable onReturn) {
+        return settings.showSniperChild(page, onReturn);
+    }
+    void openModules() {
+        if (!settings.isVisible()) openSettings();
+        settings.openModules();
+    }
     void openSettings() {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);

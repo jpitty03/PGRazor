@@ -26,6 +26,9 @@ class ReleaseBundleTests(unittest.TestCase):
     def installer(self, module):
         with zipfile.ZipFile(self.folder / 'PGRazor-Root.apk', 'w') as apk:
             apk.write(module, 'assets/module.zip')
+            # The hybrid installer also bundles the ptrace injector per ABI; verify_release requires it.
+            for abi in ('arm64-v8a', 'x86_64'):
+                apk.writestr('assets/pgrazor-inject/' + abi + '/pgrazor-inject', b'')
 
     def receipts(self):
         hashes = {name: verify_release.digest(self.folder / name) for name in verify_release.DOWNLOADS}

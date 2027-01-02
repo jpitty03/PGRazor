@@ -4,7 +4,9 @@
 
 // Same order as the Always keep checkboxes in SettingsPanel.
 constexpr int32_t PGR_TRANSFER_KEEP_HATCHED = 1 << 14;
-constexpr int32_t PGR_TRANSFER_PROTECT_MASK = (PGR_TRANSFER_KEEP_HATCHED << 1) - 1;
+constexpr int32_t PGR_TRANSFER_KEEP_GBL = 1 << 15;
+constexpr int32_t PGR_TRANSFER_KEEP_MELTAN = 1 << 16;
+constexpr int32_t PGR_TRANSFER_PROTECT_MASK = (PGR_TRANSFER_KEEP_MELTAN << 1) - 1;
 
 struct PgrTransferInput {
     uint32_t version, size;

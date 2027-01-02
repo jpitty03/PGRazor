@@ -895,6 +895,26 @@
         "kind": "rva",
         "value": "187079412",
         "purpose": "binding 95e3798 rva"
+      },
+      "vsseeker_enter_rva": {
+        "kind": "rva",
+        "value": "0xAC0B55C",
+        "purpose": "VsSeekerCombatState.EnterState method address"
+      },
+      "vsseeker_exit_rva": {
+        "kind": "rva",
+        "value": "0xAC100CC",
+        "purpose": "VsSeekerCombatState.ExitState method address"
+      },
+      "npc_enter_rva": {
+        "kind": "rva",
+        "value": "0xABF5A38",
+        "purpose": "NpcCombatState.EnterState method address"
+      },
+      "npc_exit_rva": {
+        "kind": "rva",
+        "value": "0xABF91E8",
+        "purpose": "NpcCombatState.ExitState method address"
       }
     },
     "encounter_host_cpp": {
@@ -11652,6 +11672,13 @@
           "owner": "routes",
           "name": "RequestNearbyRoutes",
           "return": null,
+          "params": []
+        },
+        {
+          "key": "resume",
+          "owner": "consumption",
+          "name": "ResumeRoute",
+          "return": "Niantic.Promises.IPromise",
           "params": []
         }
       ]

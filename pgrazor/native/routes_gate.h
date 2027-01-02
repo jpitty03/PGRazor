@@ -11,7 +11,7 @@ enum PgrRoutesGateStatus {
   PGR_RG_INVALID_COMMAND=4, PGR_RG_STALE_SEQ=5, PGR_RG_BAD_TIME=-1,
   PGR_RG_BAD_HANDLE=-2, PGR_RG_BAD_ARG=-3
 };
-enum PgrRoutesAction { PGR_RG_DISCOVER=1, PGR_RG_START=2, PGR_RG_COMPLETE=3, PGR_RG_PAUSE=4 };
+enum PgrRoutesAction { PGR_RG_DISCOVER=1, PGR_RG_START=2, PGR_RG_COMPLETE=3, PGR_RG_PAUSE=4, PGR_RG_RESUME=5 };
 struct PgrRoutesGateResult {
   uint64_t seq;
   uint32_t action;

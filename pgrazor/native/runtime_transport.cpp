@@ -89,7 +89,9 @@ constexpr ActionSchema kActions[PGR_TRANSPORT_ACTIONS] = {
   {4, 0, {ST_D, ST_I, ST_B, ST_L}}, // 57 updateCameraHeadingAt(double,int,boolean,long)
   {1, 1, {ST_B}},                   // 58 vgpResult(String,boolean)
   {3, 0, {ST_B, ST_D, ST_D}},       // 59 setShinyTarget(boolean,double,double)
-  {5, 0, {ST_D, ST_D, ST_I, ST_L, ST_I}} // 60 applyMapScreenTap(double,double,int,long,int)
+  {5, 0, {ST_D, ST_D, ST_I, ST_L, ST_I}}, // 60 applyMapScreenTap(double,double,int,long,int)
+  {1, 1, {ST_B}},                   // 61 setPvpReady(boolean,String)
+  {0, 1, {}}                        // 62 setPvpStatus(String)
 };
 
 // Validate one scalar against its compiled type. Returns PGR_TRANSPORT_OK or PGR_TRANSPORT_ERR_DOMAIN. Longs are NOT bounded
@@ -142,6 +144,9 @@ constexpr bool kGuardedBool[PGR_TRANSPORT_BOOLS] = {
   false, false, false, false, false, false, true,  true,  false, true, // 30..39 (eventBoxesAllowed)
   false,                                                                // 40 (gymRepeatEnabled: user setting, not a guarded readiness flag)
   false,                                                                // 41 (raidPremiumCatch: user setting, not a guarded readiness flag)
+  false,                                                                // 42 (pinapGuaranteedCatches: user setting, not a guarded readiness flag)
+  false,                                                                // 43 (scatterbugPinap: user setting, not a guarded readiness flag)
+  true,                                                                 // 44 (pvpAllowed: guarded readiness flag)
 };
 
 // --- little-endian frame accessors (the wire is LE; ARM64 is LE, so these are plain loads/stores) ---------

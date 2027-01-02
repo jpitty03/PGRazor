@@ -28,7 +28,7 @@ import android.os.Looper;
  *
  * <p>Nearby mode only reads the shared POI snapshot (never scans or teleports): while open it renews
  * the snapshot through {@link Control#setAutoWalkPlanning(boolean)}, reports whether data is
- * loading/empty/stale, and builds a deterministic nearest-neighbour route of 1–{@link
+ * loading/empty/stale, and builds a one-way walk or a circuit of 1–{@link
  * AutoWalkPlanner#MAX_STOPS} stops with {@link AutoWalkPlanner}. GPX mode (reached via Import GPX /
  * Saved routes, both delegated to {@link GpxRouteDialog}) needs no POIs at all and walks the chosen
  * route in its exact saved order. Either way Start applies only an explicit user action and hands
@@ -58,7 +58,7 @@ public final class AutoWalkDialog {
         int pad = Theme.dp(ctx, 18);
         layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
 
-        TextView descr = label(ctx, "Visit nearby PokéStops and Gyms, nearest first.", 13);
+        TextView descr = label(ctx, "", 13);
         layout.addView(descr);
 
         Button importBtn = button(ctx, "Import GPX");
@@ -175,7 +175,7 @@ public final class AutoWalkDialog {
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             skipSpun.setOnCheckedChangeListener((v, on) -> { skipSpunChoice = on; applyMode(); });
             lureFirst.setOnCheckedChangeListener((v, on) -> lureFirstChoice = on);
-            loop.setOnCheckedChangeListener((v, on) -> updateAvailability());
+            loop.setOnCheckedChangeListener((v, on) -> applyMode());
             saveGpx.setOnClickListener(v -> GpxRouteDialog.saveRoute(activity,()->selectedGpx));
             setSelected(pendingGpx); // restore a route picked while the picker (or a prior session) was open
             poll(); // begins the snapshot request and first UI update immediately
@@ -232,6 +232,7 @@ public final class AutoWalkDialog {
             saveGpx.setVisibility(gpx ? View.VISIBLE : View.GONE);
             if(gpx)Control.setAutoWalkPlanning(false);
             descr.setText(gpx ? "Follow the selected GPX route in its saved order."
+                : loop.isChecked() ? "Plan a circuit through nearby PokéStops and Gyms back to the first stop."
                 : "Visit nearby PokéStops and Gyms, nearest first.");
             countRow.setVisibility(gpx ? View.GONE : View.VISIBLE);
             status.setVisibility(gpx ? View.GONE : View.VISIBLE);
@@ -287,7 +288,9 @@ public final class AutoWalkDialog {
                         int requested=maximum;
                         try{requested=Integer.parseInt(countField.getText().toString().trim());}catch(NumberFormatException ignored){}
                         int selected=Math.min(Math.max(1,requested),maximum);
-                        message = dynamic ? unique+" nearby; next stop picked on arrival."+(loop.isChecked() ? " Then loops those stops." : "") : selected+" stops in route ("+unique+" nearby).";
+                        message = dynamic ? unique + " nearby. " + (loop.isChecked()
+                            ? "Checks spins on the first lap, then repeats the stops visited."
+                            : "Picks the next stop on arrival.") : selected + " stops in route (" + unique + " nearby).";
                         canStart = true;
                     }
                 }
@@ -324,12 +327,13 @@ public final class AutoWalkDialog {
             catch (NumberFormatException e) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
             if (count < 1 || count > maximum) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
 
+            boolean looping = loop.isChecked();
             AutoWalkPlanner.Plan plan;
-            try { plan = AutoWalkPlanner.plan(Control.engine.latitude, Control.engine.longitude, points, lureFirst.isChecked() ? stops.lured : null, count); }
+            try { plan = AutoWalkPlanner.plan(Control.engine.latitude, Control.engine.longitude, points,
+                lureFirst.isChecked() ? stops.lured : null, count, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
             if (plan.empty()) { toast("No nearby locations are loaded yet. Move around in-game, then try again."); return; }
 
-            boolean looping = loop.isChecked();
             AutoWalkDynamic.stop();
             try { Control.startAutoWalk(plan.route, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }

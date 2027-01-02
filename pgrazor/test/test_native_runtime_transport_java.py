@@ -24,6 +24,8 @@ def control_shell():
     specs.append(('eventBoxesAllowed', '', 'boolean'))
     specs.append(('gymRepeatEnabled', '', 'boolean'))
     specs.append(('raidPremiumCatch', '', 'boolean'))
+    specs.append(('pinapGuaranteedCatches', '', 'boolean'))
+    specs.append(('scatterbugPinap', '', 'boolean'))
     specs.append(('smartCatchConfig', '', 'String'))
     specs.append(('gymAutomationConfig', '', 'String'))
     specs.append(('buddyEmotionConfig', '', 'String'))
@@ -49,6 +51,10 @@ def control_shell():
     specs.append(('pokemonDumpConfig', '', 'String'))
     specs.append(('concealUsernameConfig', '', 'String'))
     specs.append(('bulkTransferConfig', '', 'String'))
+    specs.append(('pvpAllowed', '', 'boolean'))
+    specs.append(('pvpConfig', '', 'String'))
+    specs.append(('setPvpReady', 'boolean,String', 'void'))
+    specs.append(('setPvpStatus', 'String', 'void'))
     methods = []
     for name, params, expected_result in specs:
         actual = re.search(r'public static\s+(?:synchronized\s+)?([\w\[\]]+)\s+' + name + r'\(([^)]*)\)', source)
@@ -62,6 +68,12 @@ def control_shell():
             body = 'reads++;return gymRepeat;'
         elif name == 'raidPremiumCatch':
             body = 'reads++;return raidPremium;'
+        elif name == 'pinapGuaranteedCatches':
+            body = 'reads++;return pinapGuaranteed;'
+        elif name == 'pvpAllowed':
+            body = 'reads++;return pvpReady;'
+        elif name == 'scatterbugPinap':
+            body = 'reads++;return scatterbugPinap;'
         elif name == 'gymAutomationConfig':
             body = 'reads++;return "1;1;0;0;50;10";'
         elif name == 'oneShotAutomationConfig':
@@ -94,6 +106,8 @@ def control_shell():
             body = 'reads++;return "U2|1|Player42";'
         elif name == 'bulkTransferConfig':
             body = 'reads++;return "B1|1";'
+        elif name == 'pvpConfig':
+            body = 'reads++;return "P1|1";'
         elif name == 'routeGiftConfig':
             body = 'reads++;return "M1|1";'
         elif name == 'evolveTransferConfig':
@@ -128,12 +142,12 @@ public final class Control {
  public static void connect(){connects++;}
  public static void renewLease(){renewals++;}
  public static void disconnect(){disconnects++;}
- public static int reads,mutations,diagnostics; public static boolean pulse,throwMutation,gymRepeat,raidPremium;
+ public static int reads,mutations,diagnostics; public static boolean pulse,throwMutation,gymRepeat,raidPremium,pinapGuaranteed,scatterbugPinap,pvpReady;
  public static long timestamp;
  public static int screenXY;
  public static String[] snapshot={"command","18446744073709551615"};
  public static Runnable onMutation; public static String lastDiagnostic="",lastDiagnosticDetail=""; public static String badBerry="";
- public static void reset(){reads=mutations=diagnostics=0;pulse=throwMutation=gymRepeat=raidPremium=false;timestamp=0;onMutation=null;lastDiagnostic="";lastDiagnosticDetail="";badBerry="";snapshot=new String[]{"command","18446744073709551615"};}
+ public static void reset(){reads=mutations=diagnostics=0;pulse=throwMutation=gymRepeat=raidPremium=pinapGuaranteed=scatterbugPinap=pvpReady=false;timestamp=0;onMutation=null;lastDiagnostic="";lastDiagnosticDetail="";badBerry="";snapshot=new String[]{"command","18446744073709551615"};}
 ''' + '\n'.join(methods) + '\n}\n'
 
 

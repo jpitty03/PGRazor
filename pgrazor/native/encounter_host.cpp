@@ -448,7 +448,7 @@ static void notify_transfer_result(const char *summary) {
 
 static void notify_transfer_outcome(const char *outcome){const char *strings[]={outcome};transport_emit_op(22,nullptr,0,strings,1);}
 static void notify_transfer_error(const char *reason){char text[256];snprintf(text,sizeof(text),"Transfer Error: %s",reason);notify_transfer_result(text);notify_transfer_outcome("transfer-error");}
-static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax","protected-raid","protected-research","unverified-form","protected-max-battle"};return code>0&&code<28?reasons[code]:"invalid-input";}
+static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax","protected-raid","protected-research","unverified-form","protected-max-battle","protected-hatched","protected-gbl","protected-meltan"};return code>0&&code<31?reasons[code]:"invalid-input";}
 // Why VGP/VGP+ kept the last catch, as shown in the VGP status line.
 static char g_vgp_kept_text[96] = "Kept: protected";
 static void set_vgp_kept(const char *why){snprintf(g_vgp_kept_text,sizeof(g_vgp_kept_text),"Kept: %s",why);}
@@ -460,7 +460,7 @@ static const char *kept_label(int code){
     case 9:snprintf(iv_label,sizeof(iv_label),"IV %d%%+",pgr_transfer_keep_iv_percent(g_keep_iv));return iv_label;case 10:return "legendary / mythical";case 11:return "shiny";
     case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
     case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
-    case 24:return "raid";case 25:return "research";case 26:return "unverified form";case 27:return "Max Battle";
+    case 24:return "raid";case 25:return "research";case 26:return "unverified form";case 27:return "Max Battle";case 28:return "hatched";case 29:return "GBL reward";case 30:return "Meltan";
     default:return "could not be checked";
   }
 }
@@ -1667,8 +1667,12 @@ static void sync_from_transport(uint64_t tid) {
           if (!dup) ids[cnt++] = id;
         }
       }
-      // An empty priority enables raid berries only. Invalid priority text must leave feeding off.
-      if (prio_len == 0 && next_opts.berries_allowed && bval(41))
+      // An empty priority still arms the special-encounter overrides: premium raids
+      // (slot 41, as before) and the two Pinap feeding toggles (slots 42/43, off by
+      // default). With every override off the sentinel stays unarmed, so hand throws
+      // do no Pinap work. Non-qualifying encounters never hold a throw, so the
+      // sentinel is harmless. Invalid priority text must leave feeding off.
+      if (prio_len == 0 && next_opts.berries_allowed && (bval(41) || bval(42) || bval(43)))
         ids[cnt++] = PGR_BERRY_RAID_ONLY;
       next_opts.berry_priority_count = cnt;
       for (uint32_t k = 0; k < 3; ++k) next_opts.berry_priority_ids[k] = ids[k];

@@ -11,3 +11,8 @@ bool pgr_auto_throw_pending();
 // Supply the exact interaction,
 // Pokeball or EncounterState available to the caller.
 bool pgr_manual_raid_premium(void* interaction, void* ball, void* state, int item);
+// Pinap-berry overrides for hand throws, each behind its own toggle (off by
+// default): a legendary/mythical/Ultra Beast reward Pokemon (never flees), a
+// shiny one of those from a raid (100% catch rate), or every Scatterbug.
+// Independent of the raid premium setting.
+bool pgr_manual_pinap_target(void* interaction, void* ball, void* state, int item);
