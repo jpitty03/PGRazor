@@ -99,6 +99,8 @@ final class SettingsBackup {
                 if(request==EXPORT){finish(exportFile(uri));return;}
                 JSONObject document;
                 try(InputStream in=activity.getContentResolver().openInputStream(uri)){document=BackupReview.read(in);}
+                Modules.adapters().migrate(document.getJSONObject("settings"));
+                SettingsBackupRules.validate(document);
                 BackupReview preview=new BackupReview(snapshot(activity,false),document);
                 activity.runOnUiThread(()->{if(alive())review(preview);});
             }catch(Exception error){if(request==EXPORT&&error instanceof IOException)finish(DocumentExport.failure((IOException)error,uri!=null&&!PgAssets.rooted()));else failed(error);}

@@ -24,7 +24,7 @@ PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 bool initialized=false,busy=false,paused=false;uint64_t owner=0,next_poll=0,next_action=0,last_stats=0,last_publish=0;
 // A timed-out request (often the game's connection stalling) pauses buddy care for this long only.
 constexpr uint64_t kTimeoutResumeMs=60000;uint64_t resume_at=0;
-std::string account,config,status;History history;int ep=-1,feed_burst=0,battle_burst=0;bool excited=false;int64_t prevention=0;
+std::string account,config,status;History history;int ep=-1,battle_burst=0;bool excited=false;int64_t prevention=0;
 uint64_t clock_ms(clockid_t c=CLOCK_BOOTTIME){timespec t{};clock_gettime(c,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 void *exp(const char *name){std::string n="il2cpp_";n+=name;void *p=dlsym(boot.handle,n.c_str());require(p,name);return p;}
@@ -110,11 +110,15 @@ Permission permission(){
  if(tr->get_bool(16,&ready))return p;
  if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.valid=true;p.ready=ready;p.allowed=p.settings.enabled&&ready;return p;
 }
-void publish(const std::string &message,bool force=false){
+void publish(const std::string &message,bool force=false,int feed_retry_seconds=0,int game_feed_seconds=0){
  uint64_t now=clock_ms();if(!force&&message==status&&now-last_publish<5000)return;status=message;last_publish=now;
  auto wall=clock_ms(CLOCK_REALTIME);uint64_t maintenance=history.interaction&&wall>=history.interaction?((wall-history.interaction>=1200000)?0:(1200000-(wall-history.interaction))/1000):0;
- std::string json="{\"message\":\""+message+"\",\"ep\":"+std::to_string(ep)+",\"excited\":"+(excited?"true":"false")+",\"maintenanceSeconds\":"+std::to_string(maintenance)+",\"history\":\""+encode(history)+"\",\"account\":\""+account+"\"}";
- __android_log_print(ANDROID_LOG_INFO,"PGRazorBuddyEP","%s EP=%d excited=%d",message.c_str(),ep,int(excited));
+ std::string json="{\"message\":\""+message+"\",\"ep\":"+std::to_string(ep)+",\"excited\":"+(excited?"true":"false")+",\"maintenanceSeconds\":"+std::to_string(maintenance);
+ if(feed_retry_seconds>0)json+=",\"feedRetrySeconds\":"+std::to_string(feed_retry_seconds);
+ if(game_feed_seconds>0)json+=",\"gameFeedSeconds\":"+std::to_string(game_feed_seconds);
+ json+=",\"feedRemaining\":"+std::to_string(history.feeding.remaining);
+ json+=",\"history\":\""+encode(history)+"\",\"account\":\""+account+"\"}";
+ __android_log_print(ANDROID_LOG_INFO,"PGRazorBuddyEP","%s EP=%d excited=%d feedRetrySeconds=%d gameFeedSeconds=%d berriesLeft=%d",message.c_str(),ep,int(excited),feed_retry_seconds,game_feed_seconds,history.feeding.remaining);
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));PgrRuntimeTransportString values[]={{"buddy-emotion",13},{json.c_str(),uint32_t(json.size())}};
  if(tr&&tr->emit(19,nullptr,0,values,2))paused=true;
 }
@@ -125,7 +129,7 @@ void adopt_buddy(const std::string &id,uint64_t buddy,const std::string &saved_t
  if(pending.phase)pending.canceled=true;
  account=id;history={};history.buddy=buddy;History saved;
  if(saved_text.find(id+"|")==0&&parse_history(saved_text.substr(id.size()+1),saved)&&saved.buddy==buddy)history=saved;
- ep=-1;excited=false;last_stats=0;feed_burst=0;battle_burst=0;paused=false;next_action=next_poll=0;
+ ep=-1;excited=false;last_stats=0;battle_burst=0;paused=false;next_action=next_poll=0;
 }
 uint64_t current_buddy(bool *available=nullptr){Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");if(available)*available=bool(svc);if(!svc||!boxed<bool>(call(svc.get(),"get_HasBuddy"),"System.Boolean"))return 0;Root b(call(svc.get(),"get_BuddyPokemon"));if(available)*available=bool(b);return b?field<uint64_t>(b.get(),"BuddyPokemonId","System.UInt64"):0;}
 Root stats(){Root s=resolve("Niantic.Holoholo.Buddy","IBuddyStatsService");return s?Root(call(s.get(),"get_BuddyStats")):Root{};}
@@ -136,11 +140,8 @@ void observe(Root &s){
  excited=boxed<bool>(call(util.get(),"IsInYatta",1,args),"System.Boolean");
  Root settings(call(util.get(),"CurrentEmotionSettings",1,args));require(bool(settings),"buddy mood settings");prevention=field<int64_t>(settings.get(),"DecayPreventionDurationMs","System.Int64");
 }
-bool hungry(Root &s){void *args[]={s.get()};if(boxed<bool>(invoke(h(H_BD_M_COOLDOWN),nullptr,args),"System.Boolean"))return false;
- float remain=boxed<float>(invoke(h(H_BD_M_REMAINING),nullptr,args),"System.Single"),full=boxed<float>(invoke(h(H_BD_M_FULLNESS),nullptr,args),"System.Single");
- return std::isfinite(remain)&&std::isfinite(full)&&remain<=0&&full<1;
-}
-bool on_map(Root &s){void *args[]={s.get()};float remaining=boxed<float>(invoke(h(H_BD_M_REMAINING),nullptr,args),"System.Single");return std::isfinite(remaining)&&remaining>0;}
+float map_seconds(Root &s){void *args[]={s.get()};return boxed<float>(invoke(h(H_BD_M_REMAINING),nullptr,args),"System.Single");}
+bool on_map(Root &s){float remaining=map_seconds(s);return std::isfinite(remaining)&&remaining>0;}
 int stock(Root &bag,int berry){if(!berry||!bag)return 0;void *args[]={&berry};return boxed<int>(call(bag.get(),"GetItemCount",1,args),"System.Int32");}
 int feeding_berry(const Settings &s,int *selected_count=nullptr){
  Root bag;if(s.berry)bag=resolve("Niantic.Holoholo","IItemBag");
@@ -148,8 +149,8 @@ int feeding_berry(const Settings &s,int *selected_count=nullptr){
  int selected=select_berry(s,counts);if(selected_count){*selected_count=0;for(int i=0;i<5;i++)if(s.berries[i]==selected&&selected)*selected_count=counts[i];}return selected;
 }
 Root gift(Root &s){return Root(field<void*>(s.get(),"BuddyGiftPickedUp","Holoholo.Rpc.BuddyGiftProto"));}
-// Number of open BuddyCategoryBattle hearts today (BuddyHeartUnset == 0), or -1 if unreadable.
-int open_battle_hearts(Root &s){
+// Treat hearts follow the current mood. Battles retain their daily slot count.
+int open_hearts(Root &s,Action action){
  try{
   auto read_ref=[](void *o,const char *name)->Root{
    void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(klass(o),name);
@@ -159,18 +160,42 @@ int open_battle_hearts(Root &s){
   };
   Root today=read_ref(s.get(),"TodayStatsShownHearts");if(!today)return -1;
   Root map=read_ref(today.get(),"BuddyShownHeartsPerCategory");if(!map)return -1;
-  int key=literal(cls("Holoholo.Rpc","BuddyActivityCategory"),"BuddyCategoryBattle");void *args[]={&key};
+  int key=literal(cls("Holoholo.Rpc","BuddyActivityCategory"),action==Feed?"BuddyCategoryFeed":"BuddyCategoryBattle");void *args[]={&key};
   if(!boxed<bool>(call(map.get(),"ContainsKey",1,args),"System.Boolean"))return -1;
   Root list(call(map.get(),"get_Item",1,args));if(!list)return -1;
   Root types=read_ref(list.get(),"BuddyShownHeartTypes");if(!types)return -1;
-  const int n=count(types,16);int open=0;
+  const int n=count(types,16);int empty=0;int32_t slots[16]{};
   for(int i=0;i<n;++i){
    Root v=item(types,i);require(v&&fn<bool(*)(void*)>(boot.meta.class_is_enum)(klass(v.get())),"heart type enum");
    auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(v.get());require(p,"heart type value");
-   int32_t hv=0;memcpy(&hv,p,sizeof(hv));if(hv==0)++open;
+   memcpy(&slots[i],p,sizeof(slots[i]));if(slots[i]==0)++empty;
   }
-  return open;
+  return action==Feed?open_treat_hearts(slots,n,excited):empty;
  }catch(const Failure&){return -1;}
+}
+FeedReading read_feed(Root &s,float remaining){
+ try{
+  if(!s||!std::isfinite(remaining))return {};
+  void *args[]={s.get()};
+  if(boxed<bool>(invoke(h(H_BD_M_COOLDOWN),nullptr,args),"System.Boolean"))return {Appetite::Cooldown};
+  if(remaining<=0)return appetite(false,remaining,boxed<float>(invoke(h(H_BD_M_FULLNESS),nullptr,args),"System.Single"),0);
+  // PreMapFullnessPercentage is not the active six-bar meter.
+  Root gm=resolve("","IGameMasterData");if(!gm)return {};
+  bool was_on_map=true;void *meter_args[]={s.get(),gm.get(),&was_on_map};
+  void *meter=method(cls("Niantic.Holoholo.Buddy","BuddyObservedDataExt"),"DetermineHungerMeterPercent",3);
+  float fill=boxed<float>(invoke(meter,nullptr,meter_args),"System.Single");
+  return appetite(false,remaining,fill,open_hearts(s,Feed));
+ }catch(const Failure&){return {};}
+}
+int game_feed_wait(Root &s){
+ try{
+  if(!h(H_BD_F_FEED_STATS))return 0;
+  void *v=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(s.get(),h(H_BD_F_FEED_STATS),&v);
+  Root feed(v);if(!feed)return 0;
+  auto expiration=field<int64_t>(feed.get(),"FullnessExpirationMs","System.Int64");
+  auto now=boxed<int64_t>(invoke(method(cls("Niantic.Holoholo","TimeUtil"),"ServerNowMs",0),nullptr),"System.Int64");
+  return game_wait_seconds(expiration,now);
+ }catch(const Failure&){return 0;}
 }
 std::vector<uint64_t> training_party(uint64_t buddy_id){
  Root bag=resolve("Niantic.Holoholo","IPokemonBag");if(!bag)return {};
@@ -201,7 +226,12 @@ std::vector<uint64_t> training_party(uint64_t buddy_id){
  }
  return pgr_npc_training::select_party(slots,buddy_id,true);
 }
-bool action_permission(const Permission &p){auto f=permission();return f.allowed&&f.config==p.config&&current_buddy()==history.buddy;}
+bool action_permission(const Permission &p){
+ auto f=permission();if(!f.allowed||f.config!=p.config||current_buddy()!=history.buddy)return false;
+ if(pending.phase!=3)return true;
+ Root player=resolve("Niantic.Holoholo","IPlayerService");
+ return player&&string(call(player.get(),"get_PlayerId"))==pending.account;
+}
 int photo_status(void *response){
  auto f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(klass(response),"Status");require(f,"snapshot status");
  int result=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(response,f,&result);return result;
@@ -297,11 +327,19 @@ void begin(int phase,const Permission &p){
  else{
   int berry=0;std::vector<uint64_t> party;
   Action action=phase==7?Battle:Action(phase-1);
-  if(action==Feed){Root s=stats();berry=feeding_berry(p.settings);require(s&&hungry(s)&&berry,"berry reserve or hunger changed");}
+  if(action==Feed){
+   Root s=stats();int count=0;berry=feeding_berry(p.settings,&count);
+   if(s)observe(s); // Recheck excitement on the same stats used for the final heart check.
+   const auto reading=s?read_feed(s,map_seconds(s)):FeedReading{};
+   const auto feed=check_feed(p.settings,history,reading,clock_ms(CLOCK_REALTIME),count);
+   if(!berry||!feed.budget){clear();last_stats=0;return;}
+   __android_log_print(ANDROID_LOG_INFO,"PGRazorBuddyEP","Feed eligible excited=%d fillPermille=%d openTreatHearts=%d",int(excited),reading.fill,reading.open);
+   reserve_feed(history,reading,feed.budget);
+  }
   if(action==Gift){Root s=stats();require(s&&on_map(s)&&gift(s),"buddy gift changed");}
   if(action==Battle){Root s=stats();require(s&&on_map(s),"buddy not on map");party=training_party(history.buddy);require(party.size()==pgr_npc_training::kPartySize,"battle party unavailable");}
   mark_attempt(history,action,clock_ms(CLOCK_REALTIME));publish(std::string("Requesting ")+labels[action],true);
-  require(action_permission(p),"permission changed before interaction");
+  require(!paused&&action_permission(p),"permission changed before interaction");
   if(action==Snapshot){pending.phase=6;pending.promise=start_photo_session(p);}
   else if(action==Pet)pending.promise=Root(call(rpc.get(),"Pet"));
   else if(action==Gift)pending.promise=Root(call(rpc.get(),"OpenGift"));
@@ -310,12 +348,20 @@ void begin(int phase,const Permission &p){
  }
  require(bool(pending.promise),"buddy request outcome unknown");
 }
+void discard_pending(bool uncertain){
+ // An old reply must never modify a newly adopted buddy's history.
+ if(pending.account==account&&pending.buddy==history.buddy&&pending.phase==3){
+  last_stats=0;
+  if(!uncertain)history.feeding={};
+ }
+ clear();battle_burst=0;
+}
 void poll(const Permission &p){
  if(!p.allowed||p.config!=pending.config||account!=pending.account||history.buddy!=pending.buddy)pending.canceled=true;
- uint64_t now=clock_ms();if(now-pending.since>15000){bool canceled=pending.canceled;paused=!canceled;if(paused)resume_at=now+kTimeoutResumeMs;clear();feed_burst=0;battle_burst=0;publish(canceled?"Canceled request expired":"Request timed out. Retrying in 1 min.",true);return;}
+ uint64_t now=clock_ms();if(now-pending.since>15000){bool canceled=pending.canceled;paused=!canceled;if(paused)resume_at=now+kTimeoutResumeMs;discard_pending(true);publish(canceled?"Canceled request expired":"Request timed out. Retrying in 1 min.",true);return;}
  auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"promise reader");PgrVgpResultsResult out{};int rc=api->poll(pending.promise.get(),1,owner,&out);if(!rc)return;
- if(rc!=PGR_VR_DONE){bool canceled=pending.canceled;clear();feed_burst=0;battle_burst=0;paused=!canceled;publish(canceled?"Request canceled":"Request rejected. Toggle off and on.",true);return;}
- Root response;response.h=out.value_handle;if(pending.canceled){clear();feed_burst=0;battle_burst=0;next_action=now+5000;return;}
+ if(rc!=PGR_VR_DONE){bool canceled=pending.canceled;discard_pending(false);paused=!canceled;publish(canceled?"Request canceled":"Request rejected. Toggle off and on.",true);return;}
+ Root response;response.h=out.value_handle;if(pending.canceled){discard_pending(true);next_action=now+5000;return;}
  if(pending.phase==6){
   require(response&&klass(response.get())==cls("Holoholo.Rpc","CheckPhotobombOutProto"),"snapshot session response identity");
   if(!photo_success(response.get())){int result=photo_status(response.get());clear();paused=true;publish("Paused: snapshot session declined ("+std::to_string(result)+"); toggle off to resume",true);return;}
@@ -329,14 +375,14 @@ void poll(const Permission &p){
  if(phase==1){result=photo_status(response.get());ok=photo_success(response.get());}
  else {ok=success(response.get(),phase==4);result=result_value(response.get());}
  clear();next_action=now+2500;
- if(!ok){feed_burst=0;battle_burst=0;paused=phase!=4&&phase!=7;publish(phase==4?"Gift declined ("+std::to_string(result)+"); continuing buddy care":phase==7?"Battle declined ("+std::to_string(result)+"); continuing buddy care":"Paused: buddy action declined ("+std::to_string(result)+"); toggle off to resume",true);return;}
+ if(!ok){if(phase==3)history.feeding={};battle_burst=0;paused=phase!=4&&phase!=7;publish(phase==4?"Gift declined ("+std::to_string(result)+"); continuing buddy care":phase==7?"Battle declined ("+std::to_string(result)+"); continuing buddy care":"Paused: buddy action declined ("+std::to_string(result)+"); toggle off to resume",true);return;}
  if(phase!=1&&phase!=7){Root observed(field<void*>(response.get(),"ObservedData","Holoholo.Rpc.BuddyObservedData"));observe(observed);last_stats=now;}
  if(phase==7){
   if(battle_burst>0)--battle_burst;
   const std::string loot=loot_summary(response.get());
   last_stats=0;
   publish(loot.empty()?"Battle request accepted":"Battle request accepted ("+loot+")",true);
- }else if(phase<5){mark_success(history,clock_ms(CLOCK_REALTIME));if(phase==3&&feed_burst>0)--feed_burst;publish(phase==1?"Snapshot accepted":std::string(labels[phase-1])+" accepted",true);if(phase==1)last_stats=0;}
+ }else if(phase<5){mark_success(history,clock_ms(CLOCK_REALTIME));publish(phase==1?"Snapshot accepted":std::string(labels[phase-1])+" accepted",true);if(phase==1||phase==3)last_stats=0;}
  else publish("Buddy stats refreshed",true);
 }
 void validate(){
@@ -357,7 +403,7 @@ void pgr_buddy_emotion_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata
  try{
   auto p=permission();
   if(p.valid&&!p.settings.enabled){
-   paused=false;resume_at=0;feed_burst=0;battle_burst=0;
+   paused=false;resume_at=0;history.feeding={};battle_burst=0;
   }
   if(paused&&resume_at&&clock_ms()>=resume_at){paused=false;resume_at=0;publish("Resuming buddy care",true);}
   // Permission loss must drain/cancel in-flight work immediately, even while
@@ -381,22 +427,29 @@ void pgr_buddy_emotion_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata
   if(now<next_action)return;
   if(!last_stats||now-last_stats>=60000){begin(5,p);return;}
   Root s=stats();if(!s){publish("Waiting for buddy data");return;}observe(s);
-  bool is_hungry=hungry(s);int count=0,selected=feeding_berry(p.settings,&count);
+  int count=0,selected=feeding_berry(p.settings,&count);
   const uint64_t wall=clock_ms(CLOCK_REALTIME);
-  const bool buddy_on_map=on_map(s);
+  const float remaining=map_seconds(s);
+  const bool buddy_on_map=std::isfinite(remaining)&&remaining>0;
+  const auto reading=selected||history.feeding.remaining?read_feed(s,remaining):FeedReading{};
+  const auto feed=check_feed(p.settings,history,reading,wall,count);
   bool can_battle=false;
-  if(p.settings.battle&&buddy_on_map&&(battle_burst>0||detail::due(wall,history.action[Battle],30*60*1000)))
+  if(p.settings.battle&&buddy_on_map&&(battle_burst>0||detail::due(wall,history.action[Battle],kActionCooldownMs)))
    can_battle=training_party(history.buddy).size()==pgr_npc_training::kPartySize;
-  Action action=choose(p.settings,history,wall,is_hungry,count,buddy_on_map&&bool(gift(s)),can_battle);
-  if(resume_feed_burst(p.settings,feed_burst,is_hungry,count))action=Feed;
+  Action action=choose(p.settings,history,wall,feed.budget>0,count,buddy_on_map&&bool(gift(s)),can_battle);
+  if(feed.budget>0&&feed.budget<kFeedLimit)action=Feed;
   else if(battle_burst>0){
-   const int open=open_battle_hearts(s);
+   const int open=open_hearts(s,Battle);
    if(resume_battle_burst(p.settings,battle_burst,can_battle,open!=0))action=Battle;
   }
-  if(action==None){publish(!p.settings.berry?"No feeding berries selected":!selected?"Berries at or below reserve ("+std::to_string(p.settings.reserve)+" each)":is_hungry?"Hungry. Feeding on cooldown.":excited?"Excited":"Waiting for next interaction");return;}
-  if(action==Feed&&!feed_burst)feed_burst=3;
-  if(action==Battle&&!battle_burst)battle_burst=battle_burst_count(open_battle_hearts(s),history.action[Battle]==0);
+  if(action==None){
+   std::string message=feed.reason?feed.reason:"Waiting for next interaction";
+   if(p.settings.berry&&!selected)message+=" ("+std::to_string(p.settings.reserve)+" each)";
+   int game_wait=selected&&reading.state==Appetite::Cooldown?game_feed_wait(s):0;
+   publish(message,false,feed.retry_seconds,game_wait);return;
+  }
+  if(action==Battle&&!battle_burst)battle_burst=battle_burst_count(open_hearts(s,Battle),history.action[Battle]==0);
   begin(action==Battle?7:int(action)+1,p);
- }catch(const Failure &e){paused=true;clear();feed_burst=0;battle_burst=0;publish(std::string("Paused: ")+e.where,true);}catch(...){paused=true;clear();feed_burst=0;battle_burst=0;publish("Paused: buddy engine failure",true);}
+ }catch(const Failure &e){paused=true;discard_pending(true);publish(std::string("Paused: ")+e.where,true);}catch(...){paused=true;discard_pending(true);publish("Paused: buddy engine failure",true);}
 }
 void pgr_buddy_emotion_stop(uint64_t tid){if(initialized&&tid==owner&&tid==uint64_t(gettid())){if(pending.phase)pending.canceled=true;paused=true;}}

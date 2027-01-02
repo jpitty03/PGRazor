@@ -47,7 +47,7 @@ Paths below are relative to `pgrazor/`.
 
 `diagnostics/` and the remaining script composer serve explicitly selected research builds. Retired production JavaScript factories and transitional adapters do not define production ownership.
 
-Account namespaces are captured once at process startup. The first profile uses existing files in place; later profiles use `pgrazor-accounts-v1/profiles/<UUID>` and suffixed SharedPreferences. Location, cooldown, settings, saved places, overlay positions, map/feed preferences and GPX routes are scoped. LivePokeMap's encrypted service login stays global. iPlateau uses the app’s shared WebView session. Only the Shiny Sniper source preference is included in settings backups. Clearing browser cookies, including during a PTC sign-in, can require signing in to iPlateau again. Only a SHA-256 of the game's own PlayerService identity binds a profile; the display label can contain the trainer name. No game passwords or provider tokens are copied into the profile store.
+Account namespaces are captured once at process startup. The first profile uses existing files in place; later profiles use `pgrazor-accounts-v1/profiles/<UUID>` and suffixed SharedPreferences. Location, cooldown, settings, saved places, overlay positions, map/feed preferences and GPX routes are scoped. Encrypted service logins stay global. Only a SHA-256 of the game's own PlayerService identity binds a profile; the display label can contain the trainer name. No game passwords or provider tokens are copied into the profile store.
 
 Switching pauses automation and movement, flushes outgoing writes, records a pending target, then calls the game's logout wrapper. A successful logout Future plus disconnected state, or confirmed cleared live provider and cached login selection after the wrapper returns, permits target selection. An unexported activity in `:pgrazor_restart` verifies and terminates the outgoing main process before reopening the launcher. This prevents stale callbacks from writing into another account's namespace. The incoming process supplies its staged stationary location for login; gameplay automation stays gated until PlayerService identity matches. A mismatched login selects the actual identity's profile and restarts again. Interrupted requests are cancelled at startup; failed persistence keeps automation paused and preserves existing files. Account index mutations after startup run on a serial executor. Device tests must verify login and switching in both directions, not just identity readiness.
 
@@ -105,8 +105,9 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Dialog lifecycle, species picker drafts and search selection | `test/test_dialog_inputs_java.py` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
-| Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
+| Feed parsing/filtering, settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
+| Species picker Invert shown: visible scope, cap and empty-means-all | `test/test_species_inversion_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
 | Shiny Sniper species filter and family exclusion | `build.py --test-only` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
@@ -129,3 +130,15 @@ UiViewportPolicy.java owns the device-free bounds policy. tools/check.py discove
 pgrazor/test/test_ui_viewport_policy_java.py, which compiles the production policy and
 UiViewportPolicyTest.java and runs its 3,360-case geometry matrix. This does not replace
 on-device rendering and accessibility validation.
+
+## Optional modules
+
+The default build uses empty bindings and works without the separate integration sources. Set the build environment variable `PGRAZOR_MODULES` to a trusted local checkout to compile optional feed and PvP adapters with the host. Its Java sources participate in the build fingerprint. Keep that variable set through packaging. No downloaded executable code runs in the app. Anyone with the resulting APK can inspect its compiled code.
+
+The official Android release workflow uses the main-only `release-modules` environment. Its `PGRAZOR_MODULES_SSH_KEY` secret holds a read-only deploy key for the private module checkout. Pin the reviewed commit in `release.yml` and run the workflow with `modules_only` enabled to test the checkout and controls without publishing or using the release signing key. Ordinary source CI uses the public bindings.
+
+After Discord sign-in, **Settings → Modules** lists the available modules under Feeds and Automation. **Feeds → Load feed modules** enables the feed bundle directly. Its provider shortcuts appear only while it is active. The Live catalog lists module IDs, versions, API revisions and minimum app versions. Only the selected module IDs and verified PvP rules are saved alongside the current Discord sign-in. The app checks access before restoring selections on startup. While open, it renews the one-hour grant five minutes before expiry. A failed check backs off without extending the grant. Expiry disables active features until access is confirmed. Removal, withdrawal and sign-out clear the corresponding selections. Opening **Automation → Modules** browses the same catalog without enabling feeds.
+
+Choosing **Download** next to **Auto PvP** fetches a JSON rules pack on demand. The app checks its SHA-256 against the authenticated catalog, verifies the module ID, API and version, then validates the league limits and type matrix. The checksum detects mismatched content and relies on the same trusted Live server as the catalog. Only a successful download adds **Auto PvP (Preview)** to Automation, Settings and search. The private adapter checks the manually entered team on device. It has no battle controls. On restart the app reuses cached rules only after checking the new catalog digest. A changed digest triggers a new download. The draft stays in memory and disappears on removal, sign-out, expiry, process exit or a change of rules.
+
+`FeedModule` supplies local search results to Nearby and Shiny Sniper. `LiveShare` receives encounter records from the game. Viewing or selecting provider results does not publish them. Encounter sharing requires consent and Discord sign-in. Position, activity, catch and raid telemetry require separate consent for full map sharing. Backup files cannot opt users into reporting.

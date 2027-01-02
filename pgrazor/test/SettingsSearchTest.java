@@ -9,8 +9,10 @@ public final class SettingsSearchTest {
         cleanNames();
         ranking();
         catchingLabels();
+        transferCutoffs();
         matching();
         synonyms();
+        discord();
         emptyQueries();
         System.out.println("SettingsSearch: normalization, cleaning, ranking, synonyms, multi-token, category and empty states pass");
     }
@@ -55,6 +57,18 @@ public final class SettingsSearchTest {
         eq("Autoball", descriptionHits.get(0).name);
     }
 
+    private static void transferCutoffs() {
+        SettingsSearch search = new SettingsSearch();
+        search.add("Keep IV at or above", "Transfer on catch", "Pokémon & Transfer", 2);
+        search.add("Keep level at or above", "Transfer on catch", "Pokémon & Transfer", 2);
+        search.add("Keep shiny Pokémon", "Always keep", "Pokémon & Transfer", 2);
+        search.add("Shiny minimum IV", "Always keep", "Pokémon & Transfer", 2);
+        eq("Keep level at or above", single(search.find("level slider")));
+        eq("Keep IV at or above", single(search.find("iv slider")));
+        eq("Keep shiny Pokémon", search.find("keep shiny pokemon").get(0).name);
+        eq("Shiny minimum IV", single(search.find("shiny minimum IV")));
+    }
+
     private static void catchingLabels() {
         SettingsSearch search = new SettingsSearch();
         search.add("Autoball threshold", "Catch chance & ball choice", "Catch & Collect", 1);
@@ -94,6 +108,11 @@ public final class SettingsSearchTest {
         List<SettingsSearch.Entry> joystick = catalogue.find("movement joystick");
         eq("1", Integer.toString(joystick.size()));
         eq("Show joystick", joystick.get(0).name);
+        catalogue.add("Walking speed", "Location & movement", "Location & Map", 0);
+        catalogue.add("World map", "Location & movement", "Location & Map", 0);
+        eq("Walking speed", single(catalogue.find("custom speed")));
+        eq("Walking speed", single(catalogue.find("kmh slider")));
+        eq("World map", single(catalogue.find("coordinates")));
 
         catalogue.add("Skip cutscenes", "Interface", "Display & Performance", 4);
         eq("Skip cutscenes", single(catalogue.find("stamp rally")));
@@ -119,6 +138,25 @@ public final class SettingsSearchTest {
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
         eq("Autopilot status", single(search.find("hide banner")));
+    }
+
+    private static void discord() {
+        SettingsSearch search = new SettingsSearch();
+        search.add("Manage modules", "", "Modules", 10);
+        search.add("Discord account", "Discord", "Accounts & Backup", 9);
+        eq("Discord account", search.find("discord").get(0).name);
+        for (String query : new String[]{"discord login", "sign in with discord", "log out", "join server"})
+            eq("Discord account", single(search.find(query)));
+
+        eq("Sign in with Discord", DiscordState.from(false, false, "").shortcut);
+        eq("Signing in…", DiscordState.from(false, true, "old error").action);
+        eq("Retry Discord sign-in", DiscordState.from(false, false, "timeout").action);
+        eq("Sign out of Discord", DiscordState.from(true, true, "").action);
+        for (DiscordState state : DiscordState.values()) {
+            if (!state.showShortcut(false, false) || state.showShortcut(true, false)
+                    || state.showShortcut(false, true) != (state == DiscordState.SIGNED_IN))
+                throw new AssertionError(state);
+        }
     }
 
     private static void emptyQueries() {

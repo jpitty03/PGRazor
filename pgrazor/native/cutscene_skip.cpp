@@ -84,18 +84,31 @@ void *dismiss_class=nullptr,*dismiss_ctor=nullptr;
 // TryShowFragmentUI runs again for anything still queued.
 void *radar_update=nullptr,*radar_try_show=nullptr,*radar_showing=nullptr;
 uintptr_t pending_radar=0;         // the service, until its showing flag is cleared
-// The results and rewards screen after a won Team GO Rocket battle (IncidentCombatResolveGuiController).
-// Its own Close() is what ends it: after a win it starts the shadow Pokemon encounter
-// (IIncidentService.StartIncidentEncounter), then dismisses the screen. With the setting on, Close()
-// runs as soon as the screen is opening, so the reward pop-ups are never stepped through. Rewards
-// are already granted by the server. A loss or draw keeps the screen (Rematch / Done).
+// GuiController owns the input lock until its transition promises complete. Finish each
+// animation at most once, on a tick after the game has attached its callbacks.
+void *gui_stop_transitions=nullptr;
+struct GuiTransitions{
+ bool opening=false;
+ uint64_t closing_since=0;
+ bool closing_stalled(uint64_t now)const{return closing_since&&now>=closing_since+2000;}
+ void finish(void *gui,int state,const char *kind,uint64_t elapsed);
+};
+// The game can destroy a controller before its animator. Keep a separate reference
+// and only undo our speed change if the game has not changed it again.
+struct FastAnimator{
+ uintptr_t handle=0;
+ float previous=0,applied=0;
+ void start(void *animator,float speed);
+ bool restore();
+ void release();
+};
+// On a Rocket win, Close starts the shadow encounter. Running it during Opening
+// left throws blocked on Pixel. Wait for Open and the settle interval, then close once.
+// A loss or draw keeps the screen (Rematch / Done).
 void *rewards_close=nullptr,*rewards_status=nullptr,*gui_state=nullptr,*rewards_incident=nullptr;
-// Leader and Giovanni (radar) battles must not be closed early: that left the shadow encounter unable
-// to throw (Pixel, 0.435.1). Their screen runs its own steps instead, hidden (root CanvasGroup alpha
-// 0) and fast-forwarded with its own tap handlers (CancelAreaTapped, StartEncounterButtonClicked)
-// until it closes itself; after 15 s it is shown again for normal taps.
 void *rewards_tap=nullptr,*rewards_encounter=nullptr,*root_canvas=nullptr,*canvas_alpha=nullptr;
 uintptr_t fast_rewards=0;uint64_t fast_since=0,fast_next=0;int fast_taps=0;
+GuiTransitions rocket_transitions;
 constexpr uint64_t kFastSettleMs=300,kFastGiveUpMs=15000;
 uintptr_t pending_rewards=0;uint64_t pending_rewards_since=0;
 constexpr uint64_t kRewardsOpenWaitMs=3000;
@@ -114,14 +127,15 @@ void *button_interactable=nullptr,*button_press=nullptr;
 uintptr_t pending_raid=0;uint64_t raid_since=0,raid_next=0;int32_t raid_last_state=-1;
 struct RaidCanvas{uintptr_t handle=0;bool raycasts=true,raycasts_changed=false;};
 RaidCanvas raid_canvases[2]{};
-uintptr_t raid_animator=0;float raid_speed=1.f,raid_fast_speed=20.f;
+FastAnimator raid_animator;
+GuiTransitions raid_transitions;
 bool raid_recovering=false,raid_finished=false,raid_confirmed=false;int raid_taps=0;
 int raid_wait_state=-1;
 constexpr uint64_t kRaidStepMs=250,kRaidWatchMs=30000,kRaidRecoveryMs=60000;
 // Pop-ups closed with their own GuiController.Dismiss(), as tapping through them does: the "You're going
 // too fast" warning (Niantic.Holoholo.Map.SpeedModal), the medal pop-ups (BadgeAwardGuiController for a new medal, BadgeIncrementGuiController for a medal
 // tier), the "Gym Badge Earned" share/save modal (Niantic.Holoholo.GymBadges.GymBadgeAwardGuiController), the weekly Adventure Sync summary (BgMode.UI.WeeklyFitnessDialog) and the weather warning (Niantic.Holoholo.UI.WeatherWarningModalDialog). With the setting on each is hidden as it opens (GuiController.Open) and dismissed once open
-// (state 2); one not open within 15 s is shown again for taps.
+// (state 2). A stuck pop-up is shown again for taps.
 // The gym badge modal only offers Share / Save over the already-awarded badge (the badge is granted
 // server-side), so dismissing it loses nothing. Its HandleOpen/HandleOpenComplete/HandleDismiss are
 // 4-byte ret stubs, so this bypasses only the inherited GuiController flow and hooks none of them.
@@ -140,6 +154,7 @@ struct DismissKind{
  const char *ns,*name,*event;bool step;void *klass;PopupScope scope=PopupScope::Cutscenes;
  // Weekly reward screens require their own button callbacks during a gym or raid session.
  const char *button=nullptr;void *action=nullptr;
+ bool medal()const{return !std::strcmp(event,"medal")||!std::strcmp(event,"medal-tier")||!std::strcmp(event,"gym-badge");}
 };
 void *weekly_buttons=nullptr,*weekly_alpha=nullptr,*weekly_interactable=nullptr;
 DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning",false,nullptr},
@@ -173,14 +188,21 @@ void *levelup_top=nullptr,*levelup_summary=nullptr,*levelup_rewards=nullptr,*lev
 void *levelup_summary_canvas=nullptr,*levelup_rewards_canvas=nullptr;
 void *levelup_summary_visibility=nullptr,*levelup_rewards_visibility=nullptr;
 void *levelup_active=nullptr,*levelup_visible=nullptr,*levelup_alpha=nullptr,*levelup_interactable=nullptr;
+void *levelup_coin=nullptr,*levelup_coin_animator=nullptr;
 // kLevelUpRetryMs: a rewards click that changed nothing visible is repeated, as a second tap would be.
 // kLevelUpStallMs: with the screen on top and no step for this long it is shown again for taps.
 constexpr uint64_t kLevelUpStepMs=250,kLevelUpWatchMs=30000,kLevelUpRetryMs=1500,kLevelUpStallMs=10000;
 struct PendingPopup{uintptr_t handle;int kind;uint64_t since,next;int steps;bool summary_claimed=false,rewards_wait=false,opened=false;uint64_t clicked=0,progress=0;
- uint64_t research_at=0,research_wait_ms=0;
- // closing: nothing more is done to it; it is only watched until it has really closed, so the log
- // shows how long a dismissed or failed screen stayed open (and could still hold map input).
- bool closing=false;uint64_t closing_since=0;};
+ uint64_t research_at=0,research_wait_ms=0,research_check=0;
+ int research_steps=0;bool research_wait_logged=false;
+ // A request to close can leave the window open. Never press it a second time.
+ bool closing=false;uint64_t closing_since=0;
+ bool hidden=false,return_to_player=false;uint64_t reveal_since=0;
+ GuiTransitions transitions{};
+ FastAnimator coin{};
+ bool coin_checked=false,finished=false;uint64_t restore_since=0;};
+// Recorded medal openings took up to 3.05 s. Recorded closings took under 0.5 s.
+constexpr uint64_t kMedalOpenLimitMs=4000,kMedalCloseLimitMs=1000;
 constexpr uint64_t kClosingWatchMs=30000;
 const char *levelup_step="";  // the level-up call in progress, named in a failure
 constexpr int kPendingPopups=8;  // medals often open several at once
@@ -225,6 +247,7 @@ void *friend_class=nullptr,*friend_end=nullptr,*friend_egg=nullptr,*egg_visible=
 void *friend_note=nullptr,*friend_note_proto=nullptr,*friend_milestone=nullptr,*friend_bag=nullptr;int32_t friend_ultra=-1;
 void *buff_class=nullptr,*buff_use=nullptr;  // the Lucky Egg's Use screen and its Use button
 uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false,pending_friend_hidden=false;
+GuiTransitions friend_transitions;
 uintptr_t pending_buff=0;bool pending_buff_pressed=false;int32_t friend_eggs_before=-1;
 constexpr uint64_t kFriendSettleMs=1200,kFriendWatchMs=20000,kFriendEggWaitMs=5000;
 constexpr int32_t kLuckyEgg=301;
@@ -542,9 +565,59 @@ bool leader_battle(void *gui){
  auto yes=[&](void *mm){void *b=invoke(mm,service,args);return b&&*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(b));};
  return yes(boss)||yes(radar);
 }
-void set_alpha(void *gui,float alpha){
- void *group=invoke(root_canvas,gui);if(!group)return;
- void *args[]={&alpha};invoke(canvas_alpha,group,args);
+void *retained_target(uintptr_t h){return h?fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(h):nullptr;}
+bool unity_object_alive(void *o){
+ if(!o)return false;
+ void *args[]={o};void *boxed=invoke(unity_alive,nullptr,args);require(boxed,"Unity object liveness");
+ return *static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
+}
+float animation_speed(void *animator){
+ void *boxed=invoke(animator_speed_get,animator);require(boxed,"Animator speed");
+ const float v=*static_cast<float*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
+ require(std::isfinite(v)&&v>=0.f,"Animator speed value");return v;
+}
+void release_handle(uintptr_t &h){if(h)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(h);h=0;}
+void FastAnimator::start(void *animator,float speed){
+ require(unity_object_alive(animator),"Animator unavailable");
+ previous=animation_speed(animator);
+ if(previous==0.f||previous>=speed)return;
+ applied=speed;
+ handle=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(animator,0);
+ require(handle,"Animator root");
+ void *args[]={&applied};invoke(animator_speed_set,animator,args);
+}
+bool FastAnimator::restore(){
+ if(!handle)return true;
+ try{
+  void *animator=retained_target(handle);
+  if(unity_object_alive(animator)&&animation_speed(animator)==applied){
+   void *args[]={&previous};invoke(animator_speed_set,animator,args);
+  }
+  return true;
+ }catch(...){return false;}
+}
+void FastAnimator::release(){release_handle(handle);}
+void GuiTransitions::finish(void *gui,int state,const char *kind,uint64_t elapsed){
+ // 0.441.2 GuiController.StopAllTransitions calls GuiTransition.Stop, which
+ // completes each running transition's promise. Let the game change currentState
+ // and release input. The caller must observe the result on a later tick.
+ if(state==1&&!opening)opening=true;
+ else if(state==3&&!closing_since)closing_since=clock_ms();
+ else return;
+ if(!gui_stop_transitions)return;
+ try{
+  invoke(gui_stop_transitions,gui);
+  event(std::string("{\"phase\":\"finish-transition\",\"kind\":\"")+kind+"\",\"state\":"+std::to_string(state)+",\"ms\":"+std::to_string(elapsed)+"}");
+ }catch(...){status("warning",std::string(kind)+" transition unavailable, waiting for normal completion");}
+}
+bool set_alpha(void *gui,float alpha){
+ void *group=invoke(root_canvas,gui);if(!group)return false;
+ void *args[]={&alpha};invoke(canvas_alpha,group,args);return true;
+}
+// Completion can run synchronously and disable the canvas before the next tick.
+// Never bring a dismissed screen back when stopping or turning the setting off.
+bool reveal_open_gui(void *gui){
+ return !gui||int_field(gui,gui_state)==0||set_alpha(gui,1.f);
 }
 bool close_rewards(void *gui){
  const int32_t state=int_field(gui,gui_state);
@@ -557,7 +630,8 @@ bool close_rewards(void *gui){
    const bool leader=leader_battle(gui);
    if(!fast_rewards&&rewards_tap){
     fast_rewards=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(gui,0);
-    fast_since=clock_ms();fast_next=0;fast_taps=0;set_alpha(gui,0.f);
+    if(!fast_rewards)return true;  // no handle to restore the screen
+    fast_since=clock_ms();fast_next=0;fast_taps=0;rocket_transitions={};set_alpha(gui,0.f);
     event(std::string("{\"phase\":\"fast-forward\",\"kind\":\"rocket-rewards\",\"leader\":")+(leader?"true":"false")+"}");
    }
    return true;
@@ -565,29 +639,38 @@ bool close_rewards(void *gui){
  }
  return true;
 }
-// One fast-forward step for a leader's hidden results screen; ends when the screen leaves Opening/Open.
+// Keep the screen until its own dismissal has completed.
 void advance_fast(){
  void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(fast_rewards);
  const uint64_t now=clock_ms();bool done=!gui;
  try{
   if(gui){
    const int32_t state=int_field(gui,gui_state);
-   if(state!=1&&state!=2){done=true;event("{\"phase\":\"skipped\",\"kind\":\"rocket-rewards\",\"taps\":"+std::to_string(fast_taps)+",\"ms\":"+std::to_string(now-fast_since)+"}");}
-   else if(now-fast_since>kFastGiveUpMs){done=true;set_alpha(gui,1.f);status("warning","Rocket results screen left for taps");}
+   if(state==0){done=true;event("{\"phase\":\"skipped\",\"kind\":\"rocket-rewards\",\"taps\":"+std::to_string(fast_taps)+",\"ms\":"+std::to_string(now-fast_since)+"}");}
+   else if(now-fast_since>kFastGiveUpMs||rocket_transitions.closing_stalled(now)){done=true;set_alpha(gui,1.f);status("warning","Rocket results screen left for taps");}
+   else if(state==3)rocket_transitions.finish(gui,state,"rocket-rewards",now-fast_since);
    else{
     set_alpha(gui,0.f);  // every tick: transitions may restore the alpha
+    if(state==1)rocket_transitions.finish(gui,state,"rocket-rewards",now-fast_since);
     // Its buttons only set Animator triggers, which do not advance it here. Once it has finished
     // opening (state 2, Open) and settled briefly, its own Close() runs: after a win that starts
     // the shadow encounter. Closing while still Opening (state 1) is what blocked throws.
     if(state==2){
      if(!fast_next)fast_next=now+kFastSettleMs;
-     else if(now>=fast_next){++fast_taps;invoke(rewards_close,gui);}
+     else if(!fast_taps&&now>=fast_next){++fast_taps;invoke(rewards_close,gui);}
     }
    }
   }
  }catch(...){done=true;if(gui){try{set_alpha(gui,1.f);}catch(...){}}status("warning","Rocket results screen left for taps");}
  if(!done)return;
  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(fast_rewards);fast_rewards=0;
+}
+void release_rocket_rewards(){
+ release_handle(pending_rewards);
+ if(!fast_rewards)return;
+ try{require(reveal_open_gui(retained_target(fast_rewards)),"Missing canvas");}
+ catch(...){status("warning","Could not show Rocket rewards");}
+ release_handle(fast_rewards);
 }
 using RewardsInit=void(*)(void*,void*,void*,const void*);
 void hook_rewards(void *self,void *info,void *func,const void *m){
@@ -641,7 +724,8 @@ void hook_gui_open(void *self,const void *m){
  reinterpret_cast<GuiOpen>(gui_open_original.load(std::memory_order_acquire))(self,m);
  if((active()||friend_egg_active())&&self&&gui_state&&friend_class&&friend_end&&!pending_friend){
   try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;pending_friend_hidden=false;
-   if(active()&&root_canvas&&canvas_alpha){set_alpha(self,0.f);pending_friend_hidden=true;}}}catch(...){}
+   friend_transitions={};
+   if(pending_friend&&active()&&root_canvas&&canvas_alpha)pending_friend_hidden=set_alpha(self,0.f);}}catch(...){}
  }
  // The Lucky Egg's Use screen, opened by the egg tap on a friend level-up (only then: the bag's own
  // Use screens are the player's).
@@ -678,8 +762,14 @@ void hook_gui_open(void *self,const void *m){
     const auto &kind=dismiss_kinds[i];
     if(kind.scope!=PopupScope::Cutscenes&&kind.scope!=PopupScope::CutscenesOrAutomation)continue;
     if(!kind.klass||k!=kind.klass)continue;
+    for(int j=0;j<pending_popup_count;++j)
+     if(pending_popups[j].kind==i&&retained_target(pending_popups[j].handle)==self)return;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
-    if(h){pending_popups[pending_popup_count++]={h,i,clock_ms(),0,0};if(root_canvas&&canvas_alpha)set_alpha(self,0.f);}
+    if(h){
+     auto &popup=pending_popups[pending_popup_count++];
+     popup={h,i,clock_ms(),0,0};
+     if(root_canvas&&canvas_alpha)popup.hidden=set_alpha(self,0.f);
+    }
     break;
    }
   }catch(...){}
@@ -743,36 +833,78 @@ bool levelup_screen_ready(void *screen,void *canvas_field,void *visibility_field
  const float alpha=*static_cast<float*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(v));
  return std::isfinite(alpha)&&alpha>=0.99f;
 }
+// The coin flip uses its own Animator and animation events. Keep the animation
+// playing through the outro so the map visibility and summary callbacks still run.
+void speed_levelup_coin(PendingPopup &p,void *gui){
+ if(p.coin_checked||!levelup_coin||!levelup_coin_animator)return;
+ p.coin_checked=true;
+ try{
+  void *flip=object_field(gui,levelup_coin);
+  void *animator=flip?object_field(flip,levelup_coin_animator):nullptr;
+  if(animator)p.coin.start(animator,8.f);
+  if(p.coin.handle)event("{\"phase\":\"fast-forward\",\"kind\":\"level-up-coin\"}");
+ }catch(...){status("warning","Level-up coin speed unavailable");}
+}
 // One step for the hidden level-up screen; true once it has closed itself or is left for taps.
 bool advance_levelup(PendingPopup &p,void *gui,uint64_t now=clock_ms()){
  levelup_step="state";
  const int32_t state=int_field(gui,gui_state);
- if(state==2)p.opened=true;
+ // The screen may close between ticks before we ever observe fully Open.
+ if(state==1||state==2||state==3)p.opened=true;
  // Charge the interval to the screen observed on the previous tick, including
  // the last interval before the level-up becomes interactive again.
  if(p.research_at){p.research_wait_ms+=now-p.research_at;p.progress=now;}
  if(state==0&&p.opened){
   event("{\"phase\":\"skipped\",\"kind\":\"level-up\",\"ms\":"+std::to_string(now-p.since)+
-        ",\"researchWaitMs\":"+std::to_string(p.research_wait_ms)+",\"steps\":"+std::to_string(p.steps)+"}");
+        ",\"researchWaitMs\":"+std::to_string(p.research_wait_ms)+",\"researchSteps\":"+std::to_string(p.research_steps)+",\"steps\":"+std::to_string(p.steps)+"}");
   return true;
  }
- if(now-p.since-p.research_wait_ms>kLevelUpWatchMs){set_alpha(gui,1.f);status("warning","level-up left for taps (state "+std::to_string(state)+")");return true;}
+ if(now-p.since-p.research_wait_ms>kLevelUpWatchMs||p.transitions.closing_stalled(now)){set_alpha(gui,1.f);status("warning","level-up left for taps (state "+std::to_string(state)+")");return true;}
+ if(state==3){
+  if(p.hidden)p.transitions.finish(gui,state,"level-up",now-p.since);
+  p.research_at=0;
+  return false;
+ }
  if(!p.progress)p.progress=p.since;
  levelup_step="is-top";
  void *boxed=invoke(levelup_top,gui);
  void *value=boxed?fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed):nullptr;
  require(value,"Level-up top GUI");
  const bool top=*static_cast<bool*>(value);
- // All other overlays still consume the overall timeout. Never tap through a toast.
+ // Only research notifications can pause the watchdog. Other overlays still count.
  const bool covered=!top&&(state==1||state==2)&&pgr_menu_research_toast_on_top(gui);
- p.research_at=covered?now:0;
- if(!top)p.progress=now;
+ // Only the ready level-up child's own callbacks are eligible under quest
+ // updates. Unknown or mixed stacks wait. Never reuse a positive check for
+ // another action, since the first callback may have opened a new dialog.
+ bool available=top;
+ if(covered&&now>=p.research_check){
+  PgrResearchCheck check;
+  if(state!=2)check.reason="opening";
+  else if(!p.hidden)check.reason="visible";
+  else{
+   available=pgr_menu_only_research_above(gui,&check);
+   if(!available)p.research_check=now+100;
+  }
+  // One observation per stalled screen, with no account data or notification content.
+  if(!available&&!p.research_wait_logged&&p.research_wait_ms>=1000){
+   p.research_wait_logged=true;
+   event(std::string("{\"phase\":\"level-up-wait\",\"reason\":\"")+check.reason+
+         "\",\"screenLayer\":"+std::to_string(check.screen)+",\"notificationLayer\":"+std::to_string(check.notification)+
+         ",\"blockingLayer\":"+std::to_string(check.blocker)+",\"researchWaitMs\":"+std::to_string(p.research_wait_ms)+"}");
+  }
+ }
+ p.research_at=covered&&!available?now:0;
+ if(!available)p.progress=now;
  else if(now-p.progress>kLevelUpStallMs){set_alpha(gui,1.f);status("warning","level-up left for taps (no step for "+std::to_string(now-p.progress)+" ms, state "+std::to_string(state)+")");return true;}
  levelup_step="hide";
- set_alpha(gui,0.f);  // every tick: its own transitions may restore the alpha
+ if(set_alpha(gui,0.f))p.hidden=true; // transitions may restore the alpha
+ if(p.hidden&&(state==1||state==2)){
+  if(!p.steps)speed_levelup_coin(p,gui);
+  if(state==1)p.transitions.finish(gui,state,"level-up",now-p.since);
+ }
  // Tried and removed (MuMu, 2026-11-13): turning the root canvas's blocksRaycasts off while hidden
  // did not let taps reach PokeStops, so the canvas is not what holds map input during a level-up.
- if(state!=2||!top)return false;
+ if(state!=2||!available)return false;
  levelup_step="rewards-ready";
  void *summary=object_field(gui,levelup_summary),*rewards=object_field(gui,levelup_rewards);
  const bool rewards_ready=levelup_screen_ready(rewards,levelup_rewards_canvas,levelup_rewards_visibility);
@@ -784,25 +916,48 @@ bool advance_levelup(PendingPopup &p,void *gui,uint64_t now=clock_ms()){
  if(!rewards_ready||now-p.clicked>=kLevelUpRetryMs)p.rewards_wait=false;
  if(now<p.next)return false;
  levelup_step="summary-ready";
+ auto record=[&](const char *action){
+  if(!top)++p.research_steps;
+  event(std::string("{\"phase\":\"level-up-action\",\"action\":\"")+action+"\""+(top?"}":",\"underResearch\":true}"));
+ };
  if(!p.summary_claimed&&levelup_screen_ready(summary,levelup_summary_canvas,levelup_summary_visibility)){
   p.summary_claimed=true;p.next=now+kLevelUpStepMs;p.progress=now;++p.steps;levelup_step="claim";invoke(levelup_claim,summary);
-  event("{\"phase\":\"level-up-action\",\"action\":\"claim-rewards\"}");
+  record("claim-rewards");
  }else if(rewards_ready&&!p.rewards_wait){
   p.rewards_wait=true;p.next=now+kLevelUpStepMs;p.clicked=p.progress=now;++p.steps;levelup_step="click";invoke(levelup_click,rewards);
-  event("{\"phase\":\"level-up-action\",\"action\":\"next-reward-group\"}");
+  record("next-reward-group");
  }
  return false;
 }
 // One step for a hidden pop-up; true once it has closed, is gone or is left for taps.
-bool advance_popup(PendingPopup &p){
+bool advance_popup(PendingPopup &p,bool skip_enabled=true){
  void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(p.handle);
  const DismissKind &k=dismiss_kinds[p.kind];
+ const bool medal=k.medal();
+ if(!skip_enabled&&(p.hidden||k.scope==PopupScope::Cutscenes))p.return_to_player=true;
+ auto reveal=[&](){
+  if(!p.hidden)return true;
+  try{require(reveal_open_gui(gui),"Missing canvas");p.hidden=false;return true;}
+  catch(...){
+   if(!p.reveal_since)p.reveal_since=clock_ms();
+   if(clock_ms()-p.reveal_since<2000)return false;
+   status("warning",std::string(k.event)+" could not restore visibility");return true;
+  }
+ };
+ if(!gui&&!p.closing)return true;
+ if(gui&&p.return_to_player)return reveal();
  if(p.closing){
-  // Watch only. A screen that reports closed late, or never, is what kept taps from the map.
+  // Never dismiss again. Track actual closure, including the time spent fading out.
   const uint64_t waited=clock_ms()-p.closing_since;
   int32_t state=-1;
   try{if(gui)state=int_field(gui,gui_state);}catch(...){}
-  if(!gui||state==0){event(std::string("{\"phase\":\"closed\",\"kind\":\"")+k.event+"\",\"ms\":"+std::to_string(waited)+",\"collected\":"+(gui?"false":"true")+"}");return true;}
+  if(!gui||state==0){event(std::string("{\"phase\":\"closed\",\"kind\":\"")+k.event+"\",\"ms\":"+std::to_string(waited)+",\"totalMs\":"+std::to_string(clock_ms()-p.since)+",\"collected\":"+(gui?"false":"true")+"}");return true;}
+  if(medal&&p.hidden&&state==3&&waited<kMedalCloseLimitMs)p.transitions.finish(gui,state,k.event,clock_ms()-p.since);
+  if(p.hidden&&((medal&&waited>=kMedalCloseLimitMs)||waited>=kClosingWatchMs)){
+   if(!reveal())return false;
+   if(!p.hidden)status("warning",std::string(k.event)+" still present after dismissal, restored visibility");
+   else return true;
+  }
   if(waited>kClosingWatchMs){
    // Keep a stalled weekly claim visible for manual recovery without submitting it again.
    if(k.button&&state==2&&gui==pgr_menu_open_top_gui())return false;
@@ -810,23 +965,32 @@ bool advance_popup(PendingPopup &p){
   }
   return false;
  }
- if(!gui)return true;
  try{
   if(k.step)return advance_levelup(p,gui);
   const int32_t state=int_field(gui,gui_state);
+  if(medal&&p.hidden&&state==1&&clock_ms()-p.since>=kMedalOpenLimitMs){
+   status("warning",std::string(k.event)+" opening too slowly, left for taps");
+   p.return_to_player=true;return reveal();
+  }
   if(state==2){
    invoke(gui_dismiss,gui);event(std::string("{\"phase\":\"skipped\",\"kind\":\"")+k.event+"\",\"ms\":"+std::to_string(clock_ms()-p.since)+"}");
    p.closing=true;p.closing_since=clock_ms();return false;
   }
+  if(state==3&&medal&&p.hidden){
+   p.closing=true;p.closing_since=clock_ms();
+   p.transitions.finish(gui,state,k.event,clock_ms()-p.since);return false;
+  }
   if(state==0||state==3)return true;
   if(clock_ms()-p.since>kPopupWatchMs){set_alpha(gui,1.f);status("warning",std::string(k.event)+" left for taps");return true;}
-  set_alpha(gui,0.f);  // every tick: its own transitions may restore the alpha
+  if(set_alpha(gui,0.f))p.hidden=true; // transitions may restore the alpha
+  if(medal&&p.hidden)p.transitions.finish(gui,state,k.event,clock_ms()-p.since);
   return false;
  }catch(const Failure &f){
   // Show it again, say which call failed and whether showing it worked, then keep watching it.
   int32_t state=-1;bool shown=false;
   try{state=int_field(gui,gui_state);}catch(...){}
-  try{set_alpha(gui,1.f);shown=true;}catch(...){}
+  try{shown=reveal_open_gui(gui);}catch(...){}
+  p.hidden=!shown&&p.hidden;p.return_to_player=p.hidden||k.step;
   status("warning",std::string(k.event)+" left for taps: "+f.where+(k.step?std::string(" at ")+levelup_step:std::string())+" (state "+std::to_string(state)+", shown "+(shown?"yes":"no")+")");
   p.closing=true;p.closing_since=clock_ms();return false;
  }
@@ -864,11 +1028,10 @@ void advance_taps(){
  pending_tap_count=kept;
 }
 void release_buff(){if(pending_buff)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_buff);pending_buff=0;pending_buff_pressed=false;}
-void set_alpha(void *gui,float alpha);
 // A hidden friend level-up is shown again whenever it is let go of, so it is never left invisible.
 void release_friend(){
  if(pending_friend){
-  if(pending_friend_hidden){void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_friend);if(gui){try{set_alpha(gui,1.f);}catch(...){}}}
+  if(pending_friend_hidden)try{reveal_open_gui(retained_target(pending_friend));}catch(...){status("warning","Could not show friendship rewards");}
   fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_friend);
  }
  pending_friend=0;pending_friend_hidden=false;release_buff();
@@ -907,19 +1070,28 @@ void advance_friend(){
   if(pending_friend_egg)press_buff_use();
   // Hidden while Skip cutscenes closes it; every tick, as its own transitions may restore the alpha.
   if(pending_friend_hidden&&gui&&state!=0&&state!=3){if(skip)set_alpha(gui,0.f);else{set_alpha(gui,1.f);pending_friend_hidden=false;}}
+  if(pending_friend_hidden&&skip&&!use_egg&&!pending_friend_egg&&state==1)
+   friend_transitions.finish(gui,state,"friend-level-up",waited);
+  if(pending_friend_hidden&&skip&&state==3&&waited<kFriendWatchMs&&!friend_transitions.closing_stalled(now)){
+   friend_transitions.finish(gui,state,"friend-level-up",waited);return;
+  }
   if(!gui||state==0||state==3){
    if(pending_friend_ended){
     std::string egg;
     if(friend_eggs_before>=0&&gui){try{egg=",\"eggsBefore\":"+std::to_string(friend_eggs_before)+",\"eggsAfter\":"+std::to_string(lucky_eggs(gui));}catch(...){}}
     event(std::string("{\"phase\":\"skipped\",\"kind\":\"friend-level-up\",\"ms\":")+std::to_string(waited)+egg+"}");
    }
+   if(state==0)pending_friend_hidden=false;
    friend_eggs_before=-1;release_friend();return;
   }
   if(pending_friend_ended){if(waited>kFriendWatchMs){status("warning","friend level-up still open after it was closed");release_friend();}return;}
   if(waited>kFriendWatchMs){status("warning","friend level-up left for taps");release_friend();return;}
-  if(state!=2||waited<kFriendSettleMs)return;  // still opening; its Lucky Egg offer is set up meanwhile
+  // The setup delay is only needed when checking or using the Lucky Egg offer.
+  if(state!=2||((use_egg||pending_friend_egg)&&waited<kFriendSettleMs))return;
   bool offered=false;
-  {void *egg=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,friend_egg,&egg);if(egg)offered=unboxed_bool(invoke(egg_visible,egg));}
+  if(use_egg||pending_friend_egg){
+   void *egg=object_field(gui,friend_egg);if(egg)offered=unboxed_bool(invoke(egg_visible,egg));
+  }
   if(pending_friend_egg){
    // The egg was tapped: its Use screen is pressed above; wait for the offer to go (the egg is being
    // applied), then carry on.
@@ -1015,63 +1187,57 @@ void check_open_prompt(const SkipPolicy &policy,uint64_t now,bool gym_or_raid){
   }
  }catch(const Failure &f){status("warning",std::string("Open prompt unavailable: ")+f.where);next_prompt_check=now+5000;}
 }
-void advance_popups(){
- int kept=0;
- for(int i=0;i<pending_popup_count;++i){
-  PendingPopup p=pending_popups[i];
-  if(advance_popup(p))fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(p.handle);
-  else pending_popups[kept++]=p;
+void advance_popups(bool skip_enabled=true){
+ // Finishing a transition may synchronously open a new screen. Start that
+ // screen on the next tick, after its Open call and all its callbacks return.
+ const int count=pending_popup_count;
+ for(int i=0;i<count;++i){
+  auto &p=pending_popups[i];
+  if(!p.finished)p.finished=advance_popup(p,skip_enabled);
+  if(!p.finished)continue;
+  if(!p.coin.restore()){
+   if(!p.restore_since)p.restore_since=clock_ms();
+   if(clock_ms()-p.restore_since<2000)continue;
+   status("warning","Could not restore level-up coin speed");
+  }
+  p.coin.release();release_handle(p.handle);
  }
+ int kept=0;
+ for(int i=0;i<pending_popup_count;++i)if(pending_popups[i].handle)pending_popups[kept++]=pending_popups[i];
  pending_popup_count=kept;
 }
 // Without ticks a hidden pop-up is shown again rather than left invisible.
 void release_popups(){
- for(int i=0;i<pending_popup_count;++i){
-  void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_popups[i].handle);
-  if(gui){try{set_alpha(gui,1.f);}catch(...){}}
-  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_popups[i].handle);
- }
- pending_popup_count=0;
+ // Share the bounded restoration retries with disable. A failed restore can
+ // finish on resume without ever issuing another action on the old screen.
+ for(int i=0;i<pending_popup_count;++i)pending_popups[i].return_to_player=true;
+ advance_popups(false);
 }
 
 using RaidInit=void(*)(void*,void*,const void*);
-void *raid_target(uintptr_t h){return h?fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(h):nullptr;}
-bool raid_alive(void *o){
- if(!o)return false;
- void *args[]={o};void *boxed=invoke(unity_alive,nullptr,args);require(boxed,"Unity object liveness");
- return *static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
-}
-float raid_get_speed(void *animator){
- void *boxed=invoke(animator_speed_get,animator);require(boxed,"Raid animator speed");
- const float v=*static_cast<float*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
- require(std::isfinite(v)&&v>=0.f,"Raid animator speed value");return v;
-}
 void raid_set_alpha(void *group,float alpha){void *args[]={&alpha};invoke(canvas_alpha,group,args);}
 void raid_set_raycasts(void *group,bool value){void *args[]={&value};invoke(canvas_raycasts,group,args);}
-void raid_free(uintptr_t &h){if(h)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(h);h=0;}
 // Each saved component is rooted independently: the controller can be destroyed during an animator
 // callback. A failed managed call is NOT evidence of destruction, and must never report success.
 bool restore_raid(bool reveal){
  bool ok=true;
  for(auto &c:raid_canvases){
-  void *group=raid_target(c.handle);
+  void *group=retained_target(c.handle);
   // GuiController.CleanUp hides its canvas on dismissal. Do not re-enable input on that hidden
   // screen: only a fallback to the still-open UI restores its original raycast setting.
-  try{if((!reveal||c.raycasts_changed)&&raid_alive(group)){
+  try{if((!reveal||c.raycasts_changed)&&unity_object_alive(group)){
    if(!reveal)c.raycasts_changed=true;
    raid_set_raycasts(group,reveal?c.raycasts:false);
   }}catch(...){ok=false;}
   // Attempt both properties independently; one failure must not skip the other components.
-  if(reveal)try{if(raid_alive(group))raid_set_alpha(group,1.f);}catch(...){ok=false;}
+  if(reveal)try{if(unity_object_alive(group))raid_set_alpha(group,1.f);}catch(...){ok=false;}
  }
- try{void *animator=raid_target(raid_animator);if(raid_alive(animator)&&raid_get_speed(animator)==raid_fast_speed){
-  void *args[]={&raid_speed};invoke(animator_speed_set,animator,args);
- }}catch(...){ok=false;}
- return ok;
+ return raid_animator.restore()&&ok;
 }
 void release_raid(){
- for(auto &c:raid_canvases){raid_free(c.handle);c={};}
- raid_free(raid_animator);raid_free(pending_raid);raid_recovering=false;raid_finished=false;raid_confirmed=false;
+ for(auto &c:raid_canvases){release_handle(c.handle);c={};}
+ raid_animator.release();raid_transitions={};
+ release_handle(pending_raid);raid_recovering=false;raid_finished=false;raid_confirmed=false;
 }
 void recover_raid(const char *reason){
  if(!raid_recovering)status("warning",std::string("Raid skip stopped; restoring screen state: ")+reason);
@@ -1082,8 +1248,8 @@ void recover_raid(const char *reason){
  }
 }
 void capture_raid_canvas(void *group){
- require(raid_alive(group),"Raid canvas unavailable");
- for(auto &c:raid_canvases)if(raid_target(c.handle)==group)return;
+ require(unity_object_alive(group),"Raid canvas unavailable");
+ for(auto &c:raid_canvases)if(retained_target(c.handle)==group)return;
  for(auto &c:raid_canvases)if(!c.handle){
   void *boxed=invoke(canvas_raycasts_get,group);require(boxed,"Raid canvas input state");
   c.raycasts=*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
@@ -1095,13 +1261,8 @@ void prepare_raid(void *gui){
  // The subclass's rootCanvasGroup is separate from GuiController's cached root canvas.
  capture_raid_canvas(object_field(gui,raid_canvas_field));
  capture_raid_canvas(invoke(root_canvas,gui));
- if(!raid_animator){
-  void *animator=object_field(gui,raid_animator_field);require(raid_alive(animator),"Raid animator unavailable");
-  raid_speed=raid_get_speed(animator);raid_fast_speed=std::max(raid_speed,20.f);
-  raid_animator=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(animator,0);require(raid_animator,"Raid animator root");
-  void *args[]={&raid_fast_speed};invoke(animator_speed_set,animator,args);
- }
- for(auto &c:raid_canvases)if(c.handle)raid_set_alpha(raid_target(c.handle),0.f);
+ if(!raid_animator.handle)raid_animator.start(object_field(gui,raid_animator_field),20.f);
+ for(auto &c:raid_canvases)if(c.handle)raid_set_alpha(retained_target(c.handle),0.f);
 }
 bool raid_bool(void *method,void *object){
  void *boxed=invoke(method,object);require(boxed,"Raid button state");
@@ -1119,10 +1280,10 @@ bool confirm_raid(void *gui){
  // confirmation row is activated by the summary sequence; never bypass that readiness boundary.
  void *row=object_field(gui,raid_confirm_field);if(!row)return raid_wait(0,"confirmation-row-missing");
  void *root=object_field(row,raid_confirm_root);
- if(!raid_alive(root)||!raid_bool(game_object_active,root))return raid_wait(1,"confirmation-row-inactive");
+ if(!unity_object_alive(root)||!raid_bool(game_object_active,root))return raid_wait(1,"confirmation-row-inactive");
  bool include_inactive=false;void *args[]={raid_button_type,&include_inactive};
  void *button=invoke(component_in_children,root,args);
- if(!raid_alive(button))return raid_wait(2,"confirmation-button-missing");
+ if(!unity_object_alive(button))return raid_wait(2,"confirmation-button-missing");
  if(!raid_bool(button_active,button))return raid_wait(3,"confirmation-button-inactive");
  if(!raid_bool(button_interactable,button))return raid_wait(4,"confirmation-button-not-interactable");
  // Press checks normal button eligibility and invokes its installed click listeners. This is a
@@ -1156,9 +1317,9 @@ void hook_raid_results(void *self,void *info,const void *m){
 // One step for a raid results screen; ends once it has fully dismissed, or is left for taps.
 void advance_raid(bool on){
  if(!on||raid_recovering){recover_raid(on?"retrying component restoration":"setting disabled");return;}
- void *gui=raid_target(pending_raid);const uint64_t now=clock_ms();
+ void *gui=retained_target(pending_raid);const uint64_t now=clock_ms();
  try{
-  const bool alive=raid_alive(gui);
+  const bool alive=unity_object_alive(gui);
   const int32_t state=alive?int_field(gui,gui_state):-1;
   if(!alive||(state==0&&raid_last_state>0)){
    raid_finished=true;
@@ -1171,7 +1332,7 @@ void advance_raid(bool on){
    event("{\"phase\":\"raid-results-state\",\"state\":"+std::to_string(state)+",\"ms\":"+std::to_string(now-raid_since)+"}");
    raid_last_state=state;
   }
-  if(now-raid_since>=kRaidWatchMs){recover_raid("timed out waiting for normal dismissal");return;}
+  if(now-raid_since>=kRaidWatchMs||raid_transitions.closing_stalled(now)){recover_raid("timed out waiting for normal dismissal");return;}
   if(int_field(gui,raid_status)!=raid_victory){
    if(state==2||now-raid_since>=kRewardsOpenWaitMs){
     if(restore_raid(true))release_raid();else recover_raid("battle result changed");
@@ -1180,7 +1341,7 @@ void advance_raid(bool on){
   }
   if(state==3){
    // The game started dismissal itself. Only the captured screen's canvases stop intercepting input.
-   for(auto &c:raid_canvases){void *group=raid_target(c.handle);if(raid_alive(group)){
+   for(auto &c:raid_canvases){void *group=retained_target(c.handle);if(unity_object_alive(group)){
     // Snapshot when taking ownership, not while the opening transition may still disable input.
     if(!c.raycasts_changed){
      void *boxed=invoke(canvas_raycasts_get,group);require(boxed,"Raid canvas input state");
@@ -1189,10 +1350,12 @@ void advance_raid(bool on){
     }
     raid_set_raycasts(group,false);
    }}
+   if(raid_canvases[0].handle)raid_transitions.finish(gui,state,"raid-results",now-raid_since);
    return;
   }
   if(state!=1&&state!=2)return;
   prepare_raid(gui);
+  if(state==1&&!pending_dialog)raid_transitions.finish(gui,state,"raid-results",now-raid_since);
   if(state!=2||pending_dialog)return;
   if(!raid_next){raid_next=now+kFastSettleMs;return;}
   if(now<raid_next)return;
@@ -1378,17 +1541,21 @@ void install(){
   if(hook(api,g,missing))++count;
  }catch(const Failure &f){radar_update=nullptr;missing+=std::string(missing.empty()?"":", ")+"rocket-radar-assembled ("+f.where+")";}
 
- // The won Rocket battle's results screen: its Close, its finish-state field and GuiController.currentState.
+ // Shared GUI bindings must remain available if a battle-specific binding changes.
  try{
-  void *gui=class_of(api,"Niantic.Holoholo.Incident","IncidentCombatResolveGuiController");
   void *base=class_of(api,"Niantic.Holoholo.NUI","GuiController");
+  root_canvas=method(base,"get_RootCanvasGroup",0);
+  canvas_alpha=method(class_of(api,"UnityEngine","CanvasGroup"),"set_alpha",1);
+  gui_state=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(base,"currentState");require(gui_state,"currentState");
+ }catch(const Failure &f){gui_state=nullptr;missing+=std::string(missing.empty()?"":", ")+"GUI ("+f.where+")";}
+ // The won Rocket battle's results screen.
+ try{
+  require(gui_state,"GuiController state");
+  void *gui=class_of(api,"Niantic.Holoholo.Incident","IncidentCombatResolveGuiController");
   rewards_close=method(gui,"Close",0);
   rewards_status=field_of_type(gui,"Holoholo.Rpc.CombatPlayerFinishState");
   rewards_incident=field_of_type(gui,"Niantic.Holoholo.Incident.IIncidentService");
   rewards_tap=method(gui,"CancelAreaTapped",0);rewards_encounter=method(gui,"StartEncounterButtonClicked",0);
-  root_canvas=method(base,"get_RootCanvasGroup",0);
-  canvas_alpha=method(class_of(api,"UnityEngine","CanvasGroup"),"set_alpha",1);
-  gui_state=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(base,"currentState");require(gui_state,"currentState");
   const Target t{K_ROCKET_REWARDS,gui,"Initialize",2,PGR_GAME_CUTSCENE_SKIP_CPP_ROCKET_REWARDS_RVA,p_rewards,reinterpret_cast<void*>(hook_rewards),false};
   if(hook(api,t,missing))++count;else rewards_close=nullptr;
  }catch(const Failure &f){rewards_close=nullptr;missing+=std::string(missing.empty()?"":", ")+"rocket-rewards ("+f.where+")";}
@@ -1397,6 +1564,23 @@ void install(){
   void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(owner,name);require(f,name);
   require(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))==type,name);return f;
  };
+ // Optional presentation shortcuts. Keep normal dismissal and reward actions
+ // available if a future build changes either animation system.
+ try{
+  void *base=class_of(api,"Niantic.Holoholo.NUI","GuiController");
+  named_field(base,"transitions","Niantic.Zeppelin.UI.Transitions.GuiTransition[]");
+  void *stop=method(base,"StopAllTransitions",0);
+  require(typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(stop))=="System.Void","StopAllTransitions return type");
+  gui_stop_transitions=stop;
+ }catch(const Failure &f){gui_stop_transitions=nullptr;missing+=std::string(missing.empty()?"":", ")+"GUI transitions ("+f.where+")";}
+ try{
+  unity_alive=method(class_of(api,"UnityEngine","Object"),"op_Implicit",1);
+  void *animator=class_of(api,"UnityEngine","Animator");
+  animator_speed_get=method(animator,"get_speed",0);
+  animator_speed_set=method(animator,"set_speed",1);
+  levelup_coin=named_field(class_of(api,"Niantic.Holoholo.UI","LevelUpV3GuiController"),"levelUpCoinFlip","Niantic.Holoholo.UI.LevelUpCoinFlip");
+  levelup_coin_animator=named_field(class_of(api,"Niantic.Holoholo.UI","LevelUpCoinFlip"),"coinFlipAnimator","UnityEngine.Animator");
+ }catch(const Failure &f){levelup_coin=levelup_coin_animator=nullptr;missing+=std::string(missing.empty()?"":", ")+"level-up coin ("+f.where+")";}
  // Resolve the normal raid tap actions and per-screen components; no early Close shortcut.
  try{
   require(gui_state&&root_canvas&&canvas_alpha,"GuiController state");
@@ -1405,9 +1589,7 @@ void install(){
   raid_leaderboard_close=method(gui,"CloseLeaderboard",0);
   canvas_raycasts=method(class_of(api,"UnityEngine","CanvasGroup"),"set_blocksRaycasts",1);
   canvas_raycasts_get=method(class_of(api,"UnityEngine","CanvasGroup"),"get_blocksRaycasts",0);
-  unity_alive=method(class_of(api,"UnityEngine","Object"),"op_Implicit",1);
-  animator_speed_get=method(class_of(api,"UnityEngine","Animator"),"get_speed",0);
-  animator_speed_set=method(class_of(api,"UnityEngine","Animator"),"set_speed",1);
+  require(unity_alive&&animator_speed_get&&animator_speed_set,"Animator speed");
   raid_animator_field=named_field(gui,"animator","UnityEngine.Animator");
   raid_canvas_field=named_field(gui,"rootCanvasGroup","UnityEngine.CanvasGroup");
   gui_back_action=named_field(class_of(api,"Niantic.Holoholo.NUI","GuiController"),"customBackButtonAction","System.Action");
@@ -1647,11 +1829,14 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *,bool gy
  if(pending_egg)advance_egg();
  if(pending_dismiss)finish_dismiss();
  if(pending_radar)finish_radar();
- if(pending_rewards)advance_rewards();
- if(fast_rewards)advance_fast();
+ if(!on||faulted.load(std::memory_order_acquire))release_rocket_rewards();
+ else{
+  if(pending_rewards)advance_rewards();
+  if(fast_rewards)advance_fast();
+ }
  if(pending_raid)advance_raid(on&&!faulted.load(std::memory_order_acquire));
  if(!faulted.load(std::memory_order_acquire))check_open_prompt(policy,clock_ms(),gym_or_raid);
- if(pending_popup_count)advance_popups();
+ if(pending_popup_count)advance_popups(on&&!faulted.load(std::memory_order_acquire));
  if(pending_tap_count){if(on||policy.login)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}
  if(pending_xp_award){if(on)advance_xp_award();else release_xp_award();}
@@ -1672,6 +1857,7 @@ void pgr_cutscene_skip_stop(uint64_t tid){
   if(pending_dialog)finish_dialog();
   if(pending_dismiss)finish_dismiss();
   if(pending_radar)finish_radar();
+  release_rocket_rewards();
   if(pending_popup_count)release_popups();
   if(pending_tap_count)release_taps();
   release_pokemon_info();

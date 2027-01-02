@@ -39,11 +39,19 @@ final class BackupReview {
     }
 
     BackupReview(JSONObject current,JSONObject document)throws JSONException{
-        // Match the legacy shiny-protection migration applied by Control.importSettings.
+        // Match the legacy transfer-protection migrations applied by Control.importSettings.
         // Keep the source document untouched so the same selected bytes can be reviewed again.
         document=new JSONObject(document.toString());
         JSONObject settings=document.getJSONObject(SETTINGS);
-        if(settings.has("transferProtect")&&!settings.has("transferShinyMinIv"))settings.put("transferShinyMinIv","0");
+        if(settings.has("transferProtect")){
+            int mask=Integer.parseInt(settings.getString("transferProtect"));
+            if(!settings.has("transferProtectShadow"))mask|=256;
+            if(!settings.has("transferProtectMax"))mask|=1536;
+            if(!settings.has("transferProtectSplit")&&(mask&4)!=0)mask|=128;
+            if(!settings.has("transferProtectMeltan")&&(mask&1)!=0)mask|=1<<16;
+            settings.put("transferProtect",String.valueOf(mask));
+            if(!settings.has("transferShinyMinIv"))settings.put("transferShinyMinIv","0");
+        }
         before=current;backup=document;
         List<GpxRoute> routes=SettingsBackupRules.routes(document);
         if(!routes.isEmpty())changes.put(SettingsBackupRules.ROUTES,routes.size());

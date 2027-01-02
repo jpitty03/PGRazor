@@ -53,6 +53,7 @@ public class SettingsBackupRulesTest {
         for(String selection:new String[]{"","1,4,25",ids.toString()}){
             AutoRocketPreferences original=new AutoRocketPreferences();
             original.species=selection;
+            original.skipTargetSpins=true;
             Properties saved=new Properties();
             original.write(saved);
             // Exercise the export allowlist too. An omitted key never reaches validation.
@@ -61,6 +62,8 @@ public class SettingsBackupRulesTest {
             if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Dropped Auto Rocket setting");
             JSONObject parsed=new JSONObject(backup.toString());
             SettingsBackupRules.validate(parsed);
+            if(!"true".equals(parsed.getJSONObject("settings").optString("autoRocketSkipTargetSpins","missing")))
+                throw new AssertionError("Lost Auto Rocket skip spins setting");
             if(!selection.equals(parsed.getJSONObject("settings").optString("autoRocketSpecies","missing")))
                 throw new AssertionError("Lost Auto Rocket catch filter: "+selection);
         }
@@ -190,7 +193,14 @@ public class SettingsBackupRulesTest {
         protect.getJSONObject("settings").put("transferProtect","16383");SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","16384");SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","32767");SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","32768");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","32768");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","65535");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","65536");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","131071");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","131072");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectMeltan","1");
+        SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtectMeltan","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
@@ -310,7 +320,17 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"701,701","701,703,705,706","702","701,","701, 703","0"}){berries.getJSONObject("settings").put("berryPriority",bad);rejects(berries);}
         JSONObject vgpBerries=valid();
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
-        for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
+        for(String bad:new String[]{"none","707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
+        JSONObject sniperBerries=valid();
+        sniperBerries.getJSONObject("settings").put("smartCatchBerry","706,701").put("berryPriority","701");
+        for(String good:new String[]{"","none","705","708,705","705,708,706","701,703"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",good);
+            SettingsBackupRules.validate(sniperBerries);
+        }
+        for(String bad:new String[]{"0","none,701","701,none","707","705,705","705,708,701,706","705,","705, 701","705|706"}){
+            sniperBerries.getJSONObject("settings").put("shundoBerries",bad);
+            rejects(sniperBerries);
+        }
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
         rejects(valid().put("version",1.5));
         for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));
@@ -340,6 +360,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("pvpKeepLeagues","7").put("pvpGreatRank","100").put("pvpUltraRank","10").put("pvpMasterRank","25");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("pvpKeepLeagues","8");rejects(v);
         v=valid();v.getJSONObject("settings").put("pvpUltraRank","0");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","0");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","1");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","2");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","7");rejects(v);
+        v=valid();v.getJSONObject("settings").put("pvpOptions","-1");rejects(v);
         v=valid();v.getJSONObject("settings").put("autoBall","yes");rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("vgp.fx",1.2));rejects(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationOverlay","false");SettingsBackupRules.validate(v);
@@ -352,6 +377,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezBuddyBattle","1");rejects(v);
         v=valid();v.getJSONObject("settings").put("ezLeaderFast","yes");rejects(v);
+        for(String battles:new String[]{"1","3","999"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);SettingsBackupRules.validate(v);}
+        for(String battles:new String[]{"","0","-1","1000","2.5","true"}){v=valid();v.getJSONObject("settings").put("ezLeaderBattles",battles);rejects(v);}
         v=valid();v.getJSONObject("settings").put("buddyEmotionBattle","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas","1");rejects(v);
@@ -363,6 +390,12 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","maybe");rejects(v);
+        v=valid();v.getJSONObject("settings").put("scatterbugPinap","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("scatterbugPinap","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("scatterbugPinap","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","true");SettingsBackupRules.validate(v);
@@ -378,6 +411,10 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("transferKeepAll","true").put("transferOverlay","false").put("transferKeepSpecies","1,4,25,2000");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","1,129,2000");SettingsBackupRules.validate(v);
+        // An inverted catch-only list (all but a few) stays importable; the candy list keeps its own cap.
+        StringBuilder inverted=new StringBuilder("1");for(int n=2;n<=1025;n++)if(n!=16)inverted.append(',').append(n);
+        v=valid();v.getJSONObject("settings").put("smartCatchCatchSpecies",inverted.toString());SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("smartCatchCandySpecies",inverted.toString());rejects(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","129,129");rejects(v);           // duplicate dex id
         v=valid();v.getJSONObject("settings").put("shundoGap","60");SettingsBackupRules.validate(v);
@@ -395,12 +432,12 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"2","-1","1000","","5km"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",bad);rejects(v);}
         for(String ok:new String[]{"100","90","80","0"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
-        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoCatchAll",ok);SettingsBackupRules.validate(v);}
-        v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
+        for(String key:new String[]{"shundoCatchAll","shundoUseTransferRules"}){
+            for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put(key,ok);SettingsBackupRules.validate(v);}
+            v=valid();v.getJSONObject("settings").put(key,"1");rejects(v);
+        }
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
-        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoIPlateau",ok);SettingsBackupRules.validate(v);}
-        v=valid();v.getJSONObject("settings").put("shundoIPlateau","1");rejects(v);
         for(String ok:new String[]{"","129","447,448,2000"}){v=valid();v.getJSONObject("settings").put("shundoExcludeSpecies",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"129,129","2001","riolu"}){v=valid();v.getJSONObject("settings").put("shundoExcludeSpecies",bad);rejects(v);}
         {StringBuilder many=new StringBuilder("1");for(int i=2;i<=501;i++)many.append(',').append(i);
@@ -411,8 +448,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoWalk","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoEncounterIdOnly",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoEncounterIdOnly","1");rejects(v);
-        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoPogoMap",ok);SettingsBackupRules.validate(v);}
-        v=valid();v.getJSONObject("settings").put("shundoPogoMap","1");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoModuleMap",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoModuleMap","1");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
         for(String ok:new String[]{"world","na","oc","na,eu","na,sa,eu,af,as"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"","EU","moon","0","na,","na,moon","world,eu","na,sa,eu,af,as,oc"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",bad);rejects(v);}
@@ -473,6 +510,8 @@ public class SettingsBackupRulesTest {
         for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
+        for(String choice:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("incenseRoutes",choice);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("incenseRoutes","yes");rejects(v);
         for(String angle:new String[]{"-1","0","137","359"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);SettingsBackupRules.validate(v);}
         for(String angle:new String[]{"-2","360","1.5","north"}){v=valid();v.getJSONObject("settings").put("incenseHeading",angle);rejects(v);}
         for(String meters:new String[]{"0","250","5000"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);SettingsBackupRules.validate(v);}

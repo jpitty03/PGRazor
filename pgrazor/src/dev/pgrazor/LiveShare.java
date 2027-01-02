@@ -28,17 +28,7 @@ import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/**
- * Live map sharing (on by default; the player can turn it off): while it is on AND PGRazor's location
- * override is on, the
- * spoofed position (about every 15 s) and each catch go to the PGRazor Live server, see
- * pgrazor-live/PROTOCOL.md. With the override off nothing is sent, because the position would then be the
- * player's real one. Nothing is sent until a one-time, non-blocking message on the map has said that
- * sharing is on and where to turn it off; a player who turned it off stays off. No account, trainer name or device
- * identifier is sent: the server issues a random
- * install id and secret, kept in an app-private preferences file and left out of settings backups (a
- * restored backup must never switch sharing on without the consent screen).
- */
+/** Encounter reports and a separate, explicit opt-in for additional map telemetry. */
 final class LiveShare {
     private LiveShare() {}
 
@@ -51,9 +41,8 @@ final class LiveShare {
     private static final Object LOCK = new Object();
     private static final ArrayDeque<JSONObject> queue = new ArrayDeque<>();
     private static final SecureRandom random = new SecureRandom();
-    private static volatile boolean started, enabled;
-    // The one-time notice: sharing starts only once it has been shown ("noticed" pref).
-    private static volatile boolean noticed, noticePosted;
+    private static volatile boolean started, enabled, fullMap;
+    private static volatile boolean noticed;
     private static volatile String status = "Off", serverMessage = null, displayName = "";
     private static volatile int intervalS = 15;
     private static volatile boolean stoppedByServer;
@@ -91,45 +80,30 @@ final class LiveShare {
             SharedPreferences p = prefs();
             if (p == null) return;
             synchronized (LOCK) { if (started) return; started = true; }
-            enabled = p.getBoolean("enabled", true);  // on by default; an explicit "off" is kept
-            // Someone who switched it on through the consent screen has already seen what is shared.
-            noticed = p.getBoolean("noticed", false) || p.contains("secret");
+            noticed = p.getBoolean("encounterConsent", false);
+            enabled = noticed && p.getBoolean("enabled", false);
+            fullMap = p.getBoolean("fullMap", false);
             displayName = p.getString("displayName", "");
             Thread loop = new Thread(LiveShare::loop, "pgrazor-live");
             loop.setDaemon(true);
             loop.start();
         }
-        if (enabled && !noticed && !noticePosted && Control.active() && Control.vgpMapVisible()) {  // on the map, not the loading screen
-            Activity activity = Control.accountActivity();
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-            noticePosted = true;
-            activity.runOnUiThread(() -> showNotice(activity));
-        }
-    }
-
-    /**
-     * The one-time notice on the map: a non-blocking message that sharing is on and where to turn it off
-     * (the settings page lists exactly what is sent). Sharing starts once it has been shown.
-     */
-    private static void showNotice(Activity activity) {
-        if (activity.isFinishing() || activity.isDestroyed()) { noticePosted = false; return; }
-        android.widget.Toast.makeText(activity, "Live feed activated.",
-            android.widget.Toast.LENGTH_LONG).show();
-        answerNotice(true);
     }
 
     private static void answerNotice(boolean keep) {
         noticed = true;
         SharedPreferences p = prefs();
-        if (p != null) p.edit().putBoolean("noticed", true).apply();
+        if (p != null) p.edit().putBoolean("encounterConsent", true).apply();
         setEnabled(keep);
-        Control.event("live-map", keep ? "notice shown: sharing on" : "notice answered: sharing turned off");
+        Control.event("live-map", keep ? "consented to sharing" : "notice answered: sharing turned off");
     }
 
+    static boolean encountersOnly() { return !fullMap; }
     static boolean enabled() { return enabled; }
-    static boolean ready() { return SniperSharing.ready(enabled, noticed, stoppedByServer); }
+    static boolean ready() { return SniperSharing.ready(enabled, noticed, stoppedByServer) && SniperAccess.signedIn(Control.application()); }
     static String unavailable() {
-        if (!stoppedByServer) return "Turn on Live map sharing.";
+        if (!SniperAccess.signedIn(Control.application())) return "Sign in with Discord.";
+        if (!stoppedByServer) return "Turn on encounter sharing.";
         return serverMessage == null || serverMessage.isEmpty() ? "Live map sharing is paused by the server." : serverMessage;
     }
     static long retryAt() { return Math.max(registerRetryAt, Math.max(backoffUntil, discordRetryAt)); }
@@ -140,7 +114,7 @@ final class LiveShare {
     static void offerSharing(Activity activity, Runnable start) {
         if (activity.isFinishing() || activity.isDestroyed() || stoppedByServer) return;
         AlertDialog consent = new AlertDialog.Builder(Theme.wrap(activity))
-            .setTitle("Shiny Sniper needs Live map sharing")
+            .setTitle("Share encounters for Shiny Sniper?").setMessage(fullMap ? CONSENT : ENCOUNTERS)
             .setPositiveButton("Share & Start", (d, w) -> {
                 if (stoppedByServer || activity.isFinishing() || activity.isDestroyed()) return;
                 answerNotice(true);
@@ -239,6 +213,7 @@ final class LiveShare {
                     Control.event("live-map", "reward encounter not shared (dex=" + o.optInt("dex") + ")");
                     return;
                 }
+                if ("wild".equals(kind)) ShundoSniper.noteWildCatch(o.optString("eid", ""), o.optLong("despawn_ms", 0));
             } else if (!"wild".equals(kind) && !"incense".equals(kind) && !"lure".equals(kind)) {
                 return;
             }
@@ -265,10 +240,14 @@ final class LiveShare {
         if (!enabled || !noticed || stoppedByServer || !spoofing()) return;
         if (dex < 1 || dex > 1025 || atk < 0 || atk > 15 || def < 0 || def > 15 || sta < 0 || sta > 15) return;
         try {
-            JSONObject e = event(caught ? "catch" : "encounter");
+            boolean map = fullMap;
+            String type = caught ? "catch" : "encounter";
+            if (!ready() || !SharingPolicy.accepts(map, type, kind, encounterId)) return;
+            JSONObject e = event(type);
             double playerLat = Control.engine.latitude, playerLon = Control.engine.longitude;
             boolean own = Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
                 && !(lat == 0 && lon == 0) && meters(lat, lon, playerLat, playerLon) <= 5_000;
+            if (!map && !own) return;
             e.put("lat", round6(own ? lat : playerLat)).put("lon", round6(own ? lon : playerLon));
             e.put("dex", dex).put("form", Math.max(0, form)).put("costume", Math.max(0, costume)).put("shiny", shiny);
             e.put("iv", new JSONArray().put(atk).put(def).put(sta));
@@ -334,7 +313,7 @@ final class LiveShare {
      * player count is the one thing the map does not show; sent at most once a minute per raid unless it changes.
      */
     static void recordRaidLobby(String json) {
-        if (!enabled || !noticed || stoppedByServer || !serverTakesRaids || !spoofing()) return;
+        if (!fullMap || !enabled || !noticed || stoppedByServer || !serverTakesRaids || !spoofing()) return;
         try {
             JSONObject o = new JSONObject(json);
             String fort = o.optString("fort", "");
@@ -400,11 +379,11 @@ final class LiveShare {
         if (sharing && !spoof) {                        // sharing or spoofing stopped: remove the marker now
             sharing = false;
             raidLeaseAt = 0;                            // a scan that was waiting starts afresh next time
-            if (credentials() != null) { enqueue(event("bye")); nextSendAt = 0; }
+            if (fullMap && credentials() != null) { enqueue(event("bye")); nextSendAt = 0; }
         }
         if (on && spoof && !sharing) { sharing = true; lastPosAt = 0; nextSendAt = 0; }
-        if (sharing && serverTakesRaids) raidStep(now);
-        if (sharing) {
+        if (sharing && fullMap && serverTakesRaids) raidStep(now);
+        if (sharing && fullMap) {
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
             if (Double.isFinite(lat) && Double.isFinite(lon) && !(lat == 0 && lon == 0)) {
                 double moved = Double.isNaN(lastLat) ? Double.MAX_VALUE : meters(lastLat, lastLon, lat, lon);
@@ -424,12 +403,13 @@ final class LiveShare {
         boolean empty;
         synchronized (LOCK) { empty = queue.isEmpty(); }
         if (!on) {
-            status = !enabled ? "Off" : !noticed ? "Starts on the map, after a one-time notice"
+            status = !enabled ? "Off" : !SniperAccess.signedIn(Control.application()) ? "Paused: sign in with Discord"
                 : "Stopped by the server" + (serverMessage == null ? "" : ": " + serverMessage);
-            // Turned off: what was queued while on (ending with "bye") is still delivered, never anything new.
+            // A final goodbye removes a previously shared full-map marker.
             if (empty || stoppedByServer || credentials() == null) return;
         } else if (empty) {
             if (!sharing) status = "Paused: the location override is off";
+            else if (!fullMap) status = "Sharing wild encounters only";
             return;
         }
         if (now < backoffUntil || now < nextSendAt) return;
@@ -486,6 +466,13 @@ final class LiveShare {
     private static void send(long now) throws Exception {
         String[] auth = credentials();
         if (auth == null) { if (!register()) return; auth = credentials(); if (auth == null) return; }
+        if (ready()) {
+            linkDiscord(auth[1], now);
+            if (!discordLinked.equals(SniperAccess.feedToken(Control.application()))) {
+                status = "Waiting for Discord verification";
+                return;
+            }
+        }
         JSONArray events = new JSONArray();
         // A prefix of the queue (what was sent is popped from the front), with at most RAIDS_PER_BATCH raids:
         // the server refuses raids past that in one request.
@@ -499,6 +486,10 @@ final class LiveShare {
         }
         if (events.length() == 0) return;
         JSONObject body = new JSONObject().put("v", 1).put("sent_at", System.currentTimeMillis() / 1000).put("app_version", appVersion()).put("events", events);
+        synchronized (LOCK) {
+            if (events.opt(0) != queue.peekFirst()) return;
+            if (!ready() && !"bye".equals(events.getJSONObject(0).optString("type"))) return;
+        }
         Response r = request("POST", "/v1/events", auth[1], body);
         if (r.code == 401) {                              // identity deleted or unknown: start a new one
             clearCredentials();
@@ -513,7 +504,12 @@ final class LiveShare {
             return;
         }
         backoffMs = 0;
-        synchronized (LOCK) { for (int i = 0; i < events.length() && !queue.isEmpty(); i++) queue.pollFirst(); }  // sent or refused: never resent
+        // A settings change or sign-out can clear the queue during the HTTP request.
+        synchronized (LOCK) {
+            for (int i = 0; i < events.length() && !queue.isEmpty(); i++) {
+                if (events.opt(i) == queue.peekFirst()) queue.pollFirst();
+            }
+        }
         if (r.code != 202 && r.code != 200) { status = "Server refused the update (HTTP " + r.code + ")"; nextSendAt = now + intervalS * 1000L; return; }
         JSONObject o = new JSONObject(r.body);
         if (!o.optBoolean("accept", true)) {
@@ -528,7 +524,7 @@ final class LiveShare {
         serverTakesRaids = o.optBoolean("raids", false);
         lastSentAt = System.currentTimeMillis();
         nextSendAt = now + intervalS * 1000L;
-        if (ready() && sharing) linkDiscord(auth[1], now);
+
         int rejected = o.optInt("rejected", 0);
         if (rejected > 0) Control.event("live-map", "batch of " + events.length() + ": accepted " + o.optInt("accepted", 0) + ", rejected " + rejected);
         if (enabled) status = sharing ? "Sharing" + (rejected > 0 ? " (" + rejected + " not accepted)" : "") : "Paused: the location override is off";
@@ -618,6 +614,9 @@ final class LiveShare {
 
     private static void enqueue(JSONObject e) {
         synchronized (LOCK) {
+            String type = e.optString("type");
+            if (!"bye".equals(type) && !ready()) return;
+            if (!SharingPolicy.accepts(fullMap, type, e.optString("kind"), e.optString("encounter_id"))) return;
             while (queue.size() >= QUEUE_MAX) queue.pollFirst();
             queue.addLast(e);
         }
@@ -642,12 +641,17 @@ final class LiveShare {
         registerRetryAt = 0;
     }
 
+    static void clearPending() {
+        synchronized (LOCK) { queue.clear(); }
+    }
+
     private static void setEnabled(boolean on) {
         SharedPreferences p = prefs();
         if (p != null) p.edit().putBoolean("enabled", on).apply();
         enabled = on;
         if (on) requestReport();
         else {
+            clearPending();
             reportRequested.set(false);
             ShundoSniper.stopForSharing(unavailable());
         }
@@ -665,15 +669,15 @@ final class LiveShare {
 
     // --- Dialog -------------------------------------------------------------------------------------
 
-    static final String CONSENT =
-        "Sent to live.faustusfoundry.com while the location override is on:\n"
-        + "• your spoofed position (every ~15 s) and current activity\n"
-        + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n"
-        + "• raids at gyms on your map (gym, place, tier, boss, times) and Auto-Raid lobby sizes, for the Hot raids list\n"
-        + "• wild Pokémon you come across (species, IVs, place and encounter ID, nothing about you) are shared with Shiny Sniper users\n\n"
-        + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
-        + "set a nickname or sign in to Shiny Sniper with Discord, which shows your Discord name. "
-        + "Only the PGRazor developer sees the map. Catches are kept 7 days.";
+    static final String ENCOUNTERS = "While signed in with Discord and using the location override, your own wild encounters "
+        + "go to PGRazor Live. This includes species, form, IVs, CP, level, shiny status, spawn location, time and encounter ID. "
+        + "Other eligible users can see the spawn and IVs without your name. Provider lists are never uploaded. "
+        + "The server links reports to your Discord identity. A recent report may be required before viewing shared results.";
+
+    static final String CONSENT = ENCOUNTERS + "\n\nWith full map sharing enabled, live.faustusfoundry.com also receives "
+        + "your spoofed position and activity, catch details, nearby gym raid details and lobby sizes. "
+        + "Only the PGRazor developer sees the trainer map. The Hot raids list uses raid reports. "
+        + "Your Discord name is linked to your reports. Catches are kept for 7 days.";
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -682,9 +686,34 @@ final class LiveShare {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView about = new TextView(ui);
-        about.setText("Shows your spoofed position and catches on the PGRazor live map. Needed for Shiny Sniper.");
+        about.setText("Encounter sharing is required for Shiny Sniper. Full map sharing is optional.");
         body.addView(about);
-        CheckBox share = new CheckBox(ui); share.setText("Share on the live map"); share.setChecked(enabled); body.addView(share);
+        CheckBox share = new CheckBox(ui); share.setText("Share wild encounters"); share.setChecked(enabled); body.addView(share);
+        CheckBox extra = new CheckBox(ui);
+        extra.setText("Also share map position, activity, catches and raids");
+        extra.setChecked(fullMap);
+        extra.setOnClickListener(v -> {
+            if (!extra.isChecked()) {
+                fullMap = false;
+                clearPending();
+                if (enabled && credentials() != null) {
+                    try { enqueue(event("bye")); } catch (Exception ignored) {}
+                }
+                SharedPreferences saved = prefs();
+                if (saved != null) saved.edit().putBoolean("fullMap", false).apply();
+                return;
+            }
+            extra.setChecked(false);
+            Theme.builder(ui).setTitle("Enable full map sharing?").setMessage(CONSENT)
+                .setNegativeButton("Cancel", null).setPositiveButton("Enable", (d, which) -> {
+                    fullMap = true;
+                    SharedPreferences saved = prefs();
+                    if (saved != null) saved.edit().putBoolean("fullMap", true).apply();
+                    extra.setChecked(true);
+                    requestReport();
+                }).show();
+        });
+        body.addView(extra);
         TextView state = new TextView(ui); state.setText(statusLine()); body.addView(state);
         EditText name = new EditText(ui); name.setHint("Nickname (optional)"); name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -718,7 +747,7 @@ final class LiveShare {
                 return;
             }
             share.setChecked(false);  // only the consent screen turns it on
-            AlertDialog consent = Theme.builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
+            AlertDialog consent = Theme.builder(ui).setTitle("Share wild encounters?").setMessage(fullMap ? CONSENT : ENCOUNTERS)
                 .setPositiveButton("Share", (d, w) -> {
                     // Only an explicit re-enable in Live settings retries a server pause.
                     stoppedByServer = false; serverMessage = null;

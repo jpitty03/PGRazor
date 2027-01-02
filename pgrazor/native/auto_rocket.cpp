@@ -247,9 +247,15 @@ void heartbeat(int64_t now){
 std::string battles_text(int n){return std::to_string(n)+(n==1?" Rocket battle":" Rocket battles");}
 void finish(const char *phase,const std::string &message){
  if(session.command.token){finished_token=std::max(finished_token,session.command.token);status(phase,message);}
+ pgr_rocket_spin::reserved_fort.clear();
+ pgr_rocket_spin::opened_forts.clear();
+ pgr_rocket_spin::opening_target=false;
  session=Session{};
 }
-void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.taps=0;session.submits=0;session.last_tap=0;session.spinner_ms=session.exit_ms=session.party_gone_ms=0;}
+void enter(Stage s,int64_t now){
+ pgr_rocket_spin::reserved_fort=session.command.skip_target_spins?session.target.fort_id:"";
+ pgr_rocket_spin::opening_target=false;
+ session.stage=s;session.stage_ms=now;session.taps=0;session.submits=0;session.last_tap=0;session.spinner_ms=session.exit_ms=session.party_gone_ms=0;}
 // Back to looking for the next stop; the stop session is stopped there if Stop was pressed.
 void next(int64_t now,const std::string &why){
  if(session.command.max_battles>0&&session.battles>=session.command.max_battles){finish("done","Finished "+battles_text(session.battles));return;}
@@ -583,6 +589,9 @@ void step_open(const Permission &p,int64_t now){
   if(session.taps==0&&now-session.stage_ms>8000){quarantine[session.target.key]=now+kSkipMs;next(now,"The Rocket stop is out of range; trying another");}
   return;
  }
+ pgr_rocket_spin::opening_target=pgr_rocket_spin::reserved(session.target.fort_id);
+ // Autopilot can still reach this stop while walking away after the battle.
+ if(pgr_rocket_spin::opening_target)pgr_rocket_spin::opened_forts.insert(session.target.fort_id);
  void *args[]={nullptr,nullptr};call(stop.get(),"OnTap",2,args);
  ++session.taps;session.last_tap=now;status("opening","Opening the Rocket stop");
 }

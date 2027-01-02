@@ -1,13 +1,13 @@
 """Exercise actual one-shot lifecycle and MotionEngine with boundary-only shells.
 
-Android notifications and JSONObject are deliberately narrow boundary shells;
-these tests do not validate Android rendering or general JSON parsing.
+Uses Android's JSON parser and the real game Route controller. Notifications are stubbed.
 """
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 from test_control_java import java_tools
+from test_game_routes_java import android_json_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
@@ -33,27 +33,6 @@ STUBS = {
     'android/media/AudioManager.java': 'package android.media; public class AudioManager {public static final int STREAM_NOTIFICATION=1;}',
     'android/media/ToneGenerator.java': 'package android.media; public class ToneGenerator {public static final int TONE_PROP_BEEP2=1;public ToneGenerator(int s,int v){} public void startTone(int n,int ms){} public void release(){}}',
     'android/os/Vibrator.java': 'package android.os; public class Vibrator {public boolean hasVibrator(){return false;} public void vibrate(long ms){}}',
-    'org/json/JSONObject.java': r'''package org.json;
-// Boundary shell: only flat JSON objects containing unescaped string pairs.
-public class JSONObject {
- private final java.util.Map<String,String> values=new java.util.HashMap<>();
- private final String raw;
- public JSONObject(String text){
-  if(!text.startsWith("{")||!text.endsWith("}"))throw new IllegalArgumentException("object");
-  raw=text;
-  java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"([^\"]*)\"\\s*:\\s*\"([^\"]*)\"").matcher(text);
-  while(m.find())values.put(m.group(1),m.group(2));
- }
- public long optLong(String key,long fallback){try{return Long.parseLong(values.get(key));}catch(Exception e){return fallback;}}
- public String getString(String key){return values.get(key);}
- public boolean has(String key){return values.containsKey(key);}
- public Object opt(String key){return values.get(key);}
- public int optInt(String key){return (int)optLong(key,0);}
- public double optDouble(String key,double fallback){try{return Double.parseDouble(values.get(key));}catch(Exception e){return fallback;}}
- public String optString(String key){return optString(key,"");}
- public boolean optBoolean(String key){return java.util.regex.Pattern.compile("\""+key+"\"\s*:\s*true").matcher(raw).find();}
- public String optString(String key,String fallback){return values.getOrDefault(key,fallback);}
-}''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
     'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
@@ -81,7 +60,11 @@ public class Control {
  public static boolean giftsAllowed(){return ready;}
  static String giftsDiagnostic(){return "";}
  public static void event(String kind,String detail){}
- public static boolean gameRoutesRunning(){return gameRoute;}
+ public static GameRoutesController routes;
+ public static boolean gameRoutesRunning(){return gameRoute||(routes!=null&&routes.running());}
+ static GameRoutesController.IncenseWalk startIncenseRoutes(long until,double heading){
+  return routes.startIncense(until,heading);
+ }
  public static boolean automationPlanning(){return planning;}
  public static double currentLatitude(){return engine.latitude;}
  public static double currentLongitude(){return engine.longitude;}
@@ -104,7 +87,7 @@ class OneShotAutomationJavaTests(unittest.TestCase):
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-one-shot-') as directory:
             work = Path(directory)
-            sources = []
+            sources = android_json_sources(work)
             for relative, text in STUBS.items():
                 path = work / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +98,8 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                         ROOT / 'src/dev/pgrazor/FreePassWalk.java', ROOT / 'src/dev/pgrazor/AutoWalkPlanner.java',
                         ROOT / 'src/dev/pgrazor/DailyProgress.java', ROOT / 'src/dev/pgrazor/TimeZoneLookup.java',
                         ROOT / 'src/dev/pgrazor/LocalTimeClock.java', ROOT / 'src/dev/pgrazor/CompassHeading.java',
-                        ROOT / 'test/OneShotAutomationTest.java']
+                        ROOT / 'src/dev/pgrazor/GameRoutesController.java', ROOT / 'test/IncenseRoutesTest.java',
+                        ROOT / 'test/LeaderTrainingTest.java', ROOT / 'test/OneShotAutomationTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work),
                                        *map(str, sources)], capture_output=True, text=True, timeout=45)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
@@ -124,6 +108,13 @@ class OneShotAutomationJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             self.assertIn('PASS OneShotAutomation:', tested.stdout)
+            tested = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.LeaderTrainingTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn('PASS Team Leader training', tested.stdout)
+            tested = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.IncenseRoutesTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             tested = subprocess.run([str(runtime), '-ea', '-cp', str(work), 'dev.pgrazor.GiftBatchSettingsTest'], capture_output=True, text=True, timeout=30)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
 

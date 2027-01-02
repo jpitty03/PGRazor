@@ -31,12 +31,15 @@ public class BackupReviewTest {
         oldBackup.getJSONObject("settings").put("transferProtect","63");
         current.getJSONObject("settings").put("transferProtect","63").put("transferShinyMinIv","90");
         BackupReview legacy=new BackupReview(current,oldBackup);
-        check(legacy.changes.get(BackupReview.SETTINGS)==1,"legacy protection change offered");
+        check(legacy.changes.get(BackupReview.SETTINGS)==2,"legacy protection change offered");
         check(!oldBackup.getJSONObject("settings").has("transferShinyMinIv"),"preview leaves selected bytes unchanged");
         JSONObject restored=legacy.selected(current,Collections.singleton(BackupReview.SETTINGS),BackupReview.Places.KEEP);
         check(restored.getJSONObject("settings").getString("transferShinyMinIv").equals("0"),"restore legacy keep-every-shiny default");
         check(legacy.selected(current,Collections.emptySet(),BackupReview.Places.KEEP).getJSONObject("settings").length()==0,"unchecked legacy feature remains unchanged");
         current.getJSONObject("settings").put("transferShinyMinIv","0");
+        check(new BackupReview(current,oldBackup).changes.get(BackupReview.SETTINGS)==1,"legacy protection mask changes independently");
+        check(restored.getJSONObject("settings").getString("transferProtect").equals("67519"),"costume, shadow, Max and Meltan migrate");
+        current.getJSONObject("settings").put("transferProtect","67519");
         check(!new BackupReview(current,oldBackup).changes.containsKey(BackupReview.SETTINGS),"legacy default already applied");
         oldBackup.getJSONObject("settings").put("transferShinyMinIv","75");
         check(new BackupReview(current,oldBackup).selected(current,Collections.singleton(BackupReview.SETTINGS),BackupReview.Places.KEEP)

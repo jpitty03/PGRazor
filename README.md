@@ -19,7 +19,9 @@ Find feature guides, support answers and release notes here.
 - **[Support guides and FAQ](docs/knowledge/README.md)** cover setup, automation and troubleshooting for this checkout.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
+**Unreleased:** Build World Map routes with up to 500 stops. Turn on the PokéStops layer, tap a stop, and choose **Add to route**.
+
+**Unreleased:** **Discord GPX attachments** — Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
 
 **Unreleased:** **Settings restore preview** — Review a settings backup and select which sections to restore before applying it.
 
@@ -29,11 +31,17 @@ Find feature guides, support answers and release notes here.
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
+**Unreleased:** **Pinap feeding for guaranteed catches** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to Legendary/Mythical/UB research rewards and shiny Legendary/Mythical/UB raid bosses.
+
+**Unreleased:** **Scatterbug Pinap feeding** — off by default under **Settings → Berries**; works with **Catch berries & overlay** and feeds Silver Pinap, then Pinap, to every Scatterbug.
+
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose, using the whole percent shown in storage. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
+
+**Unreleased:** In Auto Transfer’s **Custom keep list** or Autopilot’s **Catch only** filter, start with an empty list and tick the species to skip. Clear the search, choose **All Pokemon**, then tap **Invert shown**. With a search or category active, only matching species change.
 
 ## Install
 

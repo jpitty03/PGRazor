@@ -74,6 +74,14 @@ int main(int argc,char **argv){
    input.keep_ids=&other;assert(policy->decide(&input)==0);
    input.keep_count=0;input.keep_ids=nullptr;input.keep_all=1;assert(policy->decide(&input)!=0);}
 
+  // Meltan end to end: the legendary rule alone no longer keeps it, its own sub-option does.
+  resetPolicyFixture();
+  {auto display=make_display();auto pk=make_pokemon(&display);pk.species=808;pk.attack=pk.defense=pk.stamina=1;g_rare_val=1;
+   auto input=policyInput(readFacts(pk,1),1);
+   assert((input.flags&PGR_TF_FLAG_MELTAN)&&policy->decide(&input)==0);
+   input=policyInput(readFacts(pk,65536u),65536u);
+   assert(policy->decide(&input)==30);}
+
   // An unsuccessful read cannot manufacture eligibility by supplying zeroed IVs/flags with known=0.
   resetPolicyFixture();
   {auto display=make_display();auto pk=make_pokemon(&display);auto req=make_request(&pk,0);

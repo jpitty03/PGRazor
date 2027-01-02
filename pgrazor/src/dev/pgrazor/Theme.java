@@ -501,6 +501,13 @@ public final class Theme {
         styleChrome(w.getDecorView(), w, dialog.getContext());
     }
 
+    // prepare() reapplies chrome after attachment. Keep the action's role across both passes.
+    private static final int TAG_DESTRUCTIVE = 0x0f0f0102;
+    static void destructiveChrome(AlertDialog dialog) {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTag(TAG_DESTRUCTIVE, Boolean.TRUE);
+        chrome(dialog);
+    }
+
     /** Decor views whose chrome has been applied, so the {@link DialogWindow} safety net skips them. */
     private static final java.util.Map<View, Boolean> STYLED = new java.util.WeakHashMap<>();
 
@@ -568,7 +575,12 @@ public final class Theme {
             b.setSingleLine(true); b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             // Close and Cancel always read as the secondary action, whichever slot the dialog put them in.
             boolean primary = b.getId() == android.R.id.button1 && !isDismissLabel(b.getText());
-            if (primary) { b.setBackground(primaryPill(c)); b.setTextColor(Color.WHITE); elevate(b, 2); }
+            if (primary && Boolean.TRUE.equals(b.getTag(TAG_DESTRUCTIVE))) {
+                b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
+                        shape(c, danger(), 0, RADIUS_CONTROL), null));
+                b.setTextColor(dark() ? Color.BLACK : Color.WHITE);
+                elevate(b, 2);
+            } else if (primary) { b.setBackground(primaryPill(c)); b.setTextColor(Color.WHITE); elevate(b, 2); }
             else { b.setBackground(secondaryPill(c)); b.setTextColor(states(faint(), accent())); b.setElevation(0); }
             int min = shown.size() == 1 ? single : 0;
             b.setMinWidth(min); b.setMinimumWidth(min);

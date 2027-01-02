@@ -45,7 +45,7 @@ public final class PokemonDumpSettingsTest {
         String first = DocumentExport.names.get(0);
         assert first.matches("pokemon-dump-[0-9]{8}-[0-9]{6}\\.json");
         String stamp = first.substring("pokemon-dump".length(), first.length() - 5);
-        assert DocumentExport.names.equals(List.of(first, "pokemon-pvpoke" + stamp + ".csv", "pokemon-tags" + stamp + ".json"));
+        assert DocumentExport.names.equals(List.of(first, "pokemon-pvpoke" + stamp + ".csv", "pokemon-candy" + stamp + ".csv", "pokemon-tags" + stamp + ".json"));
 
         DocumentExport.deny = true;
         export();
@@ -55,7 +55,7 @@ public final class PokemonDumpSettingsTest {
         DocumentExport.names.clear();
         export();
         expectMessage("Exported 0 Pokemon to Downloads/PGRazor");
-        assert DocumentExport.names.equals(List.of("pokemon-dump.json", "pokemon-pvpoke.csv", "pokemon-tags.json"));
+        assert DocumentExport.names.equals(List.of("pokemon-dump.json", "pokemon-pvpoke.csv", "pokemon-candy.csv", "pokemon-tags.json"));
     }
 }
 

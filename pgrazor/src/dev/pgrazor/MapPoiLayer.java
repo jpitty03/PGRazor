@@ -12,7 +12,9 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -74,10 +76,11 @@ final class MapPoiLayer {
     private String lastPois = "";
     private boolean snapshotError;
     private volatile boolean closed;
-    private WorldMapDialog.DestinationListener walk, teleport;
+    private WorldMapDialog.DestinationListener walk, teleport, addStop;
 
-    void setDestinationActions(WorldMapDialog.DestinationListener walk, WorldMapDialog.DestinationListener teleport) {
-        this.walk = walk; this.teleport = teleport;
+    void setDestinationActions(WorldMapDialog.DestinationListener walk, WorldMapDialog.DestinationListener teleport,
+                               WorldMapDialog.DestinationListener addStop) {
+        this.walk = walk; this.teleport = teleport; this.addStop = addStop;
     }
 
     MapPoiLayer(Context context, Context dialogContext, Projector projector, Snapshots snapshots, Runnable invalidate) {
@@ -331,6 +334,21 @@ final class MapPoiLayer {
         if (walk != null) builder.setNeutralButton("Walk", null);
         if (teleport != null) builder.setPositiveButton("Teleport", null);
         final AlertDialog dialog = builder.create();
+        if (addStop != null && "stop".equals(initial.optString("kind"))) {
+            LinearLayout content = new LinearLayout(dialogContext);
+            content.setOrientation(LinearLayout.VERTICAL);
+            Button add = new Button(dialogContext);
+            add.setText("Add to route");
+            add.setAllCaps(false);
+            Theme.style(add);
+            add.setEnabled(valid);
+            add.setOnClickListener(v -> {
+                if (!closed && addStop.onDestination(latitude, longitude)) dialog.dismiss();
+            });
+            content.addView(add);
+            content.addView(panel);
+            dialog.setView(content);
+        }
         dialog.setOnShowListener(d -> {
             Theme.chrome(dialog);
             if (walk != null) {

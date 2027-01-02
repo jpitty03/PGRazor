@@ -18,9 +18,11 @@ import java.util.Map;
  * Compiled Java port of the runtime {@code installLocationDelivery} adapter (runtime/location.js).
  *
  * <p>This class owns the synthetic-fix delivery state machine only; it never installs any hook. The
- * Frida layer keeps its four private {@code ContextService} dispatch hooks ({@code invokeOnStart},
- * {@code invokeOnStop}, {@code invokeOnPause}, {@code invokeOnResume}) and drives this object through
- * {@link #start}, {@link #resume}, {@link #pause} and {@link #stop}. There is no ART/Dobby hook here
+ * game's four private {@code ContextService} dispatchers ({@code invokeOnStart}, {@code invokeOnStop},
+ * {@code invokeOnPause}, {@code invokeOnResume}) reach {@link GameBridgeDispatch}, which drives this
+ * object through {@link #start}, {@link #resume}, {@link #pause} and {@link #stop}. Non-root builds
+ * route them there with the build-time DEX rewrite ({@code tools/dex_bridge}); rooted builds use the
+ * ART hooks in {@link RootedHooks}. There is no ART/Dobby hook here
  * and {@code nativeLocationUpdate} is reflectively invoked as its original method, never replaced.
  *
  * <p>All game types are reached by reflection so the module carries no compile dependency on the
@@ -114,7 +116,7 @@ public final class GameLocationDelivery {
         Control.event("location-delivery", "Game location adapter installed; OS permission unchanged");
     }
 
-    // --- Public lifecycle (driven by the Frida dispatch hooks on the handler thread) ---------------
+    // --- Public lifecycle (driven by GameBridgeDispatch on the handler thread) ---------------------
 
     /** Starts/captures delivery for {@code owner}; non-manager owners are ignored. */
     public void start(Object owner) {

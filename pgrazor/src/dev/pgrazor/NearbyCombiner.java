@@ -63,14 +63,23 @@ final class NearbyCombiner {
     }
 
     private static boolean nearLoaded(NearbyData.ProviderRecord r, List<NearbyData.NativeRow> loaded) {
-        for (NearbyData.NativeRow n : loaded)
+        for (NearbyData.NativeRow n : loaded) {
+            if (r.encounterId != null && n.encounterId != null) {
+                if (r.encounterId.equals(n.encounterId)) return true;
+                continue;
+            }
             if (n.speciesId == r.speciesId && NearbyData.distanceMeters(n.lat, n.lon, r.lat, r.lon) <= NearbyMerger.MATCH_METERS) return true;
+        }
         return false;
     }
 
     private static int sameSpawn(List<NearbyData.ProviderRecord> kept, NearbyData.ProviderRecord r) {
         for (int j = 0; j < kept.size(); j++) {
             NearbyData.ProviderRecord k = kept.get(j);
+            if (k.encounterId != null && r.encounterId != null) {
+                if (k.encounterId.equals(r.encounterId)) return j;
+                continue;
+            }
             if (k.speciesId != r.speciesId) continue;
             if (k.gender != null && r.gender != null && !k.gender.equals(r.gender)) continue;
             if (NearbyData.distanceMeters(k.lat, k.lon, r.lat, r.lon) <= NearbyMerger.MATCH_METERS) return j;
