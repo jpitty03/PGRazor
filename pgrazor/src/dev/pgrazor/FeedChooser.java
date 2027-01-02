@@ -12,6 +12,7 @@ final class FeedChooser {
         java.util.List<Runnable> actions = new java.util.ArrayList<>();
         FeedModule.Menu menu = (label, open) -> { items.add(label); actions.add(open); };
         menu.add("Nearby\nPokémon, raids and places from the game and active feeds", () -> NearbyDialog.show(activity));
+        menu.add("Nests\nRecent community reports from PoGO Nest", () -> NestDialog.show(activity));
         menu.add("Hot raids\nBusy raids worldwide and community reports", () -> HotRaidsDialog.show(activity));
         FeedModule module = Modules.feeds();
         module.menu(activity, (label, open) -> menu.add(label, () -> {
